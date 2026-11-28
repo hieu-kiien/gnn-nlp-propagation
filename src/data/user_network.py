@@ -445,41 +445,60 @@ def _compute_q_signed_from_arrays(
     return q_signed, q_pos, q_neg
 
 
-def compute_macro_signed_network_stats(
-    data_dir: Path,
+def compute_signed_network_stats_from_interactions(
+    interactions: Sequence[Mapping[str, Any]],
     *,
-    dataset_name: str | None = None,
+    dataset_name: str = "live_session",
     stance_threshold: float = 0.1,
     hostility_threshold: float = 0.5,
-    num_null_perms: int = 100,
+    num_null_perms: int = 20,
     num_q_null_perms: int | None = None,
     seed: int = 42,
+    cascades_by_user: Mapping[str, set[str]] | None = None,
+    edge_label_source: str = "live_student",
+    filtered_zero_embedding_posts: int = 0,
+    is_silver_nli_derived: bool = True,
+    include_camp_map: bool = False,
+    include_top_edges: int = 0,
 ) -> dict[str, Any]:
-    """Compute macro social network polarization metrics (Balance, Weak Balance, Q_signed, RWC)."""
-    rec = build_user_interaction_records(data_dir, prefer_teacher=True)
-    interactions: list[dict[str, Any]] = rec["interactions"]
-    if not interactions:
-        raise ValueError(f"No valid user-user interactions found in '{data_dir}'")
-
+    """Compute macro social network polarization metrics directly from user interaction records."""
     if num_q_null_perms is None:
         q_n_perm = min(int(num_null_perms), 20) if num_null_perms > 0 else 0
     else:
         q_n_perm = max(0, int(num_q_null_perms))
 
     user_idx: dict[str, int] = {}
+    idx_to_user: list[str] = []
     pair_acc: dict[tuple[int, int], list[Any]] = defaultdict(lambda: [0.0, 0.0, 0, 0, 0])
-    # pair_acc[u, v] = [sum_s, sum_h, total_cnt, neg_cnt, uncivil_cnt]
+    # pair_acc[a, b] = [sum_s, sum_h, total_cnt, neg_cnt, uncivil_cnt]
     directed_pairs: set[tuple[int, int]] = set()
     pos_events = 0
     neg_events = 0
     uncivil_events = 0
+    inferred_cascades: dict[str, set[str]] = defaultdict(set)
+    valid_interactions = 0
 
     for inter in interactions:
-        su = user_idx.setdefault(inter["src_user"], len(user_idx))
-        tu = user_idx.setdefault(inter["dst_user"], len(user_idx))
+        src_raw = str(inter.get("src_user") or "").strip()
+        dst_raw = str(inter.get("dst_user") or "").strip()
+        if not src_raw or not dst_raw or src_raw == dst_raw:
+            continue
+        valid_interactions += 1
+        cid_val = str(inter.get("cascade_id") or "session_0")
+        inferred_cascades[src_raw].add(cid_val)
+        inferred_cascades[dst_raw].add(cid_val)
+
+        if src_raw not in user_idx:
+            user_idx[src_raw] = len(idx_to_user)
+            idx_to_user.append(src_raw)
+        if dst_raw not in user_idx:
+            user_idx[dst_raw] = len(idx_to_user)
+            idx_to_user.append(dst_raw)
+        su = user_idx[src_raw]
+        tu = user_idx[dst_raw]
         directed_pairs.add((su, tu))
-        sv = float(inter["s_uv"])
-        hv = float(inter["h_uv"])
+        sv = float(min(1.0, max(-1.0, float(inter.get("s_uv", 0.0)))))
+        hv = float(min(1.0, max(0.0, float(inter.get("h_uv", 0.0)))))
         if sv >= stance_threshold:
             pos_events += 1
         elif sv <= -stance_threshold:
@@ -495,6 +514,12 @@ def compute_macro_signed_network_stats(
             slot[3] += 1
         if hv >= hostility_threshold:
             slot[4] += 1
+
+    eff_cascades = cascades_by_user if cascades_by_user is not None else inferred_cascades
+    total_users = len(eff_cascades) if cascades_by_user is not None else max(len(idx_to_user), len(inferred_cascades))
+    active_graph_users = len(user_idx)
+    multi_thread_users = sum(1 for cs in eff_cascades.values() if len(cs) >= 2)
+    active_5_users = sum(1 for cs in eff_cascades.values() if len(cs) >= 5)
 
     # Strong signed undirected user-pair graph for Structural Balance & Spectral Bipartition
     pair_signs: dict[tuple[int, int], tuple[int, float, int, int]] = {}
@@ -515,6 +540,58 @@ def compute_macro_signed_network_stats(
             if sgn > 0:
                 pos_adj[a].append((b, w))
                 pos_adj[b].append((a, w))
+
+    all_wcc = _largest_connected_component_nodes(adj_sets)
+    if len(pair_signs) < 3 or len(all_wcc) < 2:
+        insufficient_out: dict[str, Any] = {
+            "dataset": dataset_name,
+            "edge_label_source": edge_label_source,
+            "edge_source": edge_label_source,
+            "label_provenance": {
+                "edge_source": edge_label_source,
+                "is_silver_nli_derived": bool(is_silver_nli_derived),
+                "note": (
+                    "Silver-standard model-derived stance/hostility scores "
+                    f"(source={edge_label_source}); not human ground-truth annotations."
+                ),
+            },
+            "insufficient_graph": True,
+            "insufficient_reason": (
+                "Cần tối thiểu 3 cặp người dùng khác nhau có lập trường rõ (|s_uv| >= 0.10) "
+                "và thành phần liên thông lớn nhất >= 2 nút để đo cấu trúc phe và Q_signed; "
+                "bài viết đơn lẻ ít tranh luận chéo chưa đủ mật độ đồ thị người dùng."
+            ),
+            "filtered_zero_embedding_posts": int(filtered_zero_embedding_posts),
+            "num_users": int(total_users),
+            "total_corpus_users": int(total_users),
+            "active_graph_users": int(active_graph_users),
+            "multi_thread_users": int(multi_thread_users),
+            "active_5plus_users": int(active_5_users),
+            "num_interactions": int(valid_interactions),
+            "unique_directed_pairs": int(len(directed_pairs)),
+            "unique_undirected_pairs": int(len(pair_acc)),
+            "signed_strong_pairs": int(len(pair_signs)),
+            "pos_interactions": int(pos_events),
+            "neg_interactions": int(neg_events),
+            "uncivil_interactions": int(uncivil_events),
+            "largest_signed_wcc_nodes": int(len(all_wcc)),
+            "largest_signed_wcc_ratio": float(len(all_wcc) / max(1, active_graph_users)),
+            "largest_signed_wcc_ratio_active": float(len(all_wcc) / max(1, active_graph_users)),
+            "largest_signed_wcc_ratio_corpus": float(len(all_wcc) / max(1, total_users)),
+            "denominator_notes": {
+                "num_users": "Total valid-author nodes across cascades (including isolated authors without inter-user replies).",
+                "active_graph_users": "Users participating in >=1 valid non-self inter-user reply edge.",
+                "largest_signed_wcc_ratio": "largest_signed_wcc_nodes / active_graph_users (see largest_signed_wcc_ratio_corpus for total_corpus_users denominator).",
+            },
+            "camp_sizes": [0, 0],
+            "structural_balance": None,
+            "polarization": None,
+        }
+        if include_camp_map:
+            insufficient_out["user_camp_map"] = {}
+        if include_top_edges > 0:
+            insufficient_out["top_edges"] = []
+        return insufficient_out
 
     # Fast degree-oriented triangle enumeration
     edge_keys = sorted(pair_signs.keys())
@@ -580,7 +657,6 @@ def compute_macro_signed_network_stats(
             weak_balance_p = float((1 + int((weak_null_ratios >= weak_balance_ratio).sum())) / float(1 + num_null_perms))
 
     # Spectral bipartition on LCC + Gómez (2009) Q_signed + Permutation Null-Graph + Echo-Chamber Homophily + RWC
-    all_wcc = _largest_connected_component_nodes(adj_sets)
     lcc_idx_map = {u: i for i, u in enumerate(all_wcc)}
     lcc_eu_list: list[int] = []
     lcc_ev_list: list[int] = []
@@ -682,28 +758,29 @@ def compute_macro_signed_network_stats(
     rwc_info = _compute_rwc_garimella_detailed(all_wcc, camps, pos_adj, all_adj)
     rwc = float(rwc_info["rwc"])
 
-    cascades_by_user = rec["cascades_by_user"]
-    total_users = len(cascades_by_user)
-    active_graph_users = len(user_idx)
-    multi_thread_users = sum(1 for cs in cascades_by_user.values() if len(cs) >= 2)
-    active_5_users = sum(1 for cs in cascades_by_user.values() if len(cs) >= 5)
-
     wcc_ratio_active = float(len(all_wcc) / max(1, active_graph_users))
     wcc_ratio_corpus = float(len(all_wcc) / max(1, total_users))
     eig_label = "evecs[:, 1] (fallback)" if used_fallback_eigvec else "evecs[:, 0] (smallest)"
 
-    return {
-        "dataset": dataset_name or rec["dataset"],
-        "edge_label_source": rec["edge_label_source"],
-        "edge_source": rec["edge_source"],
-        "label_provenance": rec["label_provenance"],
-        "filtered_zero_embedding_posts": int(rec["filtered_zero_embedding_posts"]),
+    out: dict[str, Any] = {
+        "dataset": dataset_name,
+        "edge_label_source": edge_label_source,
+        "edge_source": edge_label_source,
+        "label_provenance": {
+            "edge_source": edge_label_source,
+            "is_silver_nli_derived": bool(is_silver_nli_derived),
+            "note": (
+                "Silver-standard model-derived stance/hostility scores "
+                f"(source={edge_label_source}); not human ground-truth annotations."
+            ),
+        },
+        "filtered_zero_embedding_posts": int(filtered_zero_embedding_posts),
         "num_users": int(total_users),
         "total_corpus_users": int(total_users),
         "active_graph_users": int(active_graph_users),
         "multi_thread_users": int(multi_thread_users),
         "active_5plus_users": int(active_5_users),
-        "num_interactions": int(len(interactions)),
+        "num_interactions": int(valid_interactions),
         "unique_directed_pairs": int(len(directed_pairs)),
         "unique_undirected_pairs": int(len(pair_acc)),
         "signed_strong_pairs": int(len(pair_signs)),
@@ -757,6 +834,61 @@ def compute_macro_signed_network_stats(
             "cross_camp_uncivil_rate": float(cross_unc / max(1, cross_tot)),
         },
     }
+    if include_camp_map:
+        out["user_camp_map"] = {idx_to_user[u]: int(c) for u, c in camp_of_user.items()}
+    if include_top_edges > 0:
+        ranked_edges: list[tuple[float, int, int, int, int, float]] = []
+        for (a, b), (sgn, w, cnt, _) in pair_signs.items():
+            if a in lcc_set and b in lcc_set:
+                sum_s = float(pair_acc[(a, b)][0])
+                ranked_edges.append((float(w), int(cnt), a, b, int(sgn), sum_s / float(max(1, cnt))))
+        ranked_edges.sort(key=lambda item: (-item[0], -item[1], item[2], item[3]))
+        out["top_edges"] = [
+            {
+                "u": idx_to_user[a],
+                "v": idx_to_user[b],
+                "u_label": idx_to_user[a][:8],
+                "v_label": idx_to_user[b][:8],
+                "u_camp": int(camp_of_user[a]),
+                "v_camp": int(camp_of_user[b]),
+                "sign": int(sgn),
+                "weight": round(float(w), 4),
+                "count": int(cnt),
+                "mean_stance": round(float(mean_s), 4),
+            }
+            for w, cnt, a, b, sgn, mean_s in ranked_edges[: int(include_top_edges)]
+        ]
+    return out
+
+
+def compute_macro_signed_network_stats(
+    data_dir: Path,
+    *,
+    dataset_name: str | None = None,
+    stance_threshold: float = 0.1,
+    hostility_threshold: float = 0.5,
+    num_null_perms: int = 100,
+    num_q_null_perms: int | None = None,
+    seed: int = 42,
+) -> dict[str, Any]:
+    """Compute macro social network polarization metrics (Balance, Weak Balance, Q_signed, RWC)."""
+    rec = build_user_interaction_records(data_dir, prefer_teacher=True)
+    interactions: list[dict[str, Any]] = rec["interactions"]
+    if not interactions:
+        raise ValueError(f"No valid user-user interactions found in '{data_dir}'")
+    return compute_signed_network_stats_from_interactions(
+        interactions,
+        dataset_name=dataset_name or rec["dataset"],
+        stance_threshold=stance_threshold,
+        hostility_threshold=hostility_threshold,
+        num_null_perms=num_null_perms,
+        num_q_null_perms=num_q_null_perms,
+        seed=seed,
+        cascades_by_user=rec["cascades_by_user"],
+        edge_label_source=rec["edge_label_source"],
+        filtered_zero_embedding_posts=int(rec["filtered_zero_embedding_posts"]),
+        is_silver_nli_derived=True,
+    )
 
 
 def build_temporal_signed_link_dataset(

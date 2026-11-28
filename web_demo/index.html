@@ -84,8 +84,8 @@
                     id="sb-reddit-url"
                     type="text"
                     class="text-input link-hero-input"
-                    aria-label="Dán link bài báo Việt Nam hoặc link Reddit"
-                    placeholder="Dán link bài báo (VnExpress, Dân Trí, Tuổi Trẻ, VietnamNet...) hoặc link Reddit...">
+                    aria-label="Dán link báo Việt Nam (VnExpress, Dân Trí, Tuổi Trẻ), báo quốc tế (The Guardian, Hacker News, VnExpress EN) hoặc Reddit"
+                    placeholder="Dán link báo Việt Nam (VnExpress, Dân Trí, Tuổi Trẻ), báo quốc tế (The Guardian, Hacker News, VnExpress EN) hoặc Reddit...">
                   <button type="submit" id="btn-run-custom" class="btn-primary btn-hero">Phân tích</button>
                 </div>
 
@@ -243,7 +243,7 @@
                 </form>
 
                 <div class="adv-tech-grid">
-                  <span>Phân cực sớm (K=20): <strong id="kpi-early-polar" class="tabular">—</strong></span>
+                  <span><span id="adv-early-k-label">Phân cực sớm (K=20):</span> <strong id="kpi-early-polar" class="tabular">—</strong></span>
                   <span>Dự báo cuối kỳ: <strong id="kpi-pred-polar" class="tabular">—</strong></span>
                   <span>Thực tế sau đó: <strong id="kpi-actual-polar" class="tabular">—</strong></span>
                   <span>Trạng thái: <strong id="kpi-regime">—</strong></span>
@@ -278,6 +278,7 @@
                 <span class="pill" id="result-source-badge" hidden>—</span>
                 <span class="badge-tag badge-neutral" id="domain-shift-badge" hidden>—</span>
                 <span class="badge-tag badge-ood" id="ood-scale-badge" hidden>Bài quy mô lớn</span>
+                <button type="button" id="btn-bridge-to-tier2" class="btn-outline btn-sm" hidden>Xem tác giả trên Tầng 2 →</button>
               </div>
             </div>
           </section>
@@ -299,8 +300,8 @@
               <details class="inline-help-tip">
                 <summary>Giải thích chỉ số này &amp; mốc Top 10% (Q90)</summary>
                 <p class="inline-help-body">
-                  Thang <code>[0–1]</code> đo đồng thời độ phân tán lập trường và độ cân bằng hai phe nên ngoài thực tế hiếm khi vượt <code>0.30</code>.
-                  Trên tập chuẩn Việt Nam, 50% bài dưới <code>0.093</code> (Q50), 75% dưới <code>0.120</code> (Q75) và chỉ 10% bài tranh cãi gay gắt nhất đạt từ <code>0.150</code> trở lên (Q90).
+                  Thang <code>[0–1]</code> quy chiếu lập trường mọi bình luận về bài gốc (nên phản bác một phản bác được tính đảo chiều) rồi đo độ phân tán và cân bằng hai phe, ngoài thực tế hiếm khi vượt <code>0.30</code>.
+                  Mốc tham chiếu chuẩn: tập Việt Nam đạt <code>Q90 = 0.150</code> (Q50 = 0.093, Q75 = 0.120); tập quốc tế Twitter PHEME đạt <code>Q90 = 0.134</code> (Q50 = 0.064, Q75 = 0.097).
                 </p>
               </details>
             </article>
@@ -515,12 +516,31 @@
                 <button type="button" id="corpus-pheme-btn" class="seg-btn" aria-pressed="false">
                   Quốc tế (Twitter PHEME)
                 </button>
+                <button type="button" id="corpus-live-btn" class="seg-btn" aria-pressed="false">
+                  Phiên Live từ Tab 1
+                </button>
+              </div>
+              <div id="live-t2-scope-group" class="segmented-group" hidden role="group" aria-label="Phạm vi phiên Live">
+                <button type="button" id="live-t2-scope-current" class="seg-btn" aria-pressed="false">
+                  Bài vừa phân tích
+                </button>
+                <button type="button" id="live-t2-scope-session" class="seg-btn" aria-pressed="true">
+                  Gộp toàn bộ phiên Tab 1
+                </button>
               </div>
             </div>
 
             <div id="tier2-plain-summary" class="honesty-banner" data-tone="verified">
               <div id="tier2-plain-summary-text">Đang tải tóm tắt cộng đồng...</div>
             </div>
+          </section>
+
+          <section id="tier2-bridge-card" class="card tier2-bridge-card" hidden aria-label="Cầu nối tác giả Tab 1 sang Tầng 2">
+            <div class="panel-heading-row">
+              <h2 class="section-heading" id="tier2-bridge-title">Liên kết tác giả bài Tab 1 vào Mạng Tầng 2</h2>
+              <button type="button" id="btn-close-tier2-bridge" class="btn-outline btn-sm">Ẩn</button>
+            </div>
+            <div id="tier2-bridge-body"></div>
           </section>
 
           <section class="kpi-grid" aria-label="Chỉ số cộng đồng toàn cục">
@@ -554,10 +574,15 @@
               <h2 class="section-heading" id="fig5-title">Bản đồ cấu trúc 2 phe toàn tập</h2>
               <button type="button" id="btn-zoom-fig5" class="btn-outline btn-sm">Phóng to</button>
             </div>
-            <figure class="fig5-figure">
+            <figure id="tier2-static-fig-wrap" class="fig5-figure">
               <img id="fig5-img" class="fig5-img" src="/assets/fig5_vn.svg" width="900" height="520" alt="Đồ thị cấu trúc 2 phe và cân bằng tam giác Tầng 2">
               <figcaption class="fig5-caption" id="fig5-caption">Đang tải số liệu thực nghiệm...</figcaption>
             </figure>
+            <div id="tier2-live-fig-wrap" class="tier2-live-fig-wrap" hidden>
+              <div id="tier2-live-notice" class="scope-banner-t2" hidden></div>
+              <svg id="tier2-live-svg" class="tier2-live-svg" role="img" aria-label="Đồ thị tương tác người dùng có dấu phiên Live"></svg>
+              <div id="tier2-live-caption" class="fig5-caption"></div>
+            </div>
           </article>
 
           <details class="card advanced-drawer">

@@ -40,6 +40,9 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from scripts.predict_live_thread import (  # noqa: E402
+    PHEME_POLAR_Q50,
+    PHEME_POLAR_Q75,
+    PHEME_POLAR_Q90,
     TRAINING_MAX_REPLIES_REF,
     ScanCancelledError,
     VN_POLAR_Q50,
@@ -51,10 +54,13 @@ from scripts.predict_live_thread import (  # noqa: E402
     _fetch_reddit_thread,
     _make_demo_offline_thread,
     compute_gnn_structural_probe,
+    detect_thread_language,
     fetch_generic_article_meta,
     fetch_reddit_thread_paginated,
     fetch_url_thread,
     is_dantri_url,
+    is_guardian_url,
+    is_hackernews_url,
     is_supported_news_url,
     is_tuoitre_url,
     is_vnexpress_url,
@@ -68,6 +74,10 @@ from src.data.pyg_dataset import (  # noqa: E402
     _compute_root_aligned_stances_and_orientations,
     _is_valid_author_hash,
     load_topic_splits_json,
+)
+from src.data.user_network import (  # noqa: E402
+    build_user_interaction_records,
+    compute_signed_network_stats_from_interactions,
 )
 from src.models.sbi_fagat import SBiFAGAT  # noqa: E402
 from src.nlp.topic_post_analyzer import (  # noqa: E402
@@ -1030,6 +1040,14 @@ def _format_live_result_payload(
             "cascade_id": cascade_id,
             "topic_id": topic_id,
             "lang": str(res.get("lang") or "vi"),
+            "requested_lang": str(res.get("requested_lang") or res.get("lang") or "vi"),
+            "model_lang": str(res.get("model_lang") or res.get("lang") or "vi"),
+            "lang_fallback_used": bool(res.get("lang_fallback_used", False)),
+            "lang_fallback_warning": str(res.get("lang_fallback_warning") or ""),
+            "article_section": str(res.get("article_section") or post.get("article_section") or ""),
+            "api_total_reported": int(res.get("api_total_reported") or post.get("api_total_reported") or max(0, len(tree_nodes) - 1)),
+            "truncated_at_cap": bool(res.get("truncated_at_cap", post.get("truncated_at_cap", False))),
+            "sort_order_note": str(res.get("sort_order_note") or post.get("sort_order_note") or ""),
             "source_platform": str(post.get("source_platform") or ""),
             "domain_type": str(post.get("domain_type") or "social_forum"),
             "has_real_publish_time": bool(post.get("has_real_publish_time", True)),
@@ -1287,9 +1305,10 @@ def _build_scan_job_artifacts(full_payload: dict[str, Any]) -> tuple[dict[str, A
         edge_scored_by_dst[str(e["target_id"])] = bool(e.get("is_scored", True))
 
     non_root_nodes = [n for n in tree_nodes if not n.get("is_root")]
+    early_k_cut = max(1, int((full_payload.get("forecast") or {}).get("gnn_k_horizon") or 20))
     early_sorted_ids = {
         str(n["node_id"])
-        for n in sorted(non_root_nodes, key=lambda x: (float(x.get("time_delay_sec", 0.0)), str(x.get("node_id"))))[:20]
+        for n in sorted(non_root_nodes, key=lambda x: (float(x.get("time_delay_sec", 0.0)), str(x.get("node_id"))))[:early_k_cut]
     }
     comment_rows: list[dict[str, Any]] = []
     for n in non_root_nodes:
@@ -1512,6 +1531,8 @@ class DemoBackend:
         data_dir: Path = Path("data/processed/vn"),
         ckpt_path: Path = Path("checkpoints/best_sbifagat_vn.pt"),
         ce_dir: Path = Path("checkpoints/dual_ce_vn"),
+        en_ckpt_path: Path = Path("checkpoints/best_sbifagat_pheme.pt"),
+        en_ce_dir: Path = Path("checkpoints/dual_ce_pheme"),
         paper_dir: Path = Path("results"),
         web_dir: Path = Path("web_demo"),
         preload: bool = False,
@@ -1519,6 +1540,8 @@ class DemoBackend:
         self.data_dir = Path(data_dir)
         self.ckpt_path = Path(ckpt_path)
         self.ce_dir = Path(ce_dir)
+        self.en_ckpt_path = Path(en_ckpt_path)
+        self.en_ce_dir = Path(en_ce_dir)
         self.paper_dir = Path(paper_dir)
         self.web_dir = Path(web_dir)
 
@@ -1530,13 +1553,17 @@ class DemoBackend:
         self._ce_model: Any = None
         self._ce_tok: Any = None
         self._ce_load_attempted = False
+        self._ce_cache: dict[str, tuple[Any, Any] | None] = {}
+        self._ce_attempted: set[str] = set()
         self._threads_ready = False
         self._is_synthetic_fallback = False
         self._thread_summaries: list[dict[str, Any]] = []
         self._threads_by_id: dict[str, dict[str, Any]] = {}
         self._real_thread_comments: dict[str, list[dict[str, Any]]] = {}
-        self._sandbox_preset_cache: dict[tuple[str, ...], dict[str, Any]] = {}
+        self._sandbox_preset_cache: OrderedDict[tuple[str, ...], dict[str, Any]] = OrderedDict()
+        self._max_sandbox_preset_cache = 32
         self._macro_cache: dict[str, Any] | None = None
+        self._vn_macro_author_index: dict[str, Any] | None = None
         self._scan_jobs: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._scan_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sbif-scan")
 
@@ -1558,6 +1585,16 @@ class DemoBackend:
         return self.ce_dir.is_dir() and all(
             (self.ce_dir / fname).is_file() for fname in _REQUIRED_CE_FILES
         )
+
+    @property
+    def en_cross_encoder_available(self) -> bool:
+        return self.en_ce_dir.is_dir() and all(
+            (self.en_ce_dir / fname).is_file() for fname in _REQUIRED_CE_FILES
+        )
+
+    @property
+    def en_gnn_checkpoint_available(self) -> bool:
+        return self.en_ckpt_path.is_file()
 
     def _try_load_gnn_checkpoint(self) -> None:
         if not self.ckpt_path.is_file():
@@ -1594,26 +1631,73 @@ class DemoBackend:
             self._gnn_model = None
             self._gnn_ckpt_loaded = False
 
-    def _get_cached_cross_encoder(self) -> tuple[Any, Any] | None:
-        """Load and cache `DualHeadCrossEncoder` once per backend instance."""
+    def _get_cached_cross_encoder(self, lang: str = "vi") -> tuple[Any, Any] | None:
+        """Load and cache `DualHeadCrossEncoder` per language while keeping <=1 encoder on 6GB CUDA."""
+        lang_key = "en" if str(lang).lower() == "en" else "vi"
         with self._ce_lock:
-            if self._ce_load_attempted:
-                return (self._ce_model, self._ce_tok) if (self._ce_model is not None and self._ce_tok is not None) else None
-            self._ce_load_attempted = True
-            if not self.live_cross_encoder_available:
-                return None
-            try:
-                import torch
-                from src.nlp.dual_edge_scorer import DualHeadCrossEncoder
+            if lang_key == "vi" and self._ce_load_attempted and "vi" not in self._ce_attempted:
+                self._ce_attempted.add("vi")
+                self._ce_cache["vi"] = (
+                    (self._ce_model, self._ce_tok)
+                    if (self._ce_model is not None and self._ce_tok is not None)
+                    else None
+                )
 
-                ce_map_loc = "cuda" if torch.cuda.is_available() else "cpu"
-                ce_model, ce_tok = DualHeadCrossEncoder.load_checkpoint(self.ce_dir, map_location=ce_map_loc)
-                ce_model.eval()
-                self._ce_model = ce_model
-                self._ce_tok = ce_tok
-                return (ce_model, ce_tok)
-            except Exception:
-                return None
+            if lang_key not in self._ce_attempted:
+                self._ce_attempted.add(lang_key)
+                target_dir = self.en_ce_dir if lang_key == "en" else self.ce_dir
+                avail = self.en_cross_encoder_available if lang_key == "en" else self.live_cross_encoder_available
+                loaded: tuple[Any, Any] | None = None
+                if avail:
+                    try:
+                        from src.nlp.dual_edge_scorer import DualHeadCrossEncoder
+
+                        # Always load on CPU first so opposite-language VRAM can be freed safely before CUDA move.
+                        ce_model, ce_tok = DualHeadCrossEncoder.load_checkpoint(target_dir, map_location="cpu")
+                        ce_model.eval()
+                        loaded = (ce_model, ce_tok)
+                    except Exception:
+                        loaded = None
+                self._ce_cache[lang_key] = loaded
+                if lang_key == "vi":
+                    self._ce_load_attempted = True
+                    if loaded is not None:
+                        self._ce_model, self._ce_tok = loaded
+
+            pair = self._ce_cache.get(lang_key)
+            if pair is not None:
+                try:
+                    import torch
+
+                    if torch.cuda.is_available():
+                        other_key = "en" if lang_key == "vi" else "vi"
+                        other_pair = self._ce_cache.get(other_key)
+                        with self._inference_lock:
+                            if other_pair is not None and other_pair[0] is not pair[0]:
+                                if any(p.device.type == "cuda" for p in other_pair[0].parameters()):
+                                    other_pair[0].to("cpu")
+                                    torch.cuda.empty_cache()
+                            if not any(p.device.type == "cuda" for p in pair[0].parameters()):
+                                pair[0].to("cuda")
+                except Exception:
+                    pass
+            return pair
+
+    def _resolve_lang_assets(
+        self,
+        lang: str,
+    ) -> tuple[Path | None, tuple[Any, Any] | None, Path | None, Literal["vi", "en"], bool]:
+        """Select language-matched CE and SBiFAGAT checkpoint; signal fallback explicitly."""
+        requested_lang: Literal["vi", "en"] = "en" if str(lang).lower() == "en" else "vi"
+        if requested_lang == "en" and self.en_gnn_checkpoint_available and self.en_cross_encoder_available:
+            cached_en = self._get_cached_cross_encoder("en")
+            if cached_en is not None:
+                return self.en_ce_dir, cached_en, self.en_ckpt_path, "en", False
+        ce_ckpt = self.ce_dir if self.live_cross_encoder_available else None
+        cached_vi = self._get_cached_cross_encoder("vi")
+        gnn_ckpt = self.ckpt_path if self.ckpt_path.is_file() else None
+        fallback_used = requested_lang == "en"
+        return ce_ckpt, cached_vi, gnn_ckpt, "vi", fallback_used
 
     def get_health(self) -> dict[str, Any]:
         real_avail = self.real_vn_data_available
@@ -1646,12 +1730,19 @@ class DemoBackend:
             "real_vn_data_available": real_avail,
             "gnn_checkpoint_loaded": self._gnn_ckpt_loaded,
             "cross_encoder_loaded": live_ce,
+            "en_gnn_checkpoint_loaded": self.en_gnn_checkpoint_available,
+            "en_cross_encoder_loaded": self.en_cross_encoder_available,
             "preextracted_2d_ce_available": bool(real_avail and self._gnn_ckpt_loaded),
             "nlp_backend": nlp_backend,
             "regime_thresholds": {
                 "q50": VN_POLAR_Q50,
                 "q75": VN_POLAR_Q75,
                 "q90": VN_POLAR_Q90,
+            },
+            "en_regime_thresholds": {
+                "q50": PHEME_POLAR_Q50,
+                "q75": PHEME_POLAR_Q75,
+                "q90": PHEME_POLAR_Q90,
             },
             "notes": notes,
         }
@@ -2263,7 +2354,8 @@ class DemoBackend:
         analysis_mode: Literal["early", "full"] = "full" if amode_raw == "full" else "early"
 
         raw_k = payload.get("k_horizon")
-        if raw_k is None:
+        explicit_k = raw_k is not None
+        if not explicit_k:
             k_horizon = 20
         elif isinstance(raw_k, bool):
             raise ValueError(f"k_horizon không hợp lệ: {raw_k!r}")
@@ -2286,8 +2378,9 @@ class DemoBackend:
 
         custom_topics = payload.get("custom_topics")
         topics_cache_key = json.dumps(custom_topics, ensure_ascii=False) if custom_topics is not None else ""
-        lang_raw = str(payload.get("lang") or "vi").strip().lower()
-        lang_val = "en" if lang_raw == "en" else "vi"
+        lang_raw = str(payload.get("lang") or "auto").strip().lower()
+        if lang_raw not in {"auto", "vi", "en"}:
+            lang_raw = "auto"
 
         base_ts = 1763400000.0
         if mode in {"preset_junk_1", "preset_junk_2", "preset_large_1"}:
@@ -2298,12 +2391,13 @@ class DemoBackend:
                 str(k_horizon),
                 str(max_full_comments),
                 topics_cache_key,
-                lang_val,
+                lang_raw,
             )
             with self._lock:
                 cached = self._sandbox_preset_cache.get(cache_key)
-            if cached is not None:
-                return dict(cached)
+                if cached is not None:
+                    self._sandbox_preset_cache.move_to_end(cache_key)
+                    return dict(cached)
             post, comments = build_sandbox_preset(mode)
             is_demo = True
         elif mode == "reddit_url":
@@ -2346,13 +2440,17 @@ class DemoBackend:
         else:
             raise ValueError(f"Chế độ sandbox không hợp lệ: {mode!r}")
 
-        ce_ckpt = self.ce_dir if self.live_cross_encoder_available else None
-        cached_ce = self._get_cached_cross_encoder()
-        gnn_ckpt = self.ckpt_path if self.ckpt_path.is_file() else None
+        eff_lang: Literal["vi", "en"] = (
+            detect_thread_language(post, comments)
+            if lang_raw == "auto"
+            else ("en" if lang_raw == "en" else "vi")
+        )
+        ce_ckpt, cached_ce, gnn_ckpt, model_lang, lang_fallback_used = self._resolve_lang_assets(eff_lang)
+        eff_k = k_horizon if explicit_k else (10 if eff_lang == "en" else 20)
         res = predict_live_cascade(
             post,
             comments,
-            k_horizon=k_horizon,
+            k_horizon=eff_k,
             analysis_mode=analysis_mode,
             max_full_comments=max_full_comments,
             custom_topics=custom_topics,
@@ -2360,13 +2458,27 @@ class DemoBackend:
             cross_encoder_ckpt=ce_ckpt,
             preloaded_ce=cached_ce,
             gnn_ckpt=gnn_ckpt,
-            lang=lang_val,
+            lang=model_lang,
             junk_mode=junk_mode,
             allow_untrained=(mode != "reddit_url"),
             is_demo=is_demo,
             inference_lock=self._inference_lock,
         )
-        cid = f"vn_{str(post.get('id') or 'sandbox').removeprefix('t3_')}"
+        res["lang"] = eff_lang
+        if lang_fallback_used:
+            res["requested_lang"] = eff_lang
+            res["model_lang"] = model_lang
+            res["lang_fallback_used"] = True
+            res["lang_fallback_warning"] = (
+                "Thiếu checkpoint tiếng Anh (PHEME) cục bộ: hệ thống dùng tạm bộ suy luận Tiếng Việt "
+                "(ViSoBERT + best_sbifagat_vn.pt) nên chỉ số trên văn bản tiếng Anh chỉ mang tính minh họa cấu trúc."
+            )
+        else:
+            res["requested_lang"] = eff_lang
+            res["model_lang"] = model_lang
+            res["lang_fallback_used"] = False
+            res["lang_fallback_warning"] = ""
+        cid = f"{eff_lang}_{str(post.get('id') or 'sandbox').removeprefix('t3_')}"
         has_real_ts = (
             mode == "reddit_url"
             or (mode == "custom" and any(isinstance(c, Mapping) and c.get("time_delay_sec") is not None for c in (payload.get("comments") or [])))
@@ -2388,7 +2500,7 @@ class DemoBackend:
         sb_non_roots = [n for n in sb_nodes if not n.get("is_root")]
         sb_early_ids = {
             str(n["node_id"])
-            for n in sorted(sb_non_roots, key=lambda x: (float(x.get("time_delay_sec", 0.0)), str(x.get("node_id"))))[:20]
+            for n in sorted(sb_non_roots, key=lambda x: (float(x.get("time_delay_sec", 0.0)), str(x.get("node_id"))))[:eff_k]
         }
         out["comment_rows"] = [
             {
@@ -2423,10 +2535,13 @@ class DemoBackend:
                 str(k_horizon),
                 str(max_full_comments),
                 topics_cache_key,
-                lang_val,
+                lang_raw,
             )
             with self._lock:
                 self._sandbox_preset_cache[cache_key] = out
+                self._sandbox_preset_cache.move_to_end(cache_key)
+                while len(self._sandbox_preset_cache) > self._max_sandbox_preset_cache:
+                    self._sandbox_preset_cache.popitem(last=False)
         return out
 
     def classify_topic(self, payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -2447,7 +2562,7 @@ class DemoBackend:
         backend_lit: Literal["auto", "nli", "embedding", "lexical"] = backend_raw  # type: ignore[assignment]
         import torch
 
-        cached_ce = self._get_cached_cross_encoder()
+        cached_ce = self._get_cached_cross_encoder(lang_lit)
         allow_nli_dl = bool(payload.get("allow_nli_download", False))
         topic_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         with self._inference_lock:
@@ -2570,6 +2685,255 @@ class DemoBackend:
             self._macro_cache = payload
         return payload
 
+    def _get_vn_macro_author_index(self) -> dict[str, Any] | None:
+        """Lazily build author -> macro WCC camp & historical stats map from real VN data."""
+        with self._lock:
+            if self._vn_macro_author_index is not None:
+                return self._vn_macro_author_index
+        if not self.real_vn_data_available:
+            return None
+        try:
+            rec = build_user_interaction_records(self.data_dir, prefer_teacher=True)
+            interactions = list(rec.get("interactions") or [])
+            cascades_by_user = rec.get("cascades_by_user") or {}
+            stats = compute_signed_network_stats_from_interactions(
+                interactions,
+                dataset_name="vn",
+                num_null_perms=0,
+                num_q_null_perms=0,
+                seed=42,
+                cascades_by_user=cascades_by_user,
+                edge_label_source=str(rec.get("edge_label_source") or "teacher"),
+                filtered_zero_embedding_posts=int(rec.get("filtered_zero_embedding_posts") or 0),
+                include_camp_map=True,
+            )
+            camp_map: dict[str, int] = dict(stats.get("user_camp_map") or {})
+            hist_counts: dict[str, int] = defaultdict(int)
+            hist_stance_sum: dict[str, float] = defaultdict(float)
+            for inter in interactions:
+                su = str(inter.get("src_user") or "")
+                tu = str(inter.get("dst_user") or "")
+                sv = float(inter.get("s_uv", 0.0))
+                if su:
+                    hist_counts[su] += 1
+                    hist_stance_sum[su] += sv
+                if tu:
+                    hist_counts[tu] += 1
+            authors: dict[str, dict[str, Any]] = {}
+            for ah, cids in cascades_by_user.items():
+                ah_s = str(ah)
+                n_inter = int(hist_counts.get(ah_s, 0))
+                authors[ah_s] = {
+                    "camp": camp_map.get(ah_s),
+                    "threads_count": int(len(cids)),
+                    "hist_interactions": n_inter,
+                    "hist_mean_stance": round(hist_stance_sum.get(ah_s, 0.0) / float(max(1, n_inter)), 4),
+                }
+            idx_obj = {
+                "authors": authors,
+                "camp_sizes": list(stats.get("camp_sizes") or [0, 0]),
+                "total_macro_users": int(stats.get("num_users") or 0),
+                "wcc_nodes": int(stats.get("largest_signed_wcc_nodes") or 0),
+            }
+            with self._lock:
+                self._vn_macro_author_index = idx_obj
+            return idx_obj
+        except Exception:
+            return None
+
+    def get_tier2_thread_bridge(self, cascade_id: str) -> dict[str, Any]:
+        """Link a real Tab 1 VN thread's authors directly into the Tier 2 macro WCC graph."""
+        cid = str(cascade_id or "").strip()
+        if not cid:
+            raise ValueError("Missing query parameter 'id'")
+        if not self.real_vn_data_available:
+            return {
+                "available": False,
+                "cascade_id": cid,
+                "reason": "Không có dữ liệu thật data/processed/vn/ cục bộ (đang ở chế độ mẫu CI).",
+            }
+
+        import pyarrow as pa
+        import pyarrow.compute as pc
+        import pyarrow.parquet as pq
+        import torch
+
+        nodes_tbl = pq.read_table(self.data_dir / "nodes.parquet")
+        nt_cid = nodes_tbl.filter(pc.equal(nodes_tbl["cascade_id"], pa.scalar(cid)))
+        if nt_cid.num_rows == 0:
+            raise KeyError(f"Unknown cascade_id {cid!r}")
+        edges_tbl = pq.read_table(self.data_dir / "edges.parquet")
+        et_cid = edges_tbl.filter(pc.equal(edges_tbl["cascade_id"], pa.scalar(cid)))
+        nlp_pt = torch.load(self.data_dir / "nlp_features.pt", map_location="cpu", weights_only=False)
+        stance_map = nlp_pt.get("teacher_edge_stance") or nlp_pt.get("edge_stance") or {}
+
+        macro_idx = self._get_vn_macro_author_index()
+        if macro_idx is None:
+            return {
+                "available": False,
+                "cascade_id": cid,
+                "reason": "Không thể nạp chỉ mục mạng Tầng 2 từ data/processed/vn/.",
+            }
+        authors_meta: Mapping[str, Mapping[str, Any]] = macro_idx["authors"]
+
+        user_of_node: dict[str, str] = {}
+        thread_authors: set[str] = set()
+        for row in nt_cid.to_pylist():
+            uh = row.get("user_id_hash")
+            if _is_valid_author_hash(uh):
+                u_s = str(uh)
+                user_of_node[str(row["node_id"])] = u_s
+                thread_authors.add(u_s)
+
+        camp_0_cnt = camp_1_cnt = multi_cnt = active5_cnt = in_wcc_cnt = 0
+        recurring_list: list[dict[str, Any]] = []
+        for ah in sorted(thread_authors):
+            info = authors_meta.get(ah) or {}
+            camp = info.get("camp")
+            tc = int(info.get("threads_count", 1))
+            if camp is not None:
+                in_wcc_cnt += 1
+                if int(camp) == 0:
+                    camp_0_cnt += 1
+                else:
+                    camp_1_cnt += 1
+            if tc >= 2:
+                multi_cnt += 1
+            if tc >= 5:
+                active5_cnt += 1
+            recurring_list.append(
+                {
+                    "author_label": ah[:8],
+                    "camp": camp,
+                    "threads_count": tc,
+                    "hist_interactions": int(info.get("hist_interactions", 0)),
+                    "hist_mean_stance": float(info.get("hist_mean_stance", 0.0)),
+                }
+            )
+        recurring_list.sort(key=lambda x: (-int(x["threads_count"]), -int(x["hist_interactions"]), x["author_label"]))
+
+        within_edges = cross_edges = unknown_camp_edges = 0
+        bridge_edges: list[dict[str, Any]] = []
+        for er in et_cid.to_pylist():
+            su = user_of_node.get(str(er["source_id"]))
+            tu = user_of_node.get(str(er["target_id"]))
+            if not su or not tu or su == tu:
+                continue
+            c_s = (authors_meta.get(su) or {}).get("camp")
+            c_t = (authors_meta.get(tu) or {}).get("camp")
+            eid = str(er["edge_id"])
+            s_val = float(stance_map.get(eid, 0.0))
+            if c_s is not None and c_t is not None:
+                if int(c_s) == int(c_t):
+                    within_edges += 1
+                else:
+                    cross_edges += 1
+            else:
+                unknown_camp_edges += 1
+            if len(bridge_edges) < 60:
+                bridge_edges.append(
+                    {
+                        "src_label": tu[:8],
+                        "dst_label": su[:8],
+                        "src_camp": c_t,
+                        "dst_camp": c_s,
+                        "s_uv": round(s_val, 4),
+                    }
+                )
+
+        return {
+            "available": True,
+            "cascade_id": cid,
+            "corpus": "vn",
+            "thread_total_authors": len(thread_authors),
+            "authors_in_macro_wcc": in_wcc_cnt,
+            "multi_thread_authors": multi_cnt,
+            "active_5plus_authors": active5_cnt,
+            "camp_counts": [camp_0_cnt, camp_1_cnt],
+            "within_camp_edges_in_thread": within_edges,
+            "cross_camp_edges_in_thread": cross_edges,
+            "unknown_camp_edges_in_thread": unknown_camp_edges,
+            "total_macro_users": int(macro_idx["total_macro_users"]),
+            "total_macro_wcc_nodes": int(macro_idx["wcc_nodes"]),
+            "top_recurring_authors": recurring_list[:10],
+            "bridge_edges": bridge_edges,
+        }
+
+    def compute_tier2_live_session(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Compute live Tier 2 signed social network stats from real Tab 1 analyzed threads."""
+        if not isinstance(payload, Mapping):
+            raise ValueError("Payload JSON không hợp lệ.")
+        raw_threads = payload.get("threads")
+        if not isinstance(raw_threads, list) or not raw_threads:
+            raise ValueError("Chưa có bài phân tích Tab 1 nào trong phiên để dựng đồ thị người dùng.")
+        if len(raw_threads) > 50:
+            raise ValueError("Tối đa 50 bài Tab 1 mỗi phiên dựng đồ thị Tầng 2.")
+
+        interactions: list[dict[str, Any]] = []
+        cascades_by_user: dict[str, set[str]] = defaultdict(set)
+        cascade_ids: list[str] = []
+        total_edges_seen = 0
+
+        for idx_t, item in enumerate(raw_threads):
+            if not isinstance(item, Mapping):
+                continue
+            cid = str(item.get("cascade_id") or f"live_{idx_t}").strip()
+            if cid and cid not in cascade_ids:
+                cascade_ids.append(cid)
+            tree = item.get("tree") if isinstance(item.get("tree"), Mapping) else item
+            nodes = list((tree or {}).get("nodes") or [])
+            edges = list((tree or {}).get("edges") or [])
+            total_edges_seen += len(edges)
+            if total_edges_seen > 20000:
+                raise ValueError("Tổng số cạnh vượt giới hạn 20.000 cạnh trong một phiên Tầng 2.")
+
+            node_author: dict[str, str] = {}
+            for n in nodes:
+                if not isinstance(n, Mapping):
+                    continue
+                nid = str(n.get("node_id") or "")
+                ah = str(n.get("author_hash") or "").strip()
+                if not nid or not ah or ah.lower() in {"[deleted]", "[removed]", "none", "null"}:
+                    continue
+                node_author[nid] = ah
+                cascades_by_user[ah].add(cid)
+
+            for e_idx, e in enumerate(edges):
+                if not isinstance(e, Mapping):
+                    continue
+                if e.get("is_scored") is False:
+                    continue
+                parent_nid = str(e.get("source_id") or "")
+                reply_nid = str(e.get("target_id") or "")
+                reply_u = node_author.get(reply_nid)
+                target_u = node_author.get(parent_nid)
+                if not reply_u or not target_u or reply_u == target_u:
+                    continue
+                interactions.append(
+                    {
+                        "cascade_id": cid,
+                        "edge_id": f"{cid}#{e_idx}",
+                        "src_user": reply_u,
+                        "dst_user": target_u,
+                        "s_uv": float(e.get("s_uv", 0.0)),
+                        "h_uv": float(e.get("h_uv", 0.0)),
+                    }
+                )
+
+        stats = compute_signed_network_stats_from_interactions(
+            interactions,
+            dataset_name="live_session",
+            num_null_perms=20,
+            num_q_null_perms=10,
+            seed=42,
+            cascades_by_user=cascades_by_user,
+            edge_label_source="live_session_student",
+            include_top_edges=80,
+        )
+        stats["num_threads"] = len(cascade_ids)
+        stats["cascade_ids"] = cascade_ids
+        return stats
+
     def _evict_scan_jobs_locked(self) -> None:
         while len(self._scan_jobs) >= _MAX_SCAN_JOBS_KEPT:
             victim_id = next(
@@ -2679,6 +3043,7 @@ class DemoBackend:
             raise ValueError(f"scan_strategy không hợp lệ: {strategy_raw!r}")
         scan_strategy: Literal["stratified", "full"] = "stratified" if strategy_raw == "stratified" else "full"
 
+        explicit_k = payload.get("k_horizon") is not None
         k_horizon = self._coerce_int_bound(payload.get("k_horizon"), field="k_horizon", default=20, lo=1, hi=500)
         default_cap = 2000 if mode == "preset_mega_stress" else 5000
         max_full_comments = self._coerce_int_bound(
@@ -2692,8 +3057,9 @@ class DemoBackend:
             payload.get("sample_budget"), field="sample_budget", default=600, lo=20, hi=2000
         )
 
-        lang_raw = str(payload.get("lang") or "vi").strip().lower()
-        lang_val = "en" if lang_raw == "en" else "vi"
+        lang_raw = str(payload.get("lang") or "auto").strip().lower()
+        if lang_raw not in {"auto", "vi", "en"}:
+            lang_raw = "auto"
         custom_topics = payload.get("custom_topics")
         base_ts = 1763500000.0
 
@@ -2874,13 +3240,17 @@ class DemoBackend:
                     assert prepared_post is not None and prepared_comments is not None
                     post_obj, cmt_list = prepared_post, prepared_comments
 
-                ce_ckpt = self.ce_dir if self.live_cross_encoder_available else None
-                cached_ce = self._get_cached_cross_encoder()
-                gnn_ckpt = self.ckpt_path if self.ckpt_path.is_file() else None
+                eff_lang: Literal["vi", "en"] = (
+                    detect_thread_language(post_obj, cmt_list)
+                    if lang_raw == "auto"
+                    else ("en" if lang_raw == "en" else "vi")
+                )
+                ce_ckpt, cached_ce, gnn_ckpt, model_lang, lang_fallback_used = self._resolve_lang_assets(eff_lang)
+                eff_k = k_horizon if explicit_k else (10 if eff_lang == "en" else 20)
                 res = predict_live_cascade(
                     post_obj,
                     cmt_list,
-                    k_horizon=k_horizon,
+                    k_horizon=eff_k,
                     analysis_mode="full",
                     max_full_comments=max_full_comments,
                     scan_strategy=scan_strategy,
@@ -2892,13 +3262,27 @@ class DemoBackend:
                     cross_encoder_ckpt=ce_ckpt,
                     preloaded_ce=cached_ce,
                     gnn_ckpt=gnn_ckpt,
-                    lang=lang_val,
+                    lang=model_lang,
                     junk_mode=junk_mode,
                     allow_untrained=allow_untrained,
                     is_demo=is_demo,
                     inference_lock=self._inference_lock,
                 )
-                cid = f"vn_{str(post_obj.get('id') or 'mega').removeprefix('t3_')}"
+                res["lang"] = eff_lang
+                if lang_fallback_used:
+                    res["requested_lang"] = eff_lang
+                    res["model_lang"] = model_lang
+                    res["lang_fallback_used"] = True
+                    res["lang_fallback_warning"] = (
+                        "Thiếu checkpoint tiếng Anh (PHEME) cục bộ: hệ thống dùng tạm bộ suy luận Tiếng Việt "
+                        "(ViSoBERT + best_sbifagat_vn.pt) nên chỉ số trên văn bản tiếng Anh chỉ mang tính minh họa cấu trúc."
+                    )
+                else:
+                    res["requested_lang"] = eff_lang
+                    res["model_lang"] = model_lang
+                    res["lang_fallback_used"] = False
+                    res["lang_fallback_warning"] = ""
+                cid = f"{eff_lang}_{str(post_obj.get('id') or 'mega').removeprefix('t3_')}"
                 has_real_ts = bool(mode == "reddit_url" or (mode == "json_upload" and json_has_ts))
                 is_api_tree = mode in {"reddit_url", "json_upload"}
                 full_out = _format_live_result_payload(
@@ -3068,10 +3452,24 @@ def make_handler(backend: DemoBackend):
         def _send_security_headers(self) -> None:
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
             self.send_header(
                 "Content-Security-Policy",
                 "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'",
             )
+
+        def _is_csrf_blocked(self) -> bool:
+            sec_fetch = str(self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+            if sec_fetch and sec_fetch not in {"same-origin", "same-site", "none"}:
+                return True
+            origin = str(self.headers.get("Origin") or "").strip()
+            if origin:
+                if origin.lower() == "null":
+                    return True
+                orig_host = (urlparse(origin).hostname or "").lower()
+                if orig_host not in ALLOWED_LOCAL_HOSTS:
+                    return True
+            return False
 
         def _send_bytes(self, status: int, content_type: str, raw: bytes) -> None:
             self.send_response(status)
@@ -3180,6 +3578,23 @@ def make_handler(backend: DemoBackend):
                 self._send_json(HTTPStatus.OK, payload)
                 return
 
+            if path == "/api/tier2/thread_bridge":
+                qs = parse_qs(parsed.query)
+                cid = (qs.get("id") or [""])[0]
+                if not cid:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Missing query parameter 'id'"})
+                    return
+                try:
+                    payload = backend.get_tier2_thread_bridge(cid)
+                except KeyError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+                    return
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                self._send_json(HTTPStatus.OK, payload)
+                return
+
             if path.startswith("/api/tier1/scan_jobs/"):
                 tail = path.removeprefix("/api/tier1/scan_jobs/").strip("/")
                 parts = [p for p in tail.split("/") if p]
@@ -3234,6 +3649,12 @@ def make_handler(backend: DemoBackend):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
 
         def do_POST(self) -> None:
+            if self._is_csrf_blocked():
+                self._send_json(
+                    HTTPStatus.FORBIDDEN,
+                    {"error": "Cross-site POST request blocked (CSRF protection)"},
+                )
+                return
             parsed = urlparse(self.path)
             if self._is_traversal_attempt(self.path, parsed.path):
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden path"})
@@ -3245,11 +3666,17 @@ def make_handler(backend: DemoBackend):
                 and parsed.path.endswith("/cancel")
                 and len([p for p in parsed.path.removeprefix("/api/tier1/scan_jobs/").strip("/").split("/") if p]) == 2
             )
-            if parsed.path not in {"/api/tier1/sandbox", "/api/tier1/classify_topic", "/api/tier1/fetch_article_meta"} and not is_scan_create and not is_scan_cancel:
+            allowed_posts = {
+                "/api/tier1/sandbox",
+                "/api/tier1/classify_topic",
+                "/api/tier1/fetch_article_meta",
+                "/api/tier2/live_session_network",
+            }
+            if parsed.path not in allowed_posts and not is_scan_create and not is_scan_cancel:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
                 return
 
-            max_bytes = _MAX_SCAN_JOB_BYTES if is_scan_create else _MAX_POST_BYTES
+            max_bytes = _MAX_SCAN_JOB_BYTES if (is_scan_create or parsed.path == "/api/tier2/live_session_network") else _MAX_POST_BYTES
             try:
                 length = int(self.headers.get("Content-Length") or "0")
                 if length < 0 or length > max_bytes:
@@ -3274,6 +3701,8 @@ def make_handler(backend: DemoBackend):
                     result = fetch_generic_article_meta(str(body.get("url") or ""))
                 elif parsed.path == "/api/tier1/classify_topic":
                     result = backend.classify_topic(body)
+                elif parsed.path == "/api/tier2/live_session_network":
+                    result = backend.compute_tier2_live_session(body)
                 else:
                     result = backend.run_sandbox(body)
             except QueueFullError as exc:

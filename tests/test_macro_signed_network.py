@@ -560,3 +560,35 @@ def test_five_seed_stats_and_no_one_sided_star_hiding(tmp_path: Path) -> None:
     w_p = compute_wilcoxon_signed_rank([0.9, 0.91, 0.89, 0.92, 0.90], [0.6, 0.61, 0.59, 0.62, 0.60])
     assert w_p == pytest.approx(0.0625, abs=1e-6)
     assert compute_wilcoxon_signed_rank([0.5, 0.5], [0.5, 0.5]) == 1.0
+
+
+def test_compute_signed_network_stats_from_interactions_live_and_sparse() -> None:
+    from src.data.user_network import compute_signed_network_stats_from_interactions
+
+    sparse = compute_signed_network_stats_from_interactions(
+        [{"src_user": "a", "dst_user": "b", "s_uv": 0.8, "h_uv": 0.0, "cascade_id": "t1"}],
+        dataset_name="live_sparse",
+        include_camp_map=True,
+        include_top_edges=10,
+    )
+    assert sparse["insufficient_graph"] is True
+    assert sparse["polarization"] is None
+    assert sparse["top_edges"] == []
+
+    dense = compute_signed_network_stats_from_interactions(
+        [
+            {"src_user": "u1", "dst_user": "u2", "s_uv": 0.8, "h_uv": 0.0, "cascade_id": "t1"},
+            {"src_user": "u2", "dst_user": "u3", "s_uv": -0.7, "h_uv": 0.1, "cascade_id": "t1"},
+            {"src_user": "u1", "dst_user": "u3", "s_uv": -0.6, "h_uv": 0.2, "cascade_id": "t2"},
+            {"src_user": "u3", "dst_user": "u4", "s_uv": 0.5, "h_uv": 0.0, "cascade_id": "t2"},
+        ],
+        dataset_name="live_dense",
+        num_null_perms=5,
+        num_q_null_perms=5,
+        include_camp_map=True,
+        include_top_edges=10,
+    )
+    assert dense.get("insufficient_graph") is not True
+    assert dense["multi_thread_users"] >= 2
+    assert len(dense["user_camp_map"]) == dense["largest_signed_wcc_nodes"]
+    assert len(dense["top_edges"]) >= 3

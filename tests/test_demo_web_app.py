@@ -1157,4 +1157,415 @@ def test_fetch_generic_article_meta_blocks_ssrf_redirects_and_closes_stream(monk
     assert len(opened) == 1 and opened[0].closed is True
 
 
+def test_international_news_adapters_entities_language_and_polarization_summary(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Verify HTML entity loop, Guardian & HN adapters, EN detection, K=10 routing, and bipolar depth-2 summary."""
+    import scripts.predict_live_thread as plt_mod
+    from src.nlp.topic_post_analyzer import analyze_large_thread_dynamics
+
+    # 1. Double-escaped HTML entity decoding
+    assert plt_mod._strip_html_text("&amp;#039;trăm phần trăm&amp;#039;") == "'trăm phần trăm'"
+
+    # 2. URL matchers for The Guardian & Hacker News
+    assert plt_mod.is_guardian_url("https://www.theguardian.com/commentisfree/2026/nov/28/test-slug")
+    assert plt_mod.is_guardian_url("https://gu.com/p/x6xhyq")
+    assert plt_mod.is_hackernews_url("https://news.ycombinator.com/item?id=50670757")
+    assert plt_mod.is_supported_news_url("https://www.theguardian.com/world/2026/nov/28/a-b")
+    assert plt_mod.is_supported_news_url("https://news.ycombinator.com/item?id=50670757")
+    assert not plt_mod.is_guardian_url("https://evil.example.com/theguardian.com/x")
+    assert not plt_mod.is_hackernews_url("https://news.ycombinator.com/newest")
+
+    class _Resp:
+        def __init__(self, *, status_code: int = 200, json_data: Any = None, text: str = "") -> None:
+            self.status_code = status_code
+            self._json = json_data
+            self.text = text
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                raise RuntimeError(f"HTTP {self.status_code}")
+
+        def json(self) -> Any:
+            return self._json
+
+    # 3. Mocked The Guardian NextGen JSON + Discussion API (multi-level depth-3 responseTo chaining + ms timestamp)
+    def _mock_guardian_get(url: str, **kwargs: Any) -> _Resp:
+        del kwargs
+        if "api.nextgen.guardianapps.co.uk" in url and "closed-article" in url:
+            return _Resp(
+                json_data={
+                    "config": {
+                        "page": {
+                            "headline": "Closed comments story",
+                            "shortUrlId": "/p/x9clos",
+                            "webPublicationDate": 1795860036000,
+                            "commentable": False,
+                        }
+                    }
+                }
+            )
+        if "api.nextgen.guardianapps.co.uk" in url:
+            return _Resp(
+                json_data={
+                    "config": {
+                        "page": {
+                            "headline": "Cheques debate title",
+                            "trailText": "Reader debate summary",
+                            "shortUrlId": "/p/x6test",
+                            "webPublicationDate": 1795860036000,
+                            "commentable": True,
+                        }
+                    }
+                }
+            )
+        if "discussion.theguardian.com/discussion-api/discussion/p/x6test" in url:
+            return _Resp(
+                json_data={
+                    "status": "ok",
+                    "currentPage": 1,
+                    "pages": 1,
+                    "discussion": {
+                        "key": "/p/x6test",
+                        "title": "Cheques debate title",
+                        "commentCount": 3,
+                        "comments": [
+                            {
+                                "id": "1001",
+                                "body": "<p>Cheques are outdated and slow.</p>",
+                                "isoDateTime": "2026-11-28T10:05:00Z",
+                                "userProfile": {"userId": "u1", "displayName": "Alice"},
+                                "responses": [
+                                    {
+                                        "id": "1002",
+                                        "body": "<p>I disagree, older citizens rely on them.</p>",
+                                        "isoDateTime": "2026-11-28T10:06:00Z",
+                                        "userProfile": {"userId": "u2", "displayName": "Bob"},
+                                        "responseTo": {"commentId": "1001"},
+                                    },
+                                    {
+                                        "id": "1003",
+                                        "body": "<p>Not true, banks offer free debit cards.</p>",
+                                        "isoDateTime": "2026-11-28T10:07:00Z",
+                                        "userProfile": {"userId": "u3", "displayName": "Carol"},
+                                        "responseTo": {"commentId": "1002"},
+                                    },
+                                ],
+                            }
+                        ],
+                    },
+                }
+            )
+        raise AssertionError(f"Unexpected Guardian GET {url}")
+
+    monkeypatch.setattr(plt_mod.requests, "get", _mock_guardian_get)
+    with pytest.raises(ValueError, match="đóng mục bình luận"):
+        plt_mod.fetch_url_thread("https://www.theguardian.com/commentisfree/2026/nov/28/closed-article")
+
+    gd_post, gd_cmts = plt_mod.fetch_url_thread("https://www.theguardian.com/commentisfree/2026/nov/28/cheques-open")
+    assert gd_post["source_platform"] == "theguardian"
+    assert gd_post["lang_hint"] == "en"
+    assert gd_post["created_utc"] == pytest.approx(1795860036.0)
+    by_cid = {c["id"]: c for c in gd_cmts}
+    assert by_cid["1001"]["parent_id"] == "t3_gd_x6test"
+    assert by_cid["1002"]["parent_id"] == "t1_1001"
+    assert by_cid["1003"]["parent_id"] == "t1_1002"  # depth-3 chaining preserved
+
+    # 4. Mocked Hacker News Algolia API with deleted intermediate parent preserved
+    def _mock_hn_get(url: str, **kwargs: Any) -> _Resp:
+        del kwargs
+        assert "hn.algolia.com/api/v1/items/50670757" in url
+        return _Resp(
+            json_data={
+                "id": 50670757,
+                "title": "Neural networks book taken offline",
+                "text": "",
+                "author": "hn_submitter",
+                "created_at_i": 1795850000,
+                "children": [
+                    {
+                        "id": 2001,
+                        "author": None,
+                        "text": "",
+                        "created_at_i": 1795850100,
+                        "children": [
+                            {
+                                "id": 2002,
+                                "author": "reader_a",
+                                "text": "<p>I agree this archive is valuable.</p>",
+                                "created_at_i": 1795850200,
+                                "children": [],
+                            }
+                        ],
+                    }
+                ],
+            }
+        )
+
+    monkeypatch.setattr(plt_mod.requests, "get", _mock_hn_get)
+    hn_post, hn_cmts = plt_mod.fetch_url_thread("https://news.ycombinator.com/item?id=50670757")
+    assert hn_post["source_platform"] == "hackernews"
+    assert hn_post["lang_hint"] == "en"
+    hn_map = {c["id"]: c for c in hn_cmts}
+    assert hn_map["2001"]["body"] == "[deleted]"
+    assert hn_map["2002"]["parent_id"] == "t1_2001"
+
+    # 5. Language detection
+    assert plt_mod.detect_thread_language(gd_post, gd_cmts) == "en"
+    assert plt_mod.detect_thread_language(hn_post, hn_cmts) == "en"
+    assert plt_mod.detect_thread_language({"source_platform": "vnexpress_en", "title": "Economy note"}, []) == "en"
+    assert plt_mod.detect_thread_language(
+        {"title": "World news debate on energy policy"},
+        [{"body": "I strongly disagree with this sudden regulation shift across Europe."}],
+    ) == "en"
+    assert plt_mod.detect_thread_language(
+        {"source_platform": "vnexpress", "title": "Tranh luận về giao thông nội đô"},
+        [{"body": "Tôi đồng ý với đề xuất này vì giảm kẹt xe."}],
+    ) == "vi"
+
+    # 6. Depth-2 mutual opposition summary must NOT claim one-sided consensus when aligned stances are balanced
+    root_row = {"node_id": "root", "is_root": True, "created_at_utc": 100.0, "text": "Bài viết gốc"}
+    syn_nodes = [root_row]
+    syn_edges = []
+    syn_scores: dict[str, dict[str, Any]] = {}
+    depth_map = {"root": 0}
+    for idx in range(1, 13):
+        c1 = f"c{idx}"
+        c2 = f"r{idx}"
+        syn_nodes.append({"node_id": c1, "parent_id": "root", "is_root": False, "created_at_utc": 100.0 + idx * 10, "author_hash": f"a{idx}", "text": f"Phản đối đề xuất này vì chưa hợp lý ở điểm {idx}"})
+        syn_nodes.append({"node_id": c2, "parent_id": c1, "is_root": False, "created_at_utc": 250.0 + idx * 10, "author_hash": f"b{idx}", "text": f"Không đồng ý với bạn, phương án gốc có lý do thực tế {idx}"})
+        depth_map[c1] = 1
+        depth_map[c2] = 2
+        e1 = f"root->{c1}"
+        e2 = f"{c1}->{c2}"
+        syn_edges.append({"edge_id": e1, "source_id": "root", "target_id": c1, "s_uv": -0.5, "h_uv": 0.1})
+        syn_edges.append({"edge_id": e2, "source_id": c1, "target_id": c2, "s_uv": -0.5, "h_uv": 0.1})
+        syn_scores[e1] = {"s_uv": -0.5, "h_uv": 0.1, "is_scored": True}
+        syn_scores[e2] = {"s_uv": -0.5, "h_uv": 0.1, "is_scored": True}
+    lt_res = analyze_large_thread_dynamics(
+        root_node=root_row,
+        all_nodes=syn_nodes,
+        all_edges=syn_edges,
+        edge_scores=syn_scores,
+        depth_map=depth_map,
+        lang="vi",
+    )
+    assert lt_res["full_y_polar"] >= 0.15
+    assert "một chiều" not in lt_res["semantic_understanding"]["summary_vi"].lower()
+    assert "nhiều tầng" in lt_res["semantic_understanding"]["summary_vi"].lower()
+
+    # 7. DemoBackend auto-detects EN language & K=10 horizon cleanly in custom sandbox
+    from scripts.demo_web_app import DemoBackend
+
+    backend = DemoBackend(
+        data_dir=tmp_path / "missing_vn",
+        ckpt_path=tmp_path / "missing_vn.pt",
+        ce_dir=tmp_path / "missing_ce_vn",
+        en_ckpt_path=tmp_path / "missing_en.pt",
+        en_ce_dir=tmp_path / "missing_ce_en",
+        paper_dir=tmp_path / "results",
+        web_dir=Path(__file__).resolve().parents[1] / "web_demo",
+        preload=False,
+    )
+    try:
+        sb_en = backend.run_sandbox(
+            {
+                "mode": "custom",
+                "title": "Should cities adopt mandatory congestion pricing?",
+                "root_text": "Urban planners propose rush-hour tolls for private vehicles.",
+                "raw_indented_text": "\n".join(
+                    [f"Commenter {i}: I think this policy needs transparent public transit funding first." for i in range(1, 15)]
+                ),
+            }
+        )
+        assert sb_en["meta"]["lang"] == "en"
+        assert sb_en["meta"]["model_lang"] == "vi"
+        assert sb_en["meta"]["lang_fallback_used"] is True
+        assert "Tiếng Việt" in sb_en["meta"]["lang_fallback_warning"]
+        assert sb_en["forecast"]["gnn_k_horizon"] == 10
+    finally:
+        backend.close()
+
+
+def test_gate1_csrf_lru_section_fastpath_and_tier2_bridge(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify Gate 1 hardening: CSRF guard, LRU cache, 0ms editorial section, aligned hotspots, and Tab 2 live APIs."""
+    import scripts.predict_live_thread as plt_mod
+    from src.nlp.topic_post_analyzer import classify_post_topics, extract_hotspot_branches
+
+    # 1. HTML editorial section extraction & 0 ms fast-path (bypassed for custom taxonomy)
+    html_doc = '<html><head><meta property="article:section" content="Kinh doanh"><title>Gia vang</title></head></html>'
+    sec = plt_mod._extract_html_article_section(html_doc)
+    assert sec == "Kinh doanh"
+
+    t_sec = classify_post_topics("Gia vang tang manh", "Phan tich thi truong", article_section=sec, lang="vi")
+    assert t_sec["topic_backend"] == "metadata_editorial_section"
+    assert t_sec["primary_topic_id"] == "economy_finance"
+    assert t_sec["primary_confidence"] == pytest.approx(0.95)
+
+    t_custom = classify_post_topics(
+        "Gia vang tang manh",
+        "Phan tich thi truong",
+        article_section=sec,
+        custom_topics="Vang, Chung khoan",
+        lang="vi",
+    )
+    assert t_custom["topic_backend"] != "metadata_editorial_section"
+
+    # 2. extract_hotspot_branches populates root-aligned counts when node_orientations are provided
+    branches = extract_hotspot_branches(
+        root_id="root",
+        all_nodes=[
+            {"node_id": "root", "text": "Root"},
+            {"node_id": "c1", "text": "Oppose root"},
+            {"node_id": "c2", "text": "Oppose c1"},
+        ],
+        all_edges=[
+            {"edge_id": "e1", "source_id": "root", "target_id": "c1", "s_uv": -0.6, "h_uv": 0.1},
+            {"edge_id": "e2", "source_id": "c1", "target_id": "c2", "s_uv": -0.6, "h_uv": 0.1},
+        ],
+        edge_scores={
+            "e1": {"s_uv": -0.6, "h_uv": 0.1, "is_scored": True},
+            "e2": {"s_uv": -0.6, "h_uv": 0.1, "is_scored": True},
+        },
+        depth_map={"root": 0, "c1": 1, "c2": 2},
+        node_orientations={"root": 1.0, "c1": -0.6, "c2": 0.36},
+    )
+    assert len(branches) == 1
+    assert branches[0]["oppose_count"] == 2
+    assert branches[0]["aligned_support_count"] == 1
+    assert branches[0]["aligned_oppose_count"] == 1
+
+    # 3. Localhost CSRF, /api/tier2/thread_bridge, /api/tier2/live_session_network, extract_features AMP guard, LRU & cap
+    import inspect
+    import scripts.demo_web_app as dwa_mod
+    import src.nlp.extract_features as ef_mod
+    assert "_should_use_fp16_amp" in inspect.getsource(ef_mod.encode_node_embeddings)
+    assert "_should_use_fp16_amp" in inspect.getsource(ef_mod.encode_edges_with_cross_encoder)
+    assert 'map_location="cpu"' in inspect.getsource(dwa_mod.DemoBackend._get_cached_cross_encoder)
+
+    # Verify news fetcher cap=10000 and truncated_at_cap metadata via mock
+    class _VneMockResp:
+        def __init__(self, *, text: str = "", json_data: Any = None) -> None:
+            self.status_code = 200
+            self.text = text
+            self._json = json_data
+        def raise_for_status(self) -> None:
+            return None
+        def json(self) -> Any:
+            return self._json
+
+    def _mock_vne_cap(url: str, **kwargs: Any) -> _VneMockResp:
+        if "usi-saas.vnexpress.net/index/get" in url:
+            return _VneMockResp(
+                json_data={
+                    "error": 0,
+                    "data": {
+                        "total": 500,
+                        "totalitem": 500,
+                        "items": [
+                            {"comment_id": "901", "content": "Ung ho y kien nay", "creation_time": 1795860100, "full_name": "A"},
+                            {"comment_id": "902", "content": "Phan doi de xuat", "creation_time": 1795860200, "full_name": "B"},
+                            {"comment_id": "903", "content": "Trung lap", "creation_time": 1795860300, "full_name": "C"},
+                        ],
+                    },
+                }
+            )
+        return _VneMockResp(text='<html><head><meta property="article:section" content="Thời sự"><title>Tin nong</title></head></html>')
+
+    monkeypatch.setattr(plt_mod.requests, "get", _mock_vne_cap)
+    vne_post, vne_cmts = plt_mod.fetch_vnexpress_thread(
+        "https://vnexpress.net/tin-nong-4999999.html",
+        max_comments=2,
+    )
+    assert len(vne_cmts) == 2
+    assert vne_post["api_total_reported"] == 500
+    assert vne_post["truncated_at_cap"] is True
+    assert vne_post["article_section"] == "Thời sự"
+    assert "cap = max(1, min(10000" in inspect.getsource(plt_mod.fetch_vnexpress_thread)
+
+    srv, th = _start_server(
+        data_dir=tmp_path / "missing_vn",
+        ckpt_path=tmp_path / "missing_vn.pt",
+        ce_dir=tmp_path / "missing_ce_vn",
+        paper_dir=PAPER_DIR,
+        web_dir=WEB_DIR,
+    )
+    # Bounded LRU eviction check on DemoBackend._sandbox_preset_cache
+    be_ref = srv._backend
+    assert be_ref._max_sandbox_preset_cache == 32
+    for i_lru in range(36):
+        res_lru = be_ref.run_sandbox(
+            {"mode": "preset_junk_1", "junk_mode": "contract", "k_horizon": 2 + i_lru}
+        )
+        assert isinstance(res_lru, dict)
+    assert len(be_ref._sandbox_preset_cache) <= 32
+    port = srv.server_address[1]
+    try:
+        # Cross-site Origin must be rejected with HTTP 403
+        req_evil = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/tier1/sandbox",
+            data=json.dumps({"mode": "preset_junk_1"}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Origin": "https://evil.example"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_origin:
+            urllib.request.urlopen(req_evil, timeout=5)
+        assert exc_origin.value.code == 403
+
+        # Sec-Fetch-Site: cross-site must also be rejected with HTTP 403
+        req_sfs = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/tier1/sandbox",
+            data=json.dumps({"mode": "preset_junk_1"}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_sfs:
+            urllib.request.urlopen(req_sfs, timeout=5)
+        assert exc_sfs.value.code == 403
+
+        # Thread bridge gracefully reports unavailable on offline CI without local VN parquet
+        st_b, hdr_b, raw_b = _raw_http_get(port, "/api/tier2/thread_bridge?id=vn_demo_01")
+        assert st_b == 200
+        assert hdr_b.get("x-frame-options") == "DENY"
+        b_data = json.loads(raw_b.decode("utf-8"))
+        assert b_data["available"] is False
+
+        # Live Tier 2 endpoint builds signed graph metrics directly from Tab 1 analyzed threads
+        live_nodes = [
+            {"node_id": "r", "author_hash": "u_op"},
+            {"node_id": "c1", "author_hash": "u_a"},
+            {"node_id": "c2", "author_hash": "u_b"},
+            {"node_id": "c3", "author_hash": "u_c"},
+            {"node_id": "c4", "author_hash": "u_d"},
+        ]
+        live_edges = [
+            {"source_id": "r", "target_id": "c1", "s_uv": 0.7, "h_uv": 0.0},
+            {"source_id": "r", "target_id": "c2", "s_uv": -0.8, "h_uv": 0.2},
+            {"source_id": "c1", "target_id": "c3", "s_uv": 0.6, "h_uv": 0.0},
+            {"source_id": "c2", "target_id": "c3", "s_uv": -0.7, "h_uv": 0.3},
+            {"source_id": "c1", "target_id": "c4", "s_uv": -0.5, "h_uv": 0.1},
+        ]
+        st_l, hdr_l, l_data = _http_json_post(
+            port,
+            "/api/tier2/live_session_network",
+            {"threads": [{"cascade_id": "live_test_1", "tree": {"nodes": live_nodes, "edges": live_edges}}]},
+        )
+        assert st_l == 200
+        assert hdr_l.get("x-frame-options") == "DENY"
+        assert l_data.get("insufficient_graph") is not True
+        assert l_data["signed_strong_pairs"] >= 3
+        assert l_data["largest_signed_wcc_nodes"] >= 3
+        assert isinstance(l_data.get("top_edges"), list) and len(l_data["top_edges"]) >= 3
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        th.join(timeout=5)
+        monkeypatch.undo()
+
+
+
 

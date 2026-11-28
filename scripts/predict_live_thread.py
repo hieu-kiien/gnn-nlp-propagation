@@ -27,7 +27,7 @@ import socket
 import sys
 import threading
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Literal, Mapping, Sequence
@@ -107,6 +107,20 @@ _DANTRI_URL_RE = re.compile(
 _TUOITRE_URL_RE = re.compile(
     r"^https?://(?:[a-z0-9-]+\.)?tuoitre\.vn/.+-(\d{10,20})\.htm(?:l)?/?(?:[?#].*)?$",
     re.IGNORECASE,
+)
+_GUARDIAN_URL_RE = re.compile(
+    r"^https?://(?:(?:www|amp|m)\.)?(?:theguardian\.com/.+|gu\.com/p/[a-z0-9]{4,12})/?(?:[?#].*)?$",
+    re.IGNORECASE,
+)
+_HACKERNEWS_URL_RE = re.compile(
+    r"^https?://news\.ycombinator\.com/item\?(?:[^#]*&)?id=(\d+)(?:[&#].*)?$",
+    re.IGNORECASE,
+)
+_VN_LANG_DIACRITIC_RE = re.compile(
+    r"[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợ"
+    r"ùúủũụưừứửữựỳýỷỹỵđ"
+    r"ÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢ"
+    r"ÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ]"
 )
 _VALID_POST_ID_RE = re.compile(r"[A-Za-z0-9]{4,12}")
 _REQUIRED_CE_FILES: tuple[str, ...] = (
@@ -226,9 +240,25 @@ def is_tuoitre_url(url: str) -> bool:
     return bool(_TUOITRE_URL_RE.match(str(url or "").strip()))
 
 
+def is_guardian_url(url: str) -> bool:
+    """Return True if URL points to a public The Guardian article or gu.com short URL."""
+    return bool(_GUARDIAN_URL_RE.match(str(url or "").strip()))
+
+
+def is_hackernews_url(url: str) -> bool:
+    """Return True if URL points to a public Hacker News item thread."""
+    return bool(_HACKERNEWS_URL_RE.match(str(url or "").strip()))
+
+
 def is_supported_news_url(url: str) -> bool:
-    """Return True if URL targets any supported Vietnamese news portal with a public comment API."""
-    return is_vnexpress_url(url) or is_dantri_url(url) or is_tuoitre_url(url)
+    """Return True if URL targets any supported VN or international news/forum portal with a public API."""
+    return (
+        is_vnexpress_url(url)
+        or is_dantri_url(url)
+        or is_tuoitre_url(url)
+        or is_guardian_url(url)
+        or is_hackernews_url(url)
+    )
 
 
 def _parse_iso_or_epoch_ts(raw_val: Any, fallback: float) -> float:
@@ -305,6 +335,29 @@ def _extract_html_article_meta(
     return title, desc, pub_ts
 
 
+def _extract_html_article_section(page_html: str) -> str:
+    """Extract editorial category/section metadata from news HTML tags or JSON-LD."""
+    html = str(page_html or "")
+    if not html:
+        return ""
+    patterns = (
+        r'<meta[^>]+property=["\']article:section["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']article:section["\']',
+        r'<meta[^>]+property=["\']og:section["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:section["\']',
+        r'<meta[^>]+name=["\'](?:category|section|article_section|its_subsection)["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+name=["\'](?:category|section|article_section|its_subsection)["\']',
+        r'"articleSection"\s*:\s*"([^"]+)"',
+    )
+    for pat in patterns:
+        m_sec = re.search(pat, html, re.IGNORECASE)
+        if m_sec:
+            cand = _strip_html_text(m_sec.group(1))
+            if cand and len(cand) <= 80:
+                return cand
+    return ""
+
+
 def _resolve_reddit_share_url(url: str, timeout: int = 8) -> str:
     """Resolve Reddit /r/.../s/<token> share links safely with strict host allowlist (anti-SSRF)."""
     cur = str(url or "").strip()
@@ -369,8 +422,8 @@ def _extract_post_id_from_url(url: str) -> str:
     if "/" in raw or "://" in raw or ".." in raw:
         raise ValueError(
             "Link chưa đúng định dạng bài viết được hỗ trợ trực tiếp. "
-            "Hãy dán link bài báo VnExpress, Dân Trí, Tuổi Trẻ, link Reddit đầy đủ (/comments/<mã_bài>/), "
-            "hoặc mở mục 'Hoặc dán trực tiếp nội dung'."
+            "Hãy dán link báo Việt Nam (VnExpress, Dân Trí, Tuổi Trẻ), báo quốc tế (The Guardian, Hacker News, VnExpress EN), "
+            "link Reddit (/comments/<mã_bài>/), hoặc mở mục 'Hoặc dán trực tiếp nội dung'."
         )
 
     candidate = raw[3:] if raw.startswith("t3_") else raw
@@ -680,13 +733,17 @@ def fetch_reddit_thread_paginated(
                 pass
 
         if comments:
-            return post, comments[:cap]
+            post_out = dict(post)
+            post_out.setdefault("source_platform", "reddit")
+            return post_out, comments[:cap]
 
     # Fallback: official public Reddit thread JSON endpoint (returns up to ~500 expanded comments)
     post_raw, flat_comments, _truncated = _fetch_reddit_public_json(
         post_id, headers=headers, timeout=timeout, cap=cap
     )
-    return post_raw, flat_comments[:cap]
+    post_raw_out = dict(post_raw)
+    post_raw_out.setdefault("source_platform", "reddit")
+    return post_raw_out, flat_comments[:cap]
 
 
 def _fetch_reddit_thread(
@@ -741,7 +798,13 @@ def _fetch_reddit_thread(
 def _strip_html_text(raw_html: str) -> str:
     txt = re.sub(r"<br\s*/?>", "\n", str(raw_html or ""), flags=re.IGNORECASE)
     txt = re.sub(r"<[^>]+>", " ", txt)
-    return " ".join(html_lib.unescape(txt).split())
+    for _ in range(3):
+        nxt = html_lib.unescape(txt)
+        if nxt == txt:
+            break
+        txt = nxt
+    txt = re.sub(r"<[^>]+>", " ", txt)
+    return " ".join(txt.split())
 
 
 def _clean_news_author(raw_uid: Any, fallback_name: Any, fallback_id: str) -> str:
@@ -847,12 +910,13 @@ def fetch_vnexpress_thread(
     if not m_vne:
         raise ValueError(f"Link VnExpress không hợp lệ: {url!r}")
     article_id = m_vne.group(1)
-    cap = max(1, min(5000, int(max_comments)))
+    cap = max(1, min(10000, int(max_comments)))
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) SBiFAGAT/2.1"}
 
     title = f"Bài viết VnExpress #{article_id}"
     selftext = ""
     published_ts: float | None = None
+    article_section = ""
     site_id = "1000000"
     category_id = ""
     object_type = 1
@@ -866,6 +930,7 @@ def fetch_vnexpress_thread(
             default_title=title,
             strip_brand_re=r"\s*[-|–]\s*(?:Báo\s+)?VnExpress.*$",
         )
+        article_section = _extract_html_article_section(page_html)
         vne_cfg = _extract_vnexpress_comment_config(page_html, article_id)
         article_id = str(vne_cfg["article_id"])
         site_id = str(vne_cfg["site_id"])
@@ -1084,17 +1149,31 @@ def fetch_vnexpress_thread(
     comments.sort(key=lambda c: float(c.get("created_utc") or 0.0))
     earliest_ts = float(comments[0].get("created_utc") or time.time())
     root_ts_val = float(published_ts) if (published_ts is not None and published_ts <= earliest_ts) else (earliest_ts - 60.0)
+    vne_host = (urlparse(clean_url).hostname or "").lower()
+    is_vne_en = vne_host == "e.vnexpress.net"
+    api_total = int(total_reported or len(comments))
+    truncated_at_cap = bool(total_reported is not None and api_total > len(comments))
+    sort_order_note = (
+        "API báo chí trả bình luận theo thứ tự ưu tiên/mới nhất trước; khi chạm giới hạn tải, "
+        "cửa sổ K đầu phản ánh các bình luận sớm nhất trong tập đã tải."
+        if truncated_at_cap
+        else ""
+    )
     post = {
         "id": post_id,
         "title": title,
         "selftext": selftext or title,
-        "subreddit": "vnexpress",
+        "subreddit": "vnexpress_en" if is_vne_en else "vnexpress",
         "author": "vnexpress_editorial",
         "created_utc": root_ts_val,
-        "source_platform": "vnexpress",
+        "source_platform": "vnexpress_en" if is_vne_en else "vnexpress",
         "domain_type": "news_portal",
+        "lang_hint": "en" if is_vne_en else "vi",
+        "article_section": article_section,
         "has_real_publish_time": published_ts is not None,
-        "api_total_reported": int(total_reported or len(comments)),
+        "api_total_reported": api_total,
+        "truncated_at_cap": truncated_at_cap,
+        "sort_order_note": sort_order_note,
     }
     return post, comments
 
@@ -1113,7 +1192,7 @@ def fetch_dantri_thread(
     if not m_dt:
         raise ValueError(f"Link Dân Trí không hợp lệ: {url!r}")
     article_id = m_dt.group(1)
-    cap = max(1, min(5000, int(max_comments)))
+    cap = max(1, min(10000, int(max_comments)))
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36",
         "Referer": "https://dantri.com.vn/",
@@ -1122,6 +1201,7 @@ def fetch_dantri_thread(
     title = f"Bài viết Dân Trí #{article_id}"
     selftext = ""
     published_ts: float | None = None
+    article_section = ""
     object_type = 1
     try:
         page_resp = requests.get(clean_url, headers=headers, timeout=timeout)
@@ -1132,6 +1212,7 @@ def fetch_dantri_thread(
             default_title=title,
             strip_brand_re=r"\s*\|\s*Báo\s+Dân\s+trí.*$",
         )
+        article_section = _extract_html_article_section(page_html)
         m_oid = re.search(r'data-objectid=["\'](\d+)["\']', page_html, re.IGNORECASE)
         if m_oid:
             article_id = m_oid.group(1)
@@ -1312,6 +1393,14 @@ def fetch_dantri_thread(
     comments.sort(key=lambda c: float(c.get("created_utc") or 0.0))
     earliest_ts = float(comments[0].get("created_utc") or time.time())
     root_ts_val = float(published_ts) if (published_ts is not None and published_ts <= earliest_ts) else (earliest_ts - 60.0)
+    api_total = int(total_reported or len(comments))
+    truncated_at_cap = bool(total_reported is not None and api_total > len(comments))
+    sort_order_note = (
+        "API báo chí trả bình luận theo thứ tự ưu tiên/mới nhất trước; khi chạm giới hạn tải, "
+        "cửa sổ K đầu phản ánh các bình luận sớm nhất trong tập đã tải."
+        if truncated_at_cap
+        else ""
+    )
     post = {
         "id": post_id,
         "title": title,
@@ -1321,8 +1410,12 @@ def fetch_dantri_thread(
         "created_utc": root_ts_val,
         "source_platform": "dantri",
         "domain_type": "news_portal",
+        "lang_hint": "vi",
+        "article_section": article_section,
         "has_real_publish_time": published_ts is not None,
-        "api_total_reported": int(total_reported or len(comments)),
+        "api_total_reported": api_total,
+        "truncated_at_cap": truncated_at_cap,
+        "sort_order_note": sort_order_note,
     }
     return post, comments
 
@@ -1341,12 +1434,13 @@ def fetch_tuoitre_thread(
     if not m_tt:
         raise ValueError(f"Link Tuổi Trẻ không hợp lệ: {url!r}")
     article_id = m_tt.group(1)
-    cap = max(1, min(5000, int(max_comments)))
+    cap = max(1, min(10000, int(max_comments)))
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0 Safari/537.36"}
 
     title = f"Bài viết Tuổi Trẻ #{article_id}"
     selftext = ""
     published_ts: float | None = None
+    article_section = ""
     obj_type = 1
     try:
         page_resp = requests.get(clean_url, headers=headers, timeout=timeout)
@@ -1357,6 +1451,7 @@ def fetch_tuoitre_thread(
             default_title=title,
             strip_brand_re=r"\s*[-|–]\s*Tuổi\s*Trẻ\s*Online.*$",
         )
+        article_section = _extract_html_article_section(page_html)
         m_ot = re.search(r'(?:data-object-type|data-objtype|objType)["\']?\s*[:=]\s*["\']?(\d+)', page_html, re.IGNORECASE)
         if m_ot:
             obj_type = max(1, int(m_ot.group(1)))
@@ -1420,7 +1515,9 @@ def fetch_tuoitre_thread(
 
     page_idx = 1
     page_size = 50
-    while len(comments) < cap and page_idx <= 40:
+    max_pages = min(200, max(40, (cap // page_size) + 5))
+    tt_total_reported: int | None = None
+    while len(comments) < cap and page_idx <= max_pages:
         if cancel_event is not None and cancel_event.is_set():
             raise ScanCancelledError("Đã hủy tác vụ tải bình luận Tuổi Trẻ.")
         payload = _http_get_json_with_backoff(
@@ -1451,6 +1548,13 @@ def fetch_tuoitre_thread(
                     break
         if not items:
             break
+        if tt_total_reported is None and isinstance(payload, Mapping):
+            try:
+                raw_tot = payload.get("Total") or payload.get("TotalCount") or payload.get("total")
+                if raw_tot is not None:
+                    tt_total_reported = int(raw_tot)
+            except (TypeError, ValueError):
+                tt_total_reported = None
         added_page = 0
         for it in items:
             if isinstance(it, Mapping):
@@ -1477,6 +1581,14 @@ def fetch_tuoitre_thread(
     comments.sort(key=lambda c: float(c.get("created_utc") or 0.0))
     earliest_ts = float(comments[0].get("created_utc") or time.time())
     root_ts_val = float(published_ts) if (published_ts is not None and published_ts <= earliest_ts) else (earliest_ts - 60.0)
+    api_total = int(tt_total_reported or len(comments))
+    truncated_at_cap = bool(tt_total_reported is not None and api_total > len(comments))
+    sort_order_note = (
+        "API báo chí trả bình luận theo thứ tự ưu tiên/mới nhất trước; khi chạm giới hạn tải, "
+        "cửa sổ K đầu phản ánh các bình luận sớm nhất trong tập đã tải."
+        if truncated_at_cap
+        else ""
+    )
     post = {
         "id": post_id,
         "title": title,
@@ -1486,8 +1598,12 @@ def fetch_tuoitre_thread(
         "created_utc": root_ts_val,
         "source_platform": "tuoitre",
         "domain_type": "news_portal",
+        "lang_hint": "vi",
+        "article_section": article_section,
         "has_real_publish_time": published_ts is not None,
-        "api_total_reported": len(comments),
+        "api_total_reported": api_total,
+        "truncated_at_cap": truncated_at_cap,
+        "sort_order_note": sort_order_note,
     }
     return post, comments
 
@@ -1557,15 +1673,467 @@ def fetch_generic_article_meta(url: str, *, timeout: int = 8) -> dict[str, Any]:
             encoding = resp.encoding or "utf-8"
             html_text = b"".join(chunks).decode(encoding, errors="replace")
             title, desc, pub_ts = _extract_html_article_meta(html_text, default_title=f"Bài viết từ {host}")
+            article_section = _extract_html_article_section(html_text)
             return {
                 "url": current_url,
                 "hostname": host,
                 "title": title,
                 "description": desc,
                 "published_ts": pub_ts,
+                "article_section": article_section,
             }
 
     raise ValueError("Quá số lần chuyển hướng cho phép khi đọc bài báo.")
+
+
+def fetch_guardian_thread(
+    url: str,
+    *,
+    max_comments: int = 2000,
+    timeout: int = 15,
+    progress_cb: Callable[[dict[str, Any]], None] | None = None,
+    cancel_event: threading.Event | None = None,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Fetch a public The Guardian article and its threaded Discussion API comments."""
+    clean_url = str(url or "").strip()
+    if not is_guardian_url(clean_url):
+        raise ValueError(f"Link The Guardian không hợp lệ: {url!r}")
+    cap = max(1, min(10000, int(max_comments)))
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36",
+        "Accept": "application/json",
+    }
+
+    parsed = urlparse(clean_url)
+    clean_path = (parsed.path or "").rstrip("/")
+    title = ""
+    selftext = ""
+    article_section = ""
+    published_ts: float | None = None
+    short_id = ""
+
+    m_short = re.match(r"^/(p/[a-z0-9]{4,12})(?:/.*)?$", clean_path, re.IGNORECASE)
+    if m_short:
+        short_id = f"/{m_short.group(1).lower()}"
+    elif clean_path:
+        try:
+            meta_payload = _http_get_json_with_backoff(
+                f"https://api.nextgen.guardianapps.co.uk{clean_path}.json",
+                headers=headers,
+                timeout=timeout,
+                max_retries=2,
+                cancel_event=cancel_event,
+            )
+            page = ((meta_payload or {}).get("config") or {}).get("page") or {}
+            title = _strip_html_text(str(page.get("headline") or page.get("webTitle") or ""))
+            selftext = _strip_html_text(str(page.get("standfirst") or page.get("trailText") or ""))
+            article_section = _strip_html_text(str(page.get("sectionName") or page.get("section") or ""))
+            short_id = str(page.get("shortUrlId") or "").strip()
+            pub_raw = page.get("webPublicationDate")
+            if isinstance(pub_raw, (int, float)) and not isinstance(pub_raw, bool) and pub_raw > 0:
+                published_ts = float(pub_raw) / 1000.0 if float(pub_raw) > 1e11 else float(pub_raw)
+            elif pub_raw is not None:
+                parsed_p = _parse_iso_or_epoch_ts(pub_raw, -1.0)
+                if parsed_p > 0:
+                    published_ts = parsed_p
+            if page.get("commentable") is False:
+                raise ValueError(
+                    "Bài báo The Guardian này đã đóng mục bình luận công khai nên chưa thể phân tích tranh luận."
+                )
+        except (ScanCancelledError, ValueError):
+            raise
+        except Exception:
+            pass
+
+    if not short_id:
+        try:
+            pop_payload = _http_get_json_with_backoff(
+                "https://discussion.theguardian.com/discussion-api/popular",
+                headers=headers,
+                timeout=min(timeout, 10),
+                max_retries=1,
+                cancel_event=cancel_event,
+            )
+            norm_target = re.sub(r"^https?://(?:www\.|amp\.|m\.)?theguardian\.com", "", clean_url, flags=re.I).split("?")[0].rstrip("/")
+            for item in (pop_payload or {}).get("discussions") or []:
+                item_url = str(item.get("url") or "")
+                norm_item = re.sub(r"^https?://(?:www\.|amp\.|m\.)?theguardian\.com", "", item_url, flags=re.I).split("?")[0].rstrip("/")
+                if norm_target and norm_item == norm_target and item.get("key"):
+                    short_id = str(item["key"]).strip()
+                    break
+        except ScanCancelledError:
+            raise
+        except Exception:
+            pass
+
+    if not short_id or not re.fullmatch(r"/p/[a-z0-9]{4,12}", short_id, re.IGNORECASE):
+        raise ValueError(
+            "Không tìm thấy mã luồng bình luận công khai (shortUrlId) cho bài báo The Guardian này "
+            "(hoặc bài viết không mở bình luận)."
+        )
+
+    post_id = f"gd_{short_id.removeprefix('/p/')}"
+    comments: list[dict[str, Any]] = []
+    seen_cids: set[str] = set()
+    page_idx = 1
+    total_pages = 1
+    total_reported = 0
+
+    while page_idx <= total_pages and len(comments) < cap:
+        if cancel_event is not None and cancel_event.is_set():
+            raise ScanCancelledError("Đã hủy tác vụ tải bình luận The Guardian.")
+        disc_payload = _http_get_json_with_backoff(
+            f"https://discussion.theguardian.com/discussion-api/discussion{short_id}",
+            params={
+                "page": page_idx,
+                "pageSize": 100,
+                "displayThreaded": "true",
+                "maxResponses": 100,
+                "orderBy": "oldest",
+            },
+            headers=headers,
+            timeout=timeout,
+            max_retries=3,
+            cancel_event=cancel_event,
+        )
+        if not isinstance(disc_payload, Mapping):
+            break
+        disc = disc_payload.get("discussion") or {}
+        if not title and disc.get("title"):
+            title = _strip_html_text(str(disc.get("title") or ""))
+        try:
+            total_pages = max(1, int(disc_payload.get("pages") or 1))
+        except (TypeError, ValueError):
+            total_pages = 1
+        try:
+            total_reported = max(total_reported, int(disc.get("commentCount") or 0))
+        except (TypeError, ValueError):
+            pass
+
+        top_items = disc.get("comments") or []
+        if not top_items:
+            break
+
+        for c in top_items:
+            if not isinstance(c, Mapping) or len(comments) >= cap:
+                continue
+            cid = str(c.get("id") or "").strip()
+            if not cid or cid in seen_cids:
+                continue
+            status_c = str(c.get("status") or "").strip().lower()
+            body = _strip_html_text(str(c.get("body") or ""))
+            responses = c.get("responses") or []
+            if status_c in {"blocked", "deleted"} or not body:
+                if not responses:
+                    continue
+                seen_cids.add(cid)
+                comments.append(
+                    {
+                        "fullname": f"t1_{cid}",
+                        "id": cid,
+                        "link_id": f"t3_{post_id}",
+                        "parent_id": f"t3_{post_id}",
+                        "body": "[deleted]",
+                        "text": "[deleted]",
+                        "created_utc": _parse_iso_or_epoch_ts(c.get("isoDateTime") or c.get("date"), time.time()),
+                        "author": None,
+                        "author_is_bot": False,
+                        "author_hash": None,
+                    }
+                )
+            else:
+                seen_cids.add(cid)
+                prof = c.get("userProfile") if isinstance(c.get("userProfile"), Mapping) else {}
+                author_raw = _clean_news_author(prof.get("userId"), prof.get("displayName"), f"gd_u_{cid}")
+                ts_val = _parse_iso_or_epoch_ts(c.get("isoDateTime") or c.get("date"), time.time())
+                comments.append(
+                    {
+                        "fullname": f"t1_{cid}",
+                        "id": cid,
+                        "link_id": f"t3_{post_id}",
+                        "parent_id": f"t3_{post_id}",
+                        "body": body,
+                        "text": body,
+                        "created_utc": ts_val,
+                        "author": author_raw,
+                        "author_is_bot": False,
+                        "author_hash": hash_author_sha256(author_raw),
+                    }
+                )
+
+            if isinstance(responses, list):
+                for resp_idx, resp_item in enumerate(responses):
+                    if not isinstance(resp_item, Mapping) or len(comments) >= cap:
+                        break
+                    rcid = str(resp_item.get("id") or "").strip()
+                    if not rcid or rcid in seen_cids:
+                        continue
+                    r_status = str(resp_item.get("status") or "").strip().lower()
+                    rbody = _strip_html_text(str(resp_item.get("body") or ""))
+                    has_later_children = any(
+                        isinstance(later, Mapping)
+                        and str((later.get("responseTo") or {}).get("commentId") or "") == rcid
+                        for later in responses[resp_idx + 1 :]
+                    )
+                    if r_status in {"blocked", "deleted"} or not rbody:
+                        if not has_later_children:
+                            continue
+                        seen_cids.add(rcid)
+                        rt_id = str((resp_item.get("responseTo") or {}).get("commentId") or "").strip()
+                        parent_ref = f"t1_{rt_id}" if (rt_id and rt_id != rcid and rt_id in seen_cids) else f"t1_{cid}"
+                        comments.append(
+                            {
+                                "fullname": f"t1_{rcid}",
+                                "id": rcid,
+                                "link_id": f"t3_{post_id}",
+                                "parent_id": parent_ref,
+                                "body": "[deleted]",
+                                "text": "[deleted]",
+                                "created_utc": _parse_iso_or_epoch_ts(
+                                    resp_item.get("isoDateTime") or resp_item.get("date"), time.time()
+                                ),
+                                "author": None,
+                                "author_is_bot": False,
+                                "author_hash": None,
+                            }
+                        )
+                        continue
+
+                    seen_cids.add(rcid)
+                    rt_id = str((resp_item.get("responseTo") or {}).get("commentId") or "").strip()
+                    parent_ref = f"t1_{rt_id}" if (rt_id and rt_id != rcid and rt_id in seen_cids) else f"t1_{cid}"
+                    r_prof = resp_item.get("userProfile") if isinstance(resp_item.get("userProfile"), Mapping) else {}
+                    r_author = _clean_news_author(r_prof.get("userId"), r_prof.get("displayName"), f"gd_u_{rcid}")
+                    r_ts = _parse_iso_or_epoch_ts(resp_item.get("isoDateTime") or resp_item.get("date"), time.time())
+                    comments.append(
+                        {
+                            "fullname": f"t1_{rcid}",
+                            "id": rcid,
+                            "link_id": f"t3_{post_id}",
+                            "parent_id": parent_ref,
+                            "body": rbody,
+                            "text": rbody,
+                            "created_utc": r_ts,
+                            "author": r_author,
+                            "author_is_bot": False,
+                            "author_hash": hash_author_sha256(r_author),
+                        }
+                    )
+
+        if progress_cb is not None:
+            denom = max(1, min(cap, int(total_reported or cap)))
+            progress_cb(
+                {
+                    "stage": "fetching_comments",
+                    "processed": len(comments),
+                    "total": denom,
+                    "percent": min(92.0, round(100.0 * len(comments) / denom, 1)),
+                }
+            )
+        page_idx += 1
+
+    if not comments:
+        raise ValueError(
+            "Bài báo The Guardian này hiện chưa có bình luận công khai nào (0 bình luận) nên chưa thể phân tích tranh luận."
+        )
+
+    comments.sort(key=lambda c: float(c.get("created_utc") or 0.0))
+    earliest_ts = float(comments[0].get("created_utc") or time.time())
+    root_ts_val = float(published_ts) if (published_ts is not None and published_ts <= earliest_ts) else (earliest_ts - 60.0)
+    api_total = int(total_reported or len(comments))
+    truncated_at_cap = bool(total_reported and api_total > len(comments))
+    sort_order_note = (
+        "The Guardian trả bình luận theo trang cũ nhất trước; một số bình luận cuối bài bị cắt bởi giới hạn tải."
+        if truncated_at_cap
+        else ""
+    )
+    post = {
+        "id": post_id,
+        "title": title or f"The Guardian {short_id}",
+        "selftext": selftext or title or f"The Guardian {short_id}",
+        "subreddit": "theguardian",
+        "author": "theguardian_editorial",
+        "created_utc": root_ts_val,
+        "source_platform": "theguardian",
+        "domain_type": "news_portal",
+        "lang_hint": "en",
+        "article_section": article_section,
+        "has_real_publish_time": published_ts is not None,
+        "api_total_reported": api_total,
+        "truncated_at_cap": truncated_at_cap,
+        "sort_order_note": sort_order_note,
+    }
+    return post, comments
+
+
+def fetch_hackernews_thread(
+    url: str,
+    *,
+    max_comments: int = 2000,
+    timeout: int = 15,
+    progress_cb: Callable[[dict[str, Any]], None] | None = None,
+    cancel_event: threading.Event | None = None,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Fetch a public Hacker News discussion tree via the Algolia HN Items API."""
+    clean_url = str(url or "").strip()
+    m_hn = _HACKERNEWS_URL_RE.match(clean_url)
+    if not m_hn:
+        raise ValueError(f"Link Hacker News không hợp lệ: {url!r}")
+    item_id = m_hn.group(1)
+    cap = max(1, min(10000, int(max_comments)))
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) SBiFAGAT/2.1"}
+
+    item_payload = _http_get_json_with_backoff(
+        f"https://hn.algolia.com/api/v1/items/{item_id}",
+        headers=headers,
+        timeout=timeout,
+        max_retries=3,
+        cancel_event=cancel_event,
+    )
+    if not isinstance(item_payload, Mapping):
+        raise ValueError(f"Không đọc được dữ liệu Hacker News cho mục #{item_id}.")
+
+    post_id = f"hn_{item_id}"
+    title = _strip_html_text(str(item_payload.get("title") or f"Hacker News #{item_id}"))
+    selftext = _strip_html_text(str(item_payload.get("text") or "")) or title
+    root_ts = _parse_iso_or_epoch_ts(item_payload.get("created_at_i") or item_payload.get("created_at"), time.time())
+
+    comments: list[dict[str, Any]] = []
+    seen_cids: set[str] = set()
+    queue: deque[tuple[Mapping[str, Any], str]] = deque(
+        (ch, f"t3_{post_id}")
+        for ch in (item_payload.get("children") or [])
+        if isinstance(ch, Mapping)
+    )
+    visited_nodes = 0
+
+    while queue and len(comments) < cap:
+        node, parent_ref = queue.popleft()
+        visited_nodes += 1
+        if cancel_event is not None and (visited_nodes % 128 == 0) and cancel_event.is_set():
+            raise ScanCancelledError("Đã hủy tác vụ tải bình luận Hacker News.")
+
+        cid = str(node.get("id") or "").strip()
+        if not cid or cid in seen_cids:
+            continue
+        raw_text = _strip_html_text(str(node.get("text") or ""))
+        children = [ch for ch in (node.get("children") or []) if isinstance(ch, Mapping)]
+        ts_val = _parse_iso_or_epoch_ts(node.get("created_at_i") or node.get("created_at"), root_ts + 60.0)
+
+        if not raw_text:
+            if not children:
+                continue
+            seen_cids.add(cid)
+            comments.append(
+                {
+                    "fullname": f"t1_{cid}",
+                    "id": cid,
+                    "link_id": f"t3_{post_id}",
+                    "parent_id": parent_ref,
+                    "body": "[deleted]",
+                    "text": "[deleted]",
+                    "created_utc": ts_val,
+                    "author": None,
+                    "author_is_bot": False,
+                    "author_hash": None,
+                }
+            )
+        else:
+            seen_cids.add(cid)
+            author_raw = _clean_news_author(node.get("author"), None, f"hn_u_{cid}")
+            comments.append(
+                {
+                    "fullname": f"t1_{cid}",
+                    "id": cid,
+                    "link_id": f"t3_{post_id}",
+                    "parent_id": parent_ref,
+                    "body": raw_text,
+                    "text": raw_text,
+                    "created_utc": ts_val,
+                    "author": author_raw,
+                    "author_is_bot": False,
+                    "author_hash": hash_author_sha256(author_raw),
+                }
+            )
+
+        for ch in children:
+            queue.append((ch, f"t1_{cid}"))
+
+        if progress_cb is not None and (len(comments) % 200 == 0 or not queue):
+            progress_cb(
+                {
+                    "stage": "fetching_comments",
+                    "processed": len(comments),
+                    "total": cap,
+                    "percent": min(92.0, round(100.0 * len(comments) / max(1, cap), 1)),
+                }
+            )
+
+    if not comments:
+        raise ValueError(
+            "Bài viết Hacker News này hiện chưa có bình luận công khai nào (0 bình luận) nên chưa thể phân tích tranh luận."
+        )
+
+    comments.sort(key=lambda c: float(c.get("created_utc") or 0.0))
+    earliest_ts = float(comments[0].get("created_utc") or time.time())
+    root_ts_val = root_ts if root_ts <= earliest_ts else (earliest_ts - 60.0)
+    hn_truncated = bool(queue and len(comments) >= cap)
+    post = {
+        "id": post_id,
+        "title": title,
+        "selftext": selftext,
+        "subreddit": "hackernews",
+        "author": str(item_payload.get("author") or "hn_op"),
+        "created_utc": root_ts_val,
+        "source_platform": "hackernews",
+        "domain_type": "news_portal",
+        "lang_hint": "en",
+        "article_section": "",
+        "has_real_publish_time": True,
+        "api_total_reported": len(comments),
+        "truncated_at_cap": hn_truncated,
+        "sort_order_note": (
+            "Hacker News Algolia API bị cắt bởi giới hạn tải tối đa."
+            if hn_truncated
+            else ""
+        ),
+    }
+    return post, comments
+
+
+def detect_thread_language(
+    post: Mapping[str, Any],
+    comments: Sequence[Mapping[str, Any]] = (),
+) -> Literal["vi", "en"]:
+    """Detect whether a fetched or pasted discussion is primarily English or Vietnamese."""
+    explicit = str(post.get("lang_hint") or "").strip().lower()
+    if explicit == "en":
+        return "en"
+    if explicit == "vi":
+        return "vi"
+
+    platform = str(post.get("source_platform") or "").strip().lower()
+    if platform in {"theguardian", "hackernews", "vnexpress_en"}:
+        return "en"
+    if platform in {"vnexpress", "dantri", "tuoitre"}:
+        return "vi"
+
+    parts: list[str] = [str(post.get("title") or ""), str(post.get("selftext") or post.get("body") or "")]
+    for c in list(comments)[:25]:
+        if isinstance(c, Mapping):
+            body = str(c.get("text") or c.get("body") or "").strip()
+            if body and body.lower() not in {"[deleted]", "[removed]"}:
+                parts.append(body)
+    sample = " ".join(parts)
+    alpha_chars = [ch for ch in sample if ch.isalpha()]
+    total_alpha = len(alpha_chars)
+    if total_alpha < 12:
+        return "vi"
+    vi_diacritics = len(_VN_LANG_DIACRITIC_RE.findall(sample))
+    ascii_alpha = sum(1 for ch in alpha_chars if "a" <= ch.lower() <= "z")
+    if (float(vi_diacritics) / float(total_alpha)) < 0.015 and (float(ascii_alpha) / float(total_alpha)) >= 0.70:
+        return "en"
+    return "vi"
 
 
 def fetch_url_thread(
@@ -1576,7 +2144,7 @@ def fetch_url_thread(
     progress_cb: Callable[[dict[str, Any]], None] | None = None,
     cancel_event: threading.Event | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Unified public URL dispatcher supporting VN news portals (VnExpress, Dan Tri, Tuoi Tre) and Reddit threads."""
+    """Unified public URL dispatcher supporting VN news, international portals (The Guardian, HN), and Reddit."""
     clean_url = str(url or "").strip()
     if is_vnexpress_url(clean_url):
         return fetch_vnexpress_thread(
@@ -1596,6 +2164,22 @@ def fetch_url_thread(
         )
     if is_tuoitre_url(clean_url):
         return fetch_tuoitre_thread(
+            clean_url,
+            max_comments=max_comments,
+            timeout=timeout,
+            progress_cb=progress_cb,
+            cancel_event=cancel_event,
+        )
+    if is_guardian_url(clean_url):
+        return fetch_guardian_thread(
+            clean_url,
+            max_comments=max_comments,
+            timeout=timeout,
+            progress_cb=progress_cb,
+            cancel_event=cancel_event,
+        )
+    if is_hackernews_url(clean_url):
+        return fetch_hackernews_thread(
             clean_url,
             max_comments=max_comments,
             timeout=timeout,
@@ -1942,27 +2526,54 @@ def _resolve_local_hf_snapshot(repo_or_path: str) -> str | None:
         return None
 
 
+_LOCAL_MODEL_CACHE: OrderedDict[tuple[str, str], Any] = OrderedDict()
+_LOCAL_MODEL_CACHE_LOCK = threading.Lock()
+_MAX_LOCAL_MODEL_CACHE = 2
+
+
 def _load_local_model_from_pretrained(backbone_id: str, *, allow_network: bool) -> Any | None:
     """Load an AutoModel locally without triggering unexpected downloads or Hub threads."""
+    is_real_hf = getattr(AutoModel.from_pretrained, "__module__", "").startswith("transformers.")
     local_dir = _resolve_local_hf_snapshot(backbone_id)
+    cache_target = str(local_dir or backbone_id)
+    cache_key = (cache_target, str(bool(allow_network)))
+
+    if is_real_hf:
+        with _LOCAL_MODEL_CACHE_LOCK:
+            cached = _LOCAL_MODEL_CACHE.get(cache_key)
+            if cached is not None:
+                _LOCAL_MODEL_CACHE.move_to_end(cache_key)
+                return cached
+
+    loaded: Any | None = None
     if local_dir is not None:
         try:
-            return AutoModel.from_pretrained(local_dir, local_files_only=True)
+            loaded = AutoModel.from_pretrained(local_dir, local_files_only=True)
         except TypeError:
             try:
-                return AutoModel.from_pretrained(local_dir)
+                loaded = AutoModel.from_pretrained(local_dir)
             except Exception:
-                return None
+                loaded = None
         except Exception:
-            return None
-
-    is_real_hf = getattr(AutoModel.from_pretrained, "__module__", "").startswith("transformers.")
-    if allow_network or not is_real_hf:
+            loaded = None
+    elif allow_network or not is_real_hf:
         try:
-            return AutoModel.from_pretrained(backbone_id)
+            loaded = AutoModel.from_pretrained(backbone_id)
         except Exception:
-            return None
-    return None
+            loaded = None
+
+    if loaded is not None and is_real_hf:
+        try:
+            if hasattr(loaded, "to"):
+                loaded.to("cpu")
+        except Exception:
+            pass
+        with _LOCAL_MODEL_CACHE_LOCK:
+            _LOCAL_MODEL_CACHE[cache_key] = loaded
+            _LOCAL_MODEL_CACHE.move_to_end(cache_key)
+            while len(_LOCAL_MODEL_CACHE) > _MAX_LOCAL_MODEL_CACHE:
+                _LOCAL_MODEL_CACHE.popitem(last=False)
+    return loaded
 
 
 def _load_fast_tokenizer_json(target_dir: Path) -> Any | None:
@@ -2822,12 +3433,14 @@ def predict_live_cascade(
         str(n.get("text") or "")
         for n in (display_nodes[1:12] if analysis_mode == "full" else gnn_nodes[1:6])
     ]
+    raw_article_section = str(post.get("article_section") or "").strip() or None
     with (inference_lock if inference_lock is not None else contextlib.nullcontext()):
         topic_analysis = classify_post_topics(
             str(post.get("title") or ""),
             str(post.get("selftext") or post.get("body") or root_row.get("text") or ""),
             reply_snippets=topic_snippets,
             custom_topics=custom_topics,
+            article_section=raw_article_section if custom_topics is None else None,
             lang=lang_lit,
             backend=topic_backend,
             node_encoder=frozen_node_encoder,
@@ -2892,6 +3505,10 @@ def predict_live_cascade(
     return {
         "root_title": str(post.get("title") or root_row["text"][:120]),
         "lang": lang_lit,
+        "article_section": str(post.get("article_section") or ""),
+        "api_total_reported": int(post.get("api_total_reported") or len(non_roots)),
+        "truncated_at_cap": bool(post.get("truncated_at_cap", False)),
+        "sort_order_note": str(post.get("sort_order_note") or ""),
         "analysis_mode": analysis_mode,
         "scan_strategy": scan_strategy,
         "gnn_k_horizon": len(gnn_nodes) - 1,

@@ -30,7 +30,11 @@ from src.data.pyg_dataset import (
     _compute_full_tree_polarization,
     _compute_root_aligned_stances_and_orientations,
 )
-from src.nlp.dual_edge_scorer import MDEBERTA_NLI_MODEL_NAME
+from src.nlp.dual_edge_scorer import (
+    MDEBERTA_NLI_MODEL_NAME,
+    _cuda_autocast,
+    _resolve_teacher_amp_policy,
+)
 from src.nlp.extract_features import compute_masked_mean_pooling
 from src.utils.text import normalize_nfc
 
@@ -376,21 +380,30 @@ def _score_topics_with_nli(
         hypotheses = [f"Văn bản này nói về {c['label']}." for c in candidates]
 
     with _NLI_LOCK:
-        model = model.to(device)
-        enc = tok(
-            [context_text] * len(candidates),
-            hypotheses,
-            padding=True,
-            truncation=True,
-            max_length=192,
-            return_tensors="pt",
-        )
-        enc = {k: v.to(device) for k, v in enc.items()}
-        with torch.no_grad():
-            logits = model(**enc).logits.float()
-    diff = logits[:, ent_idx] - logits[:, con_idx]
-    relevances = torch.sigmoid(diff).detach().cpu().tolist()
-    scores = F.softmax(diff / 1.5, dim=0).detach().cpu().tolist()
+        use_amp, amp_dtype = _resolve_teacher_amp_policy(model, device)
+        try:
+            model = model.to(device)
+            enc = tok(
+                [context_text] * len(candidates),
+                hypotheses,
+                padding=True,
+                truncation=True,
+                max_length=192,
+                return_tensors="pt",
+            )
+            enc = {k: v.to(device) for k, v in enc.items()}
+            with torch.no_grad(), _cuda_autocast(use_amp, dtype=amp_dtype):
+                logits = model(**enc).logits.float()
+            diff = logits[:, ent_idx] - logits[:, con_idx]
+            relevances = torch.sigmoid(diff).detach().cpu().tolist()
+            scores = F.softmax(diff / 1.5, dim=0).detach().cpu().tolist()
+        finally:
+            if device.type == "cuda" and torch.cuda.is_available():
+                try:
+                    model.to("cpu")
+                except Exception:
+                    pass
+                torch.cuda.empty_cache()
     return [float(s) for s in scores], [float(r) for r in relevances]
 
 
@@ -510,12 +523,50 @@ def _score_topics_lexical(
     return scores, relevances
 
 
+_EDITORIAL_SECTION_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("economy_finance", ("kinh doanh", "kinh te", "tai chinh", "chung khoan", "bat dong san", "business", "economy", "finance", "markets", "money")),
+    ("tech_ai", ("cong nghe", "so hoa", "khoa hoc", "khoa hoc cong nghe", "tech", "technology", "science", "ai")),
+    ("education_career", ("giao duc", "tuyen sinh", "du hoc", "viec lam", "education", "careers", "work")),
+    ("health_lifestyle", ("suc khoe", "y te", "the thao", "health", "wellbeing", "sport", "sports")),
+    ("entertainment_media", ("giai tri", "van hoa", "nghe thuat", "du lich", "xe", "entertainment", "culture", "film", "music", "games", "media", "travel")),
+    ("policy_traffic", ("phap luat", "giao thong", "chinh tri", "law", "politics", "policy", "us news", "uk news", "world news")),
+    ("news_controversy", ("thoi su", "the gioi", "goc nhin", "y kien", "binh luan", "news", "world", "opinion", "commentisfree")),
+    ("society_life", ("doi song", "nhip song", "gia dinh", "ban doc", "tam su", "xa hoi", "life", "lifestyle", "society", "community")),
+)
+
+
+def _match_editorial_section(
+    section: str | None,
+    candidates: Sequence[Mapping[str, str]],
+) -> str | None:
+    """Map an editorial HTML/API section string to a standard taxonomy candidate ID in 0 ms."""
+    raw = str(section or "").strip()
+    if not raw:
+        return None
+    norm = re.sub(r"[^a-z0-9]+", " ", _strip_accents(raw.lower())).strip()
+    if not norm:
+        return None
+    cand_ids = {str(c.get("id") or "") for c in candidates}
+    tokens = set(norm.split())
+    for topic_id, aliases in _EDITORIAL_SECTION_RULES:
+        if topic_id not in cand_ids:
+            continue
+        for alias in aliases:
+            if " " in alias:
+                if alias in norm:
+                    return topic_id
+            elif alias in tokens:
+                return topic_id
+    return None
+
+
 def classify_post_topics(
     title: str,
     body: str = "",
     *,
     reply_snippets: Sequence[str] = (),
     custom_topics: str | Sequence[str] | None = None,
+    article_section: str | None = None,
     lang: Literal["vi", "en"] = "vi",
     backend: Literal["auto", "nli", "embedding", "lexical"] = "auto",
     node_encoder: Any = None,
@@ -540,6 +591,36 @@ def classify_post_topics(
         if is_custom
         else [dict(t) for t in (DEFAULT_TOPICS_VI if lang == "vi" else DEFAULT_TOPICS_EN)]
     )
+
+    matched_sec_id = _match_editorial_section(article_section, candidates) if not is_custom else None
+    if matched_sec_id is not None and backend != "lexical":
+        rem_n = max(1, len(candidates) - 1)
+        rem_score = 0.05 / float(rem_n) if len(candidates) > 1 else 0.0
+        ranked_sec: list[dict[str, Any]] = []
+        for cand in candidates:
+            is_hit = cand["id"] == matched_sec_id
+            ranked_sec.append(
+                {
+                    "id": cand["id"],
+                    "label": cand["label"],
+                    "description": cand["description"],
+                    "score": round(0.95 if is_hit else rem_score, 4),
+                    "relevance": round(0.95 if is_hit else 0.1, 4),
+                }
+            )
+        ranked_sec.sort(key=lambda item: (-item["score"], -item["relevance"], item["label"]))
+        top_sec = ranked_sec[0]
+        return {
+            "primary_topic": top_sec["label"],
+            "primary_topic_id": top_sec["id"],
+            "primary_confidence": round(float(top_sec["score"]), 4),
+            "secondary_topics": [],
+            "is_custom_taxonomy": False,
+            "topic_backend": "metadata_editorial_section",
+            "editorial_section_raw": str(article_section or "").strip(),
+            "transformer_topic_loaded": True,
+            "topics": ranked_sec,
+        }
 
     context_text = _build_topic_context_text(title, body, reply_snippets)
     target_device = device or torch.device("cpu")
@@ -720,6 +801,7 @@ def extract_hotspot_branches(
             continue
 
         sup_c = opp_c = neu_c = hos_c = 0
+        aligned_sup_c = aligned_opp_c = aligned_neu_c = 0
         for nid in subtree_ids:
             if nid not in scored_target_ids:
                 continue
@@ -732,6 +814,13 @@ def extract_hotspot_branches(
                 neu_c += 1
             if h_uv >= 0.5:
                 hos_c += 1
+            ori_v = float(ori_map.get(nid, s_uv)) if nid in ori_map else s_uv
+            if ori_v > 0.1:
+                aligned_sup_c += 1
+            elif ori_v < -0.1:
+                aligned_opp_c += 1
+            else:
+                aligned_neu_c += 1
 
         scored_branch_n = sup_c + opp_c + neu_c
         ratio_denom = float(max(1, scored_branch_n))
@@ -783,6 +872,9 @@ def extract_hotspot_branches(
                 "support_count": sup_c,
                 "oppose_count": opp_c,
                 "neutral_count": neu_c,
+                "aligned_support_count": aligned_sup_c,
+                "aligned_oppose_count": aligned_opp_c,
+                "aligned_neutral_count": aligned_neu_c,
                 "hostile_count": hos_c,
                 "oppose_ratio": round(opp_ratio, 4),
                 "hostile_ratio": round(hos_ratio, 4),
@@ -1122,10 +1214,19 @@ def analyze_large_thread_dynamics(
         opp_pct = round(100.0 * opp_edge_cnt / float(edge_scored_n))
         neu_pct = max(0, 100 - sup_pct - opp_pct)
         q50_ref, q75_ref, q90_ref = get_polar_quantiles(lang_norm)
+        aligned_sup = float(final_pt.get("support_ratio", 0.0))
+        aligned_opp = float(final_pt.get("oppose_ratio", 0.0))
+        corpus_tag = "tập PHEME (EN)" if lang_norm == "en" else "tập VN"
         if opp_pct >= 60 and sup_pct <= 15:
-            polar_desc_vi = "thảo luận nghiêng mạnh về phản biện / bức xúc một chiều"
+            if full_y_polar >= q75_ref and aligned_sup >= 0.15 and aligned_opp >= 0.15:
+                polar_desc_vi = (
+                    "phản biện qua lại gay gắt giữa nhiều tầng bình luận "
+                    f"(quy chiếu về bài gốc chia 2 chiều, chỉ số chia rẽ {full_y_polar:.3f})"
+                )
+            else:
+                polar_desc_vi = "thảo luận nghiêng mạnh về phản biện / bức xúc một chiều"
         elif full_y_polar >= q90_ref:
-            polar_desc_vi = f"mức chia rẽ 2 phe rất cao ({full_y_polar:.3f}, thuộc nhóm cao nhất tập VN)"
+            polar_desc_vi = f"mức chia rẽ 2 phe rất cao ({full_y_polar:.3f}, thuộc nhóm cao nhất {corpus_tag})"
         elif full_y_polar >= q75_ref:
             polar_desc_vi = f"mức chia rẽ 2 phe khá cao ({full_y_polar:.3f})"
         elif full_y_polar >= q50_ref:
@@ -1195,6 +1296,11 @@ def analyze_large_thread_dynamics(
             "oppose": float(final_pt["oppose_ratio"]),
             "neutral": float(final_pt["neutral_ratio"]),
             "hostile": float(final_pt["hostile_ratio"]),
+        },
+        "stance_counts_aligned": {
+            "support": int(sum(1 for nid, ori in node_orientations.items() if nid != root_id and nid in scored_target_ids and ori > 0.1)),
+            "oppose": int(sum(1 for nid, ori in node_orientations.items() if nid != root_id and nid in scored_target_ids and ori < -0.1)),
+            "neutral": int(sum(1 for nid, ori in node_orientations.items() if nid != root_id and nid in scored_target_ids and -0.1 <= ori <= 0.1)),
         },
         "polarization_trajectory": trajectory,
         "hotspot_branches": hotspot_branches,
