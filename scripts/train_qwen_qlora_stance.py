@@ -525,6 +525,8 @@ def train_stance_v2_model(
     for epoch in range(1, n_epochs + 1):
         model.train()
         total_loss = 0.0
+        seen_samples = 0
+        opt_step = 0
         optimizer.zero_grad(set_to_none=True)
         n_batches = len(train_loader)
         for batch_idx, batch in enumerate(train_loader, start=1):
@@ -548,6 +550,7 @@ def train_stance_v2_model(
 
             scaler.scale(loss / float(accum)).backward()
             total_loss += float(loss.item()) * len(t_lbl)
+            seen_samples += len(t_lbl)
             if batch_idx % accum == 0 or batch_idx == n_batches:
                 scaler.unscale_(optimizer)
                 torch.nn.utils.clip_grad_norm_(trainable_params, 1.0)
@@ -557,6 +560,14 @@ def train_stance_v2_model(
                 if not use_scaler or scaler.get_scale() >= scale_before:
                     scheduler.step()
                 optimizer.zero_grad(set_to_none=True)
+                opt_step += 1
+                if opt_step % 50 == 0 or batch_idx == n_batches:
+                    print(
+                        f"  [epoch {epoch}/{n_epochs} step {opt_step}/{steps_per_epoch}] "
+                        f"avg_loss={total_loss / float(max(1, seen_samples)):.4f} "
+                        f"elapsed={time.perf_counter() - t_start:.1f}s",
+                        flush=True,
+                    )
 
         model.eval()
         val_logits_list: list[torch.Tensor] = []
@@ -582,7 +593,7 @@ def train_stance_v2_model(
         vf1 = float(f1_score(val_trues, val_preds, labels=[0, 1, 2], average="macro", zero_division=0)) if val_trues else 0.0
         stat = {"epoch": float(epoch), "train_loss": total_loss / float(max(1, len(inner_train))), "val_kappa": vk, "val_macro_f1": vf1}
         history.append(stat)
-        print(f"  [epoch {epoch}/{n_epochs}] train_loss={stat['train_loss']:.4f} val_kappa={vk:.4f} val_macro_f1={vf1:.4f}")
+        print(f"  [epoch {epoch}/{n_epochs}] train_loss={stat['train_loss']:.4f} val_kappa={vk:.4f} val_macro_f1={vf1:.4f}", flush=True)
 
         if (vk, vf1) >= best_score:
             best_score = (vk, vf1)
@@ -910,6 +921,13 @@ def score_corpus_shard(
                     str(out["pred_label"][j]),
                 )
             _write_shard_payload(shard_out, done_map, elapsed=time.perf_counter() - t0)
+            elapsed_now = max(1e-3, time.perf_counter() - t0)
+            scored_now = min(len(todo), start + len(sub))
+            print(
+                f"  [shard {shard_rank}/{num_shards}] scored {len(done_map)}/{len(my_rows)} edges "
+                f"({float(scored_now) / elapsed_now:.1f} e/s, elapsed={elapsed_now:.1f}s)",
+                flush=True,
+            )
         del adapter
         gc.collect()
         if torch.cuda.is_available():
