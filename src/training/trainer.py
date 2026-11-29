@@ -460,6 +460,37 @@ def train_and_evaluate_single_seed(
         )
         if use_bias_init and train_stats["count"] > 0:
             _init_multitask_head_biases(model, train_stats)
+        head_mod = getattr(model, "head", None)
+        if bool(getattr(head_mod, "use_tabular_anchor", False)) and hasattr(head_mod, "fit_tabular_anchor"):
+            stats_list: list[np.ndarray] = []
+            ep_list: list[np.ndarray] = []
+            ys_list: list[np.ndarray] = []
+            yp_list: list[np.ndarray] = []
+            for batch in train_loader:
+                cs = getattr(batch, "cascade_stats", None)
+                ys = getattr(batch, "y_size", None)
+                yp = getattr(batch, "y_polar", None)
+                if cs is None or ys is None or yp is None:
+                    continue
+                bs_cur = int(ys.view(-1).size(0))
+                cs_2d = cs.float().view(bs_cur, -1).cpu().numpy()
+                ep_b = getattr(batch, "early_y_polar", None)
+                ep_arr = (
+                    ep_b.float().view(bs_cur).cpu().numpy()
+                    if ep_b is not None
+                    else np.full((bs_cur,), float(train_stats.get("mean_early_polar", 0.1)), dtype=np.float32)
+                )
+                stats_list.append(cs_2d)
+                ep_list.append(ep_arr)
+                ys_list.append(ys.float().view(-1).cpu().numpy())
+                yp_list.append(yp.float().view(-1).cpu().numpy())
+            if stats_list:
+                head_mod.fit_tabular_anchor(
+                    np.concatenate(stats_list, axis=0),
+                    np.concatenate(ep_list, axis=0),
+                    np.concatenate(ys_list, axis=0),
+                    np.concatenate(yp_list, axis=0),
+                )
         if use_target_scaling:
             s_scale = float(train_stats["size_loss_scale"])
             p_scale = float(train_stats["polar_loss_scale"])

@@ -35,6 +35,7 @@ from src.data.user_network import (
 from src.models.signed_gnns import (
     LINK_PRED_MODEL_NAMES,
     BiEdgeGATv2Link,
+    CausalTGNLink,
     PriorPairSignPersistence,
     SBiFAGATLink,
     SDGNN,
@@ -425,7 +426,7 @@ def test_unified_graph_coalescing_parity_and_edge_attr_sensitivity(model_name: s
         h_10x = model.encode(x, ei_10x, ea_10x)
     assert torch.allclose(h_1x, h_10x, atol=1e-5)
 
-    if model_name in {"BiEdgeGATv2-Link", "SBiFAGAT-Link"}:
+    if model_name in {"BiEdgeGATv2-Link", "SBiFAGAT-Link", "CausalTGN-Link"}:
         ea_flipped = ea_1x.clone()
         ea_flipped[:, 0] = -ea_flipped[:, 0]
         ea_flipped[:, 1] = 1.0 - ea_flipped[:, 1]
@@ -592,3 +593,48 @@ def test_compute_signed_network_stats_from_interactions_live_and_sparse() -> Non
     assert dense["multi_thread_users"] >= 2
     assert len(dense["user_camp_map"]) == dense["largest_signed_wcc_nodes"]
     assert len(dense["top_edges"]) >= 3
+
+
+def test_causal_tgn_link_temporal_decay_aux_loss_and_zero_leakage() -> None:
+    torch.manual_seed(23)
+    model = CausalTGNLink(in_dim=20, hidden_dim=16, num_layers=2, dropout=0.0)
+    model.eval()
+    x = torch.randn(6, 20)
+    mp_ei = torch.tensor([[0, 1, 2, 3], [1, 2, 3, 4]], dtype=torch.long)
+    mp_ea = torch.tensor([[0.85, 0.10], [-0.80, 0.75], [0.60, 0.20], [-0.70, 0.60]], dtype=torch.float32)
+    mp_ts = torch.tensor([1_700_000_000.0, 1_700_100_000.0, 1_700_500_000.0, 1_702_000_000.0], dtype=torch.float64)
+    pairs = torch.tensor([[0, 4], [1, 5]], dtype=torch.long)
+
+    with torch.no_grad():
+        h_no_ts = model.encode(x, mp_ei, mp_ea)
+        h_with_ts = model.encode(x, mp_ei, mp_ea, mp_ts=mp_ts)
+        assert h_no_ts.shape == (6, 16) and torch.isfinite(h_no_ts).all()
+        assert h_with_ts.shape == (6, 16) and torch.isfinite(h_with_ts).all()
+        assert not torch.allclose(h_no_ts, h_with_ts, atol=1e-6)
+
+        logits_full = model(x, mp_ei, mp_ea, pairs, mp_ts=mp_ts)
+        assert logits_full.shape == (2,) and torch.isfinite(logits_full).all()
+
+        prior_full = model._compute_causal_prior_features(mp_ei, mp_ea, pairs, num_users=6)
+        assert prior_full.shape == (2, 7)
+        assert float(prior_full[0, 6]) == 1.0  # (0, 1) has pair history in mp_ei
+        assert float(prior_full[1, 6]) == 0.0  # (4, 5) has no pair history in mp_ei
+
+        # Masking out query pair (0, 1) from mp_edge_index must zero its has_pair_hist
+        masked_ei = mp_ei[:, 1:]
+        masked_ea = mp_ea[1:]
+        prior_masked = model._compute_causal_prior_features(masked_ei, masked_ea, pairs, num_users=6)
+        assert float(prior_masked[0, 6]) == 0.0
+
+        # Query logits depend strictly on supplied mp_edge_index/attr/ts (unseen future edges never exist in inputs)
+        # Reordering identical mp edges produces identical causal prior logits
+        perm = torch.tensor([3, 1, 2, 0], dtype=torch.long)
+        logits_perm = model(x, mp_ei[:, perm], mp_ea[perm], pairs, mp_ts=mp_ts[perm])
+        assert torch.allclose(logits_full, logits_perm, atol=1e-5)
+
+    aux = model.compute_aux_loss(h_with_ts, mp_ei, mp_ea)
+    assert aux.ndim == 0 and torch.isfinite(aux)
+    logits_grad = model(x, mp_ei, mp_ea, pairs, mp_ts=mp_ts)
+    (logits_grad.sum() + aux).backward()
+    assert model.log_decay.grad is not None and torch.isfinite(model.log_decay.grad)
+    assert model.prior_res_scale.grad is not None and torch.isfinite(model.prior_res_scale.grad)

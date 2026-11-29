@@ -668,6 +668,78 @@ def consolidate_train_distill(
     }
 
 
+def export_en_train_distill_shards(
+    scratch_dir: Path,
+    *,
+    n_pairs: int = 1500,
+    n_shards: int = 10,
+    seed: int = 42,
+    exclude_json: Path | None = None,
+    shard_prefix: str = "pheme_train",
+) -> dict[str, Any]:
+    """Export strictly `Train`-split stratified PHEME EN pairs with zero Val/Test leakage."""
+    sdir = Path(scratch_dir)
+    sdir.mkdir(parents=True, exist_ok=True)
+
+    excl_e: set[str] = set()
+    if exclude_json is not None and Path(exclude_json).is_file():
+        prev_rows = json.loads(Path(exclude_json).read_text(encoding="utf-8"))
+        for r in prev_rows:
+            if r.get("edge_id"):
+                excl_e.add(str(r["edge_id"]))
+
+    selected = select_stratified_train_pairs(
+        parquet_dir=Path("data/processed/pheme"),
+        splits_json=Path("data/processed/pheme/topic_splits.json"),
+        nlp_pt=Path("data/processed/pheme/nlp_features.pt"),
+        n_pairs=n_pairs,
+        seed=seed,
+        exclude_edge_ids=excl_e,
+        exclude_cascade_ids=set(),
+    )
+    meta_path = sdir / f"{shard_prefix}_meta.json"
+    meta_path.write_text(json.dumps(selected, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    blind = [{"id": r["id"], "root": r["root"], "parent": r["parent"], "reply": r["reply"]} for r in selected]
+    chunk = math.ceil(len(blind) / float(max(1, n_shards)))
+    shard_paths: list[str] = []
+    for k in range(n_shards):
+        sp = sdir / f"{shard_prefix}_shard_{k + 1}.json"
+        sp.write_text(json.dumps(blind[k * chunk : (k + 1) * chunk], ensure_ascii=False, indent=1), encoding="utf-8")
+        shard_paths.append(str(sp))
+
+    return {
+        "num_selected": len(selected),
+        "meta_path": str(meta_path),
+        "shard_paths": shard_paths,
+        "hostile_count": sum(1 for r in selected if r["h_uv"] >= 0.45),
+        "deep_count": sum(1 for r in selected if r["depth"] >= 2),
+        "excluded_existing_edges": len(excl_e),
+    }
+
+
+def consolidate_en_train_distill(
+    scratch_dir: Path,
+    *,
+    output_json: Path = Path("data/interim/pheme_v2_frontier_teacher_train_1500.json"),
+    spotcheck_csv: Path = Path("data/interim/pheme_v2_teacher_spotcheck_50.csv"),
+    n_shards: int = 10,
+    seed: int = 42,
+    shard_prefix: str = "pheme_train",
+    merge_with_json: Path | None = None,
+) -> dict[str, Any]:
+    """Consolidate Frontier Teacher predictions for PHEME EN Train pairs."""
+    return consolidate_train_distill(
+        scratch_dir,
+        output_json=output_json,
+        spotcheck_csv=spotcheck_csv,
+        n_shards=n_shards,
+        seed=seed,
+        shard_prefix=shard_prefix,
+        merge_with_json=merge_with_json,
+    )
+
+
 class _DistillPairsDataset(Dataset):
     def __init__(self, rows: Sequence[Mapping[str, Any]]) -> None:
         self.rows = list(rows)
@@ -1035,6 +1107,8 @@ def main() -> None:
     parser.add_argument("--score-pilot", action="store_true")
     parser.add_argument("--export-train-distill", action="store_true")
     parser.add_argument("--consolidate-train-distill", action="store_true")
+    parser.add_argument("--export-en-train-distill", action="store_true")
+    parser.add_argument("--consolidate-en-train-distill", action="store_true")
     parser.add_argument("--train-student-v2", action="store_true")
     parser.add_argument("--eval-student-v2", action="store_true")
     parser.add_argument("--n-pairs", type=int, default=1200)
@@ -1079,6 +1153,35 @@ def main() -> None:
         print(
             json.dumps(
                 consolidate_train_distill(
+                    args.scratch_dir,
+                    output_json=out_j,
+                    n_shards=args.num_shards,
+                    shard_prefix=args.shard_prefix,
+                    merge_with_json=args.merge_with_json,
+                ),
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
+    elif args.export_en_train_distill:
+        print(
+            json.dumps(
+                export_en_train_distill_shards(
+                    args.scratch_dir,
+                    n_pairs=args.n_pairs,
+                    n_shards=args.num_shards,
+                    exclude_json=args.exclude_json,
+                    shard_prefix=args.shard_prefix,
+                ),
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
+    elif args.consolidate_en_train_distill:
+        out_j = args.output_json or Path("data/interim/pheme_v2_frontier_teacher_train_1500.json")
+        print(
+            json.dumps(
+                consolidate_en_train_distill(
                     args.scratch_dir,
                     output_json=out_j,
                     n_shards=args.num_shards,

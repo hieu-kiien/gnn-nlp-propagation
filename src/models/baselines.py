@@ -16,6 +16,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -185,6 +186,7 @@ class MultiTaskHead(nn.Module):
         mask_semantic_stats: bool = False,
         mask_topology_stats: bool = False,
         use_polar_persistence_anchor: bool = False,
+        use_tabular_anchor: bool = False,
     ) -> None:
         super().__init__()
         self.cascade_feat_dim = int(cascade_feat_dim)
@@ -192,6 +194,7 @@ class MultiTaskHead(nn.Module):
         self.mask_semantic_stats = bool(mask_semantic_stats)
         self.mask_topology_stats = bool(mask_topology_stats)
         self.use_polar_persistence_anchor = bool(use_polar_persistence_anchor)
+        self.use_tabular_anchor = bool(use_tabular_anchor)
         self.persist_weight = (
             nn.Parameter(torch.zeros(1)) if self.use_polar_persistence_anchor else None
         )
@@ -208,6 +211,19 @@ class MultiTaskHead(nn.Module):
         else:
             self.cascade_proj = None
             reg_in_dim = in_dim
+
+        if self.use_tabular_anchor and self.cascade_feat_dim > 0:
+            self.register_buffer("anchor_fitted", torch.tensor(False, dtype=torch.bool))
+            self.register_buffer("anchor_size_w", torch.zeros(self.cascade_feat_dim, dtype=torch.float32))
+            self.register_buffer("anchor_size_b", torch.zeros(1, dtype=torch.float32))
+            self.register_buffer("anchor_polar_w", torch.zeros(self.cascade_feat_dim + 1, dtype=torch.float32))
+            self.register_buffer("anchor_polar_b", torch.zeros(1, dtype=torch.float32))
+            self.size_res_scale: nn.Parameter | None = nn.Parameter(torch.tensor(0.15))
+            self.polar_res_scale: nn.Parameter | None = nn.Parameter(torch.tensor(0.15))
+        else:
+            self.register_buffer("anchor_fitted", torch.tensor(False, dtype=torch.bool))
+            self.size_res_scale = None
+            self.polar_res_scale = None
 
         self.size_head = nn.Sequential(
             nn.Linear(reg_in_dim, hidden_dim),
@@ -235,6 +251,64 @@ class MultiTaskHead(nn.Module):
             )
         else:
             self.uncertainty_head = None
+
+    def fit_tabular_anchor(
+        self,
+        stats_np: np.ndarray,
+        early_polar_np: np.ndarray,
+        y_size_np: np.ndarray,
+        y_polar_np: np.ndarray,
+        alpha: float = 10.0,
+    ) -> None:
+        """Fit closed-form Train-only Ridge anchors and zero final residual biases."""
+        if not (self.use_tabular_anchor and self.cascade_feat_dim > 0):
+            return
+        n_rows = int(stats_np.shape[0]) if stats_np.ndim == 2 else 0
+        if n_rows < 4:
+            return
+        if stats_np.shape[1] < self.cascade_feat_dim:
+            pad_w = self.cascade_feat_dim - int(stats_np.shape[1])
+            x_mat = np.pad(np.asarray(stats_np, dtype=np.float64), ((0, 0), (0, pad_w)))
+        else:
+            x_mat = np.asarray(stats_np[:, : self.cascade_feat_dim], dtype=np.float64).copy()
+        if x_mat.shape[1] >= 8:
+            if self.mask_semantic_stats:
+                x_mat[:, 7] = 0.0
+            if self.mask_topology_stats:
+                x_mat[:, 3] = 0.0
+                x_mat[:, 4] = 0.0
+
+        def _solve_ridge(feats: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            x_aug = np.concatenate([feats, np.ones((feats.shape[0], 1), dtype=np.float64)], axis=1)
+            gram = x_aug.T @ x_aug
+            reg = np.eye(x_aug.shape[1], dtype=np.float64) * float(alpha)
+            reg[-1, -1] = 0.0
+            rhs = x_aug.T @ np.asarray(target, dtype=np.float64).reshape(-1)
+            try:
+                coef = np.linalg.solve(gram + reg, rhs)
+            except np.linalg.LinAlgError:
+                coef, *_ = np.linalg.lstsq(gram + reg, rhs, rcond=None)
+            return coef[:-1].astype(np.float32), coef[-1:].astype(np.float32)
+
+        sw, sb = _solve_ridge(x_mat, np.asarray(y_size_np, dtype=np.float64))
+        ep = np.clip(np.asarray(early_polar_np, dtype=np.float64).reshape(-1, 1), 0.02, 0.98)
+        ep_logit = np.log(ep / (1.0 - ep))
+        x_polar = np.concatenate([x_mat, ep_logit], axis=1)
+        yp = np.clip(np.asarray(y_polar_np, dtype=np.float64).reshape(-1), 0.01, 0.99)
+        yp_logit = np.log(yp / (1.0 - yp))
+        pw, pb = _solve_ridge(x_polar, yp_logit)
+
+        dev = self.anchor_size_w.device
+        with torch.no_grad():
+            self.anchor_size_w.copy_(torch.from_numpy(sw).to(dev))
+            self.anchor_size_b.copy_(torch.from_numpy(sb).to(dev))
+            self.anchor_polar_w.copy_(torch.from_numpy(pw).to(dev))
+            self.anchor_polar_b.copy_(torch.from_numpy(pb).to(dev))
+            self.anchor_fitted.fill_(True)
+            if len(self.size_head) > 0 and getattr(self.size_head[-1], "bias", None) is not None:
+                self.size_head[-1].bias.zero_()
+            if len(self.polar_head) > 0 and getattr(self.polar_head[-1], "bias", None) is not None:
+                self.polar_head[-1].bias.zero_()
 
     def forward(
         self,
@@ -267,7 +341,33 @@ class MultiTaskHead(nn.Module):
 
         y_size_pred = F.softplus(self.size_head(reg_emb)).squeeze(-1)
         y_polar_raw_logit = self.polar_head(graph_emb).squeeze(-1)
-        if self.persist_weight is not None and early_y_polar is not None:
+        if (
+            self.use_tabular_anchor
+            and self.cascade_proj is not None
+            and self.size_res_scale is not None
+            and self.polar_res_scale is not None
+            and bool(self.anchor_fitted.item())
+        ):
+            anchor_size = (stats_t @ self.anchor_size_w + self.anchor_size_b).clamp(min=0.05)
+            anchor_size_raw = torch.log(torch.expm1(anchor_size).clamp(min=1e-4))
+            y_size_pred = F.softplus(
+                anchor_size_raw + torch.tanh(self.size_res_scale) * self.size_head(reg_emb).squeeze(-1)
+            )
+            if early_y_polar is not None:
+                ep = early_y_polar.float().to(device=graph_emb.device, dtype=graph_emb.dtype).view(-1)
+                if ep.size(0) == graph_emb.size(0):
+                    ep_clamped = ep.clamp(0.02, 0.98)
+                    ep_logit = torch.log(ep_clamped / (1.0 - ep_clamped))
+                else:
+                    ep_logit = graph_emb.new_zeros((graph_emb.size(0),))
+            else:
+                ep_logit = graph_emb.new_zeros((graph_emb.size(0),))
+            polar_in = torch.cat([stats_t, ep_logit.unsqueeze(-1)], dim=-1)
+            anchor_polar_logit = (polar_in @ self.anchor_polar_w + self.anchor_polar_b).clamp(-6.0, 6.0)
+            y_polar_logit = anchor_polar_logit + torch.tanh(self.polar_res_scale) * y_polar_raw_logit
+            if self.persist_weight is not None:
+                y_polar_logit = y_polar_logit + 0.0 * self.persist_weight.sum()
+        elif self.persist_weight is not None and early_y_polar is not None:
             ep = early_y_polar.float().to(device=graph_emb.device, dtype=graph_emb.dtype).view(-1)
             if ep.size(0) == graph_emb.size(0):
                 ep_clamped = ep.clamp(0.02, 0.98)

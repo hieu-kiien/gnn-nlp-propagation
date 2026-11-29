@@ -294,6 +294,7 @@ def main() -> None:
     parser.add_argument("--use-cascade-stats", action="store_true")
     parser.add_argument("--predict-uncertainty", action="store_true")
     parser.add_argument("--include-tier2-prior", action="store_true", help="Enable strictly causal pre-root_ts Tier 2 user prior bridge.")
+    parser.add_argument("--use-tabular-anchor", action="store_true", help="Enable Train-fitted Ridge-anchored residual forecasting on SBiFAGAT.")
     parser.add_argument("--skip-sota", action="store_true", help="Run only the core 8 neural models without tabular/SOTA cascade baselines.")
     parser.add_argument("--lambda-uncertainty", type=float, default=None)
     parser.add_argument("--epochs", type=int, default=100)
@@ -475,6 +476,7 @@ def main() -> None:
         dropout=args.dropout,
         use_cascade_stats=use_stats,
         predict_uncertainty=use_unc,
+        use_tabular_anchor=bool(args.use_tabular_anchor),
     )
     if args.include_tier2_prior:
         model_factories["SBiFAGAT + Tier2Prior"] = lambda: SBiFAGAT(
@@ -488,6 +490,7 @@ def main() -> None:
             predict_uncertainty=use_unc,
             use_tier2_prior=True,
             tier2_prior_dim=TIER2_PRIOR_DIM,
+            use_tabular_anchor=bool(args.use_tabular_anchor),
         )
 
     if args.eval_protocol == "inductive":
@@ -769,6 +772,7 @@ def main() -> None:
             "label_scheme": args.label_scheme,
             "use_cascade_stats": use_stats,
             "include_tier2_prior": bool(args.include_tier2_prior),
+            "use_tabular_anchor": bool(args.use_tabular_anchor),
             "lightgbm_backend": lgb_backend,
             "early_k_persistence": result.get("early_k_persistence"),
         },
@@ -792,6 +796,9 @@ def main() -> None:
                     "predict_uncertainty": use_unc,
                     "use_polar_persistence_anchor": bool(
                         getattr(result["models"]["SBiFAGAT"], "use_polar_persistence_anchor", False)
+                    ),
+                    "use_tabular_anchor": bool(
+                        getattr(result["models"]["SBiFAGAT"], "use_tabular_anchor", False)
                     ),
                 },
                 "model_state_dict": result["models"]["SBiFAGAT"].state_dict(),

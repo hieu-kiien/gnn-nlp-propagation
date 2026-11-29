@@ -260,6 +260,7 @@ class SBiFAGAT(nn.Module):
         mask_topology_stats: bool = False,
         use_tier2_prior: bool = False,
         tier2_prior_dim: int = 7,
+        use_tabular_anchor: bool = False,
     ) -> None:
         super().__init__()
         if readout_mode not in {"attention", "mean"}:
@@ -284,6 +285,7 @@ class SBiFAGAT(nn.Module):
         self.mask_topology_stats = bool(mask_topology_stats)
         self.use_tier2_prior = bool(use_tier2_prior)
         self.tier2_prior_dim = int(tier2_prior_dim)
+        self.use_tabular_anchor = bool(use_tabular_anchor)
         self.use_polar_persistence_anchor = (
             bool(not self.use_latent_edge_mlp)
             if use_polar_persistence_anchor is None
@@ -390,6 +392,7 @@ class SBiFAGAT(nn.Module):
             mask_semantic_stats=self.mask_semantic_stats,
             mask_topology_stats=self.mask_topology_stats,
             use_polar_persistence_anchor=self.use_polar_persistence_anchor,
+            use_tabular_anchor=self.use_tabular_anchor,
         )
 
     def _prepare_edge_attr(

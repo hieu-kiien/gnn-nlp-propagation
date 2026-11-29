@@ -41,6 +41,7 @@ from src.data.user_network import (
 )
 from src.models.signed_gnns import (
     BiEdgeGATv2Link,
+    CausalTGNLink,
     FAGCNLink,
     LINK_PRED_MODEL_NAMES,
     PairwiseSignedHead,
@@ -82,15 +83,16 @@ LINK_PRED_METRICS: tuple[tuple[str, str, bool], ...] = (
 _NON_LEARNED_BASELINES: frozenset[str] = frozenset({"PriorPairSignPersistence"})
 
 _MODEL_TIE_PRIORITY: dict[str, int] = {
-    "BiEdgeGATv2-Link": 0,
-    "SDGNN": 1,
-    "SiGAT": 2,
-    "SGCN": 3,
-    "FAGCN": 4,
-    "StandardGATv2": 5,
-    "StandardGCN": 6,
-    "UserTextMLP": 7,
-    "PriorPairSignPersistence": 8,
+    "CausalTGN-Link": 0,
+    "BiEdgeGATv2-Link": 1,
+    "SDGNN": 2,
+    "SiGAT": 3,
+    "SGCN": 4,
+    "FAGCN": 5,
+    "StandardGATv2": 6,
+    "StandardGCN": 7,
+    "UserTextMLP": 8,
+    "PriorPairSignPersistence": 9,
 }
 
 
@@ -129,12 +131,16 @@ def evaluate_link_split(
     mp_edge_attr: Tensor,
     split: Mapping[str, Tensor],
     *,
+    mp_ts: Tensor | None = None,
     threshold: float = 0.5,
     tune_threshold: bool = False,
 ) -> tuple[dict[str, float], float]:
     """Evaluate all temporal edges, both_seen, unseen_pair_transductive, and unseen subsets."""
     model.eval()
-    logits = model(x, mp_edge_index, mp_edge_attr, split["pairs"])
+    if getattr(model, "supports_mp_ts", False):
+        logits = model(x, mp_edge_index, mp_edge_attr, split["pairs"], mp_ts=mp_ts)
+    else:
+        logits = model(x, mp_edge_index, mp_edge_attr, split["pairs"])
     probs = torch.sigmoid(logits).detach().cpu().numpy()
     y_true = split["y_oppose"].detach().cpu().numpy()
     both_seen = split["both_seen"].detach().cpu().numpy().astype(bool)
@@ -533,6 +539,7 @@ def _train_single_seed(
 
     train_pairs = train_split["pairs"]
     train_attr = train_split["edge_attr"]
+    train_ts = train_split.get("ts")
     train_y = train_split["y_oppose"]
     num_users = int(dataset["num_users"])
     num_train = int(train_y.size(0))
@@ -589,9 +596,20 @@ def _train_single_seed(
             keep_mask = ~torch.isin(train_pair_keys, batch_keys)
             mp_ei = train_pairs[:, keep_mask]
             mp_ea = train_attr[keep_mask]
+            mp_ts = (
+                train_ts[keep_mask]
+                if (train_ts is not None and getattr(model, "supports_mp_ts", False))
+                else None
+            )
 
             optimizer.zero_grad(set_to_none=True)
-            if hasattr(model, "encode") and hasattr(model, "head"):
+            if getattr(model, "uses_mp_in_head", False) and hasattr(model, "encode") and hasattr(model, "score_pairs"):
+                h = model.encode(x, mp_ei, mp_ea, mp_ts=mp_ts)
+                logits = model.score_pairs(h, train_pairs[:, b_idx], mp_ei, mp_ea, num_users=num_users)
+                loss = criterion(logits, train_y[b_idx])
+                if hasattr(model, "compute_aux_loss") and aux_weight > 0.0:
+                    loss = loss + float(aux_weight) * model.compute_aux_loss(h, mp_ei, mp_ea)
+            elif hasattr(model, "encode") and hasattr(model, "head"):
                 h = model.encode(x, mp_ei, mp_ea)
                 logits = model.head(h, train_pairs[:, b_idx])
                 loss = criterion(logits, train_y[b_idx])
@@ -605,7 +623,7 @@ def _train_single_seed(
             optimizer.step()
 
         val_metrics, val_th = evaluate_link_split(
-            model, x, train_pairs, train_attr, val_split, tune_threshold=True
+            model, x, train_pairs, train_attr, val_split, mp_ts=train_ts, tune_threshold=True
         )
         score = float(val_metrics.get("roc_auc", float("nan")))
         if not math.isfinite(score):
@@ -624,10 +642,10 @@ def _train_single_seed(
         model.load_state_dict({k: v.to(device) for k, v in best_state.items()})
 
     final_val, best_threshold = evaluate_link_split(
-        model, x, train_pairs, train_attr, val_split, tune_threshold=True
+        model, x, train_pairs, train_attr, val_split, mp_ts=train_ts, tune_threshold=True
     )
     final_test, _ = evaluate_link_split(
-        model, x, train_pairs, train_attr, test_split, threshold=best_threshold, tune_threshold=False
+        model, x, train_pairs, train_attr, test_split, mp_ts=train_ts, threshold=best_threshold, tune_threshold=False
     )
     return final_val, final_test
 
