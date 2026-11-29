@@ -1,0 +1,225 @@
+{
+  "meta": {
+    "ce_dir": "checkpoints\\dual_ce_vi_v2",
+    "zero_leakage_test_only": true
+  },
+  "heldout_test_120_pairs": {
+    "num_pairs": 120,
+    "accuracy": 0.44166666666666665,
+    "macro_f1": 0.3809598664803602,
+    "weighted_accuracy": 0.459898031328235,
+    "weighted_macro_f1": 0.38340094473234027,
+    "cohen_kappa_unweighted": 0.09976486395700368,
+    "landis_koch_band": "Slight (0.00 - 0.20)",
+    "pearson_r": 0.12035072669596551,
+    "spearman_r": 0.10971504163458022,
+    "label_order": [
+      "support",
+      "neutral",
+      "oppose"
+    ],
+    "confusion_matrix": [
+      [
+        29,
+        29,
+        4
+      ],
+      [
+        12,
+        21,
+        2
+      ],
+      [
+        10,
+        10,
+        3
+      ]
+    ],
+    "pred_distribution": {
+      "support": 51,
+      "neutral": 60,
+      "oppose": 9
+    },
+    "gold_distribution": {
+      "support": 62,
+      "neutral": 35,
+      "oppose": 23
+    },
+    "support_uncivil_slice": {
+      "total": 6,
+      "predicted_support": 6,
+      "flipped_to_oppose": 0,
+      "flip_rate": 0.0
+    },
+    "elapsed_sec": 2.38,
+    "sec_per_100_pairs": 1.984,
+    "parse_ok_rate": 1.0
+  },
+  "heldout_test_30_trees_all_1895_edges": {
+    "num_trees": 30,
+    "total_edges_scored": 1895,
+    "deep_edges_scored": 940,
+    "pearson_r": -0.32560703093832993,
+    "spearman_r": -0.2709873941489845,
+    "kendall_tau_b": -0.21093106299302558,
+    "quadratic_weighted_kappa_quintile": -0.23076923076923084,
+    "pred_y_polar_min": 0.019059944590106254,
+    "pred_y_polar_max": 0.22992014319748702,
+    "pred_y_polar_mean": 0.07183198388685356,
+    "elapsed_sec": 49.679
+  },
+  "ppi_calibration_test": {
+    "pair_mean_stance": {
+      "n_gold": 120,
+      "n_unlabeled": 120,
+      "alpha": 0.05,
+      "lambda_power": 0.275625600892434,
+      "gold_teacher_corr": 0.13340846980778853,
+      "classical_mean": 0.3403615586847446,
+      "classical_se": 0.11273514981879218,
+      "classical_ci": [
+        0.11940472524818474,
+        0.5613183921213045
+      ],
+      "naive_ml_mean": 0.18125059852997463,
+      "naive_bias_estimate": -0.10371508222040954,
+      "ppi_mean": 0.32509303654212257,
+      "ppi_se": 0.11204145304322127,
+      "ppi_ci": [
+        0.10549582380187325,
+        0.5446902492823719
+      ],
+      "ci_width_classical": 0.4419136668731197,
+      "ci_width_ppi": 0.43919442548049864,
+      "ci_width_reduction_ratio": 0.006153331739798448,
+      "effective_sample_multiplier": 1.0124211931221259
+    },
+    "pair_support_rate": {
+      "n_gold": 120,
+      "n_unlabeled": 120,
+      "alpha": 0.05,
+      "lambda_power": 0.1565736526334947,
+      "gold_teacher_corr": 0.2116937737288786,
+      "classical_mean": 0.5194467676390051,
+      "classical_se": 0.07378759157880549,
+      "classical_ci": [
+        0.3748257456385954,
+        0.6640677896394148
+      ],
+      "naive_ml_mean": 0.525,
+      "naive_bias_estimate": 0.09105993788633016,
+      "ppi_mean": 0.5060586704302468,
+      "ppi_se": 0.07260068850386321,
+      "ppi_ci": [
+        0.36376393570986376,
+        0.6483534051506298
+      ],
+      "ci_width_classical": 0.2892420440008195,
+      "ci_width_ppi": 0.2845894694407661,
+      "ci_width_reduction_ratio": 0.016085402024196147,
+      "effective_sample_multiplier": 1.0329640135981304
+    },
+    "pair_oppose_rate": {
+      "n_gold": 120,
+      "n_unlabeled": 120,
+      "alpha": 0.05,
+      "lambda_power": 0.10876786370537488,
+      "gold_teacher_corr": 0.09554535842678841,
+      "classical_mean": 0.17908520895426044,
+      "classical_se": 0.056626661651728444,
+      "classical_ci": [
+        0.06809899155213729,
+        0.2900714263563836
+      ],
+      "naive_ml_mean": 0.10833333333333334,
+      "naive_bias_estimate": -0.11598797246606528,
+      "ppi_mean": 0.1840054425704756,
+      "ppi_se": 0.056472770038826996,
+      "ppi_ci": [
+        0.07332084718716206,
+        0.2946900379537891
+      ],
+      "ci_width_classical": 0.2219724348042463,
+      "ci_width_ppi": 0.2213691907666271,
+      "ci_width_reduction_ratio": 0.0027176529290729575,
+      "effective_sample_multiplier": 1.005457543330502
+    },
+    "tree_mean_polarization": {
+      "n_gold": 30,
+      "n_unlabeled": 30,
+      "alpha": 0.05,
+      "lambda_power": 0.0,
+      "gold_teacher_corr": -0.32560703093832993,
+      "classical_mean": 0.38333333333333336,
+      "classical_se": 0.051880351591195424,
+      "classical_ci": [
+        0.28164971270931505,
+        0.48501695395735167
+      ],
+      "naive_ml_mean": 0.07183198388685356,
+      "naive_bias_estimate": -0.3115013494464798,
+      "ppi_mean": 0.38333333333333336,
+      "ppi_se": 0.051880351591195424,
+      "ppi_ci": [
+        0.28164971270931505,
+        0.48501695395735167
+      ],
+      "ci_width_classical": 0.20336724124803662,
+      "ci_width_ppi": 0.20336724124803662,
+      "ci_width_reduction_ratio": 0.0,
+      "effective_sample_multiplier": 1.0
+    }
+  },
+  "all_140_pairs_apples_to_apples": {
+    "num_pairs": 140,
+    "accuracy": 0.45,
+    "macro_f1": 0.39617619111391705,
+    "weighted_accuracy": 0.4920156795516893,
+    "weighted_macro_f1": 0.4101018810877321,
+    "cohen_kappa_unweighted": 0.10850148858749598,
+    "landis_koch_band": "Slight (0.00 - 0.20)",
+    "pearson_r": 0.11583361909136612,
+    "spearman_r": 0.10341312046211477,
+    "label_order": [
+      "support",
+      "neutral",
+      "oppose"
+    ],
+    "confusion_matrix": [
+      [
+        33,
+        36,
+        4
+      ],
+      [
+        14,
+        26,
+        2
+      ],
+      [
+        11,
+        10,
+        4
+      ]
+    ],
+    "pred_distribution": {
+      "support": 58,
+      "neutral": 72,
+      "oppose": 10
+    },
+    "gold_distribution": {
+      "support": 73,
+      "neutral": 42,
+      "oppose": 25
+    },
+    "support_uncivil_slice": {
+      "total": 7,
+      "predicted_support": 7,
+      "flipped_to_oppose": 0,
+      "flip_rate": 0.0
+    },
+    "elapsed_sec": 2.515,
+    "sec_per_100_pairs": 1.797,
+    "parse_ok_rate": 1.0
+  }
+}

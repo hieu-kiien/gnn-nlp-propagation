@@ -517,3 +517,122 @@ def test_vnexpress_xe_section_comparative_debate_and_frontier_parser() -> None:
     assert parsed[1]["stance"] == "oppose" and parsed[1]["s_uv"] < -0.7
 
 
+def test_eval_vn_teacher_pilot_passes_root_texts_for_include_root_adapter(tmp_path: Path) -> None:
+    pair_csv = tmp_path / "pairs.csv"
+    with pair_csv.open("w", encoding="utf-8-sig", newline="") as fh:
+        w = csv.DictWriter(
+            fh,
+            fieldnames=[
+                "edge_id",
+                "cascade_id",
+                "topic_id",
+                "root_text",
+                "parent_text",
+                "reply_text",
+                "gold_adjudicated_stance",
+                "gold_adjudicated_hostility",
+                "sampling_weight",
+            ],
+        )
+        w.writeheader()
+        for idx, (st, ho) in enumerate([("support", "clean"), ("oppose", "uncivil"), ("neutral", "clean")], start=1):
+            w.writerow(
+                {
+                    "edge_id": f"e{idx}",
+                    "cascade_id": "c1",
+                    "topic_id": "t1",
+                    "root_text": f"Root headline {idx}",
+                    "parent_text": f"Parent comment {idx}",
+                    "reply_text": f"Reply body {idx}",
+                    "gold_adjudicated_stance": st,
+                    "gold_adjudicated_hostility": ho,
+                    "sampling_weight": "1.0",
+                }
+            )
+
+    captured: list[list[str] | None] = []
+
+    class _RootAwareDummyScorer:
+        include_root = True
+
+        def score_pairs(self, parent_texts, reply_texts, *, root_texts=None, **_kwargs):
+            captured.append(list(root_texts) if root_texts is not None else None)
+            n = len(reply_texts)
+            return {
+                "s_uv": np.asarray([0.8, -0.8, 0.0][:n], dtype=np.float32),
+                "stance_probs": np.asarray(
+                    [[0.85, 0.10, 0.05], [0.05, 0.10, 0.85], [0.10, 0.80, 0.10]][:n],
+                    dtype=np.float32,
+                ),
+                "pred_label": ["support", "oppose", "neutral"][:n],
+            }
+
+    res = evaluate_vn_teacher_pilot(
+        scorer=_RootAwareDummyScorer(),
+        backend="dummy_include_root",
+        pair_csvs=(pair_csv,),
+        eval_trees=False,
+    )
+    assert captured == [["Root headline 1", "Root headline 2", "Root headline 3"]]
+    assert res["pair_metrics_140"]["accuracy"] == pytest.approx(1.0)
+
+
+def test_dual_ce_student_adapter_applies_neutral_logit_bias_and_root_texts() -> None:
+    from scripts.frontier_teacher_pipeline import DualCEStudentScorerAdapter
+
+    class _ListTok:
+        pad_token_id = 1
+        cls_token_id = 0
+        sep_token_id = 2
+
+        def encode(self, text: str, add_special_tokens: bool = False) -> list[int]:
+            tokens = [10 + (len(w) % 20) for w in str(text).split()]
+            return tokens or [11]
+
+        def __call__(self, text_a: str, text_b: str | None = None, add_special_tokens: bool = True, **_kwargs):
+            ids = self.encode(text_a, add_special_tokens=False)
+            if text_b is not None:
+                ids = ids + ([2, 2] if add_special_tokens else []) + self.encode(text_b, add_special_tokens=False)
+            if add_special_tokens:
+                ids = [0] + ids + [2]
+            return {"input_ids": ids}
+
+    class _StubEncoder:
+        config = SimpleNamespace(model_type="xlm-roberta", max_position_embeddings=514, pad_token_id=1)
+
+    class _StubModel(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.encoder = _StubEncoder()
+            self.seen_lengths: list[int] = []
+
+        def forward(self, input_ids, **_kwargs):
+            self.seen_lengths.append(int(input_ids.shape[1]))
+            bsz = int(input_ids.shape[0])
+            logits = torch.tensor([[1.0, 1.5, -2.0]] * bsz, dtype=torch.float32)
+            probs = torch.softmax(logits, dim=-1)
+            return {
+                "stance_logits": logits,
+                "stance_probs": probs,
+                "s_uv": (probs[:, 0] - probs[:, 2]),
+                "h_uv": torch.zeros((bsz,), dtype=torch.float32),
+            }
+
+    stub_model = _StubModel()
+    adapter = DualCEStudentScorerAdapter.__new__(DualCEStudentScorerAdapter)
+    adapter.device = torch.device("cpu")
+    adapter.model = stub_model
+    adapter.tok = _ListTok()
+    adapter.meta = {"include_root_context": True, "neutral_logit_bias": -1.0}
+    adapter.include_root = True
+    adapter.neutral_logit_bias = -1.0
+
+    # Without bias (0.0), logit 1 (neutral=1.5) wins; with bias=-1.0 (neutral=0.5), logit 0 (support=1.0) wins.
+    out_with_root = adapter.score_pairs(["Parent"], ["Reply"], root_texts=["Unique headline context words"])
+    out_no_root = adapter.score_pairs(["Parent"], ["Reply"], root_texts=None)
+    assert out_with_root["pred_label"] == ["support"]
+    assert float(out_with_root["s_uv"][0]) > 0.5
+    assert stub_model.seen_lengths[0] > stub_model.seen_lengths[1]
+
+
+

@@ -512,6 +512,8 @@ def export_train_distill_shards(
     n_pairs: int = 1200,
     n_shards: int = 8,
     seed: int = 42,
+    exclude_json: Path | None = None,
+    shard_prefix: str = "train_distill",
 ) -> dict[str, Any]:
     """Export strictly `Train`-split blind shards + save metadata sidecar."""
     sdir = Path(scratch_dir)
@@ -520,6 +522,11 @@ def export_train_distill_shards(
     audit_rows = load_vn_pair_audit_rows()
     excl_e = {str(r["edge_id"]) for r in audit_rows if r.get("edge_id")}
     excl_c = {str(r["cascade_id"]) for r in audit_rows if r.get("cascade_id")}
+    if exclude_json is not None and Path(exclude_json).is_file():
+        prev_rows = json.loads(Path(exclude_json).read_text(encoding="utf-8"))
+        for r in prev_rows:
+            if r.get("edge_id"):
+                excl_e.add(str(r["edge_id"]))
     tree_csv = Path("data/interim/human_audit_vn_30_trees.csv")
     if tree_csv.is_file():
         with tree_csv.open("r", encoding="utf-8-sig", newline="") as fh:
@@ -532,14 +539,14 @@ def export_train_distill_shards(
         exclude_edge_ids=excl_e,
         exclude_cascade_ids=excl_c,
     )
-    meta_path = sdir / "train_distill_meta.json"
+    meta_path = sdir / f"{shard_prefix}_meta.json"
     meta_path.write_text(json.dumps(selected, ensure_ascii=False, indent=1), encoding="utf-8")
 
     blind = [{"id": r["id"], "root": r["root"], "parent": r["parent"], "reply": r["reply"]} for r in selected]
     chunk = math.ceil(len(blind) / float(max(1, n_shards)))
     shard_paths: list[str] = []
     for k in range(n_shards):
-        sp = sdir / f"train_distill_shard_{k + 1}.json"
+        sp = sdir / f"{shard_prefix}_shard_{k + 1}.json"
         sp.write_text(json.dumps(blind[k * chunk : (k + 1) * chunk], ensure_ascii=False, indent=1), encoding="utf-8")
         shard_paths.append(str(sp))
 
@@ -549,6 +556,7 @@ def export_train_distill_shards(
         "shard_paths": shard_paths,
         "hostile_count": sum(1 for r in selected if r["h_uv"] >= 0.45),
         "deep_count": sum(1 for r in selected if r["depth"] >= 2),
+        "excluded_existing_edges": len(excl_e),
     }
 
 
@@ -559,24 +567,41 @@ def consolidate_train_distill(
     spotcheck_csv: Path = Path("data/interim/vn_v2_teacher_spotcheck_50.csv"),
     n_shards: int = 8,
     seed: int = 42,
+    shard_prefix: str = "train_distill",
+    merge_with_json: Path | None = None,
 ) -> dict[str, Any]:
     sdir = Path(scratch_dir)
-    meta_rows = json.loads((sdir / "train_distill_meta.json").read_text(encoding="utf-8"))
+    meta_rows = json.loads((sdir / f"{shard_prefix}_meta.json").read_text(encoding="utf-8"))
     preds: list[dict[str, Any]] = []
     for k in range(1, n_shards + 1):
-        pf = sdir / f"train_distill_pred_{k}.json"
+        pf = sdir / f"{shard_prefix}_pred_{k}.json"
         if pf.is_file():
             preds.extend(parse_compact_frontier_predictions(pf))
 
     pred_map = {p["id"]: p for p in preds if p["id"]}
     merged: list[dict[str, Any]] = []
+    seen_eids: set[str] = set()
+    if merge_with_json is not None and Path(merge_with_json).is_file():
+        base_rows = json.loads(Path(merge_with_json).read_text(encoding="utf-8"))
+        for row in base_rows:
+            eid = str(row.get("edge_id") or "")
+            if eid and eid not in seen_eids:
+                seen_eids.add(eid)
+                merged.append(row)
+
+    new_added = 0
     for m in meta_rows:
         pr = pred_map.get(m["id"])
         if pr is None:
             continue
+        eid = str(m["edge_id"])
+        if eid in seen_eids:
+            continue
+        seen_eids.add(eid)
+        new_added += 1
         merged.append(
             {
-                "edge_id": m["edge_id"],
+                "edge_id": eid,
                 "cascade_id": m["cascade_id"],
                 "topic_id": m["topic_id"],
                 "depth": m["depth"],
@@ -635,7 +660,8 @@ def consolidate_train_distill(
     dist = {lbl: int(sum(1 for r in merged if r["pred_label"] == lbl)) for lbl in STANCE_LABELS}
     return {
         "consolidated_count": len(merged),
-        "expected_count": len(meta_rows),
+        "new_batch_count": new_added,
+        "expected_batch_count": len(meta_rows),
         "stance_distribution": dist,
         "output_json": str(output_json),
         "spotcheck_csv": str(spotcheck_csv),
@@ -658,14 +684,17 @@ def train_student_v2_from_frontier(
     train_json: Path = Path("data/interim/vn_v2_frontier_teacher_train.json"),
     init_stance_ckpt: Path | str = "uitnlp/visobert",
     output_dir: Path = Path("checkpoints/dual_ce_vi_v2"),
-    epochs: int = 4,
-    batch_size: int = 16,
+    epochs: int = 6,
+    batch_size: int = 8,
     grad_accum_steps: int = 2,
-    lr: float = 3e-5,
+    lr: float = 2e-5,
+    head_lr: float = 1e-4,
     warmup_ratio: float = 0.1,
     max_length: int = 256,
     seed: int = 42,
-    temperature: float = 2.0,
+    temperature: float = 1.0,
+    dropout: float = 0.15,
+    freeze_embeddings: bool = False,
 ) -> dict[str, Any]:
     """Distill Frontier Teacher annotations into `DualHeadCrossEncoder` initialized from clean pretrained encoder."""
     seed_everything(seed)
@@ -701,6 +730,7 @@ def train_student_v2_from_frontier(
         lang="vi",
         model_name=backbone_src,
         edge_dim=2,
+        dropout=float(dropout),
         include_root_context=True,
     ).to(target_device)
     student._amp_enabled = bool(use_amp)
@@ -749,7 +779,19 @@ def train_student_v2_from_frontier(
         progress = min(1.0, max(0.0, progress))
         return 0.05 + 0.95 * 0.5 * (1.0 + math.cos(math.pi * progress))
 
-    optimizer = torch.optim.AdamW(student.parameters(), lr=lr, weight_decay=0.01)
+    if freeze_embeddings:
+        for name, param in student.named_parameters():
+            if "embeddings" in name:
+                param.requires_grad = False
+    enc_params = [p for n, p in student.named_parameters() if p.requires_grad and n.startswith("encoder.")]
+    head_params = [p for n, p in student.named_parameters() if p.requires_grad and not n.startswith("encoder.")]
+    optimizer = torch.optim.AdamW(
+        [
+            {"params": enc_params, "lr": float(lr)},
+            {"params": head_params, "lr": float(head_lr)},
+        ],
+        weight_decay=0.02,
+    )
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=_lr_lambda)
     scaler = _make_grad_scaler(enabled=use_amp)
 
@@ -781,7 +823,7 @@ def train_student_v2_from_frontier(
                 ) * (temperature**2)
                 loss_ce = F.cross_entropy(s_logits, t_lbl, weight=w_ce_t)
                 loss_h = F.binary_cross_entropy_with_logits(h_logit, t_h)
-                loss = 0.55 * loss_kl + 0.45 * loss_ce + 0.30 * loss_h
+                loss = 0.35 * loss_kl + 0.65 * loss_ce + 0.30 * loss_h
 
             scaler.scale(loss / float(accum)).backward()
             if (batch_idx % accum == 0) or (batch_idx == n_batches):
@@ -820,16 +862,60 @@ def train_student_v2_from_frontier(
             best_state = {k: v.detach().cpu().clone() for k, v in student.state_dict().items()}
 
     student.load_state_dict(best_state)
+    student.eval()
+    # Strictly inner-val 1D post-hoc calibration sweep for neutral logit bias
+    val_logits_all, val_trues_all = [], []
+    with torch.no_grad():
+        for batch in val_loader:
+            inp = {k: batch[k].to(target_device) for k in ("input_ids", "attention_mask", "context_mask", "reply_mask")}
+            if "token_type_ids" in batch:
+                inp["token_type_ids"] = batch["token_type_ids"].to(target_device)
+            out = student(**inp)
+            val_logits_all.append(out["stance_logits"].float().detach().cpu())
+            val_trues_all.extend(batch["t_lbl"].tolist())
+    best_bias = 0.0
+    best_cal_score = best_score
+    if val_logits_all:
+        val_logits_cat = torch.cat(val_logits_all, dim=0)
+        for step_idx in range(26):
+            cand_bias = round(-1.5 + 0.1 * step_idx, 2)
+            adj = val_logits_cat.clone()
+            adj[:, 1] = adj[:, 1] + cand_bias
+            cand_preds = adj.argmax(dim=-1).tolist()
+            ck = float(cohen_kappa_score(val_trues_all, cand_preds, labels=[0, 1, 2]))
+            if math.isnan(ck):
+                ck = 0.0
+            cf1 = float(f1_score(val_trues_all, cand_preds, labels=[0, 1, 2], average="macro", zero_division=0))
+            if (ck, cf1) > best_cal_score:
+                best_cal_score = (ck, cf1)
+                best_bias = cand_bias
+
     student.save_checkpoint(output_dir, tokenizer=tok)
+    meta_file = Path(output_dir) / "dual_head_meta.json"
+    if meta_file.is_file():
+        meta_obj = json.loads(meta_file.read_text(encoding="utf-8"))
+    else:
+        meta_obj = {}
+    meta_obj["neutral_logit_bias"] = float(best_bias)
+    meta_file.write_text(json.dumps(meta_obj, indent=2, ensure_ascii=False), encoding="utf-8")
+
     report = {
+        "train_json": str(train_json),
         "init_stance_ckpt": str(init_stance_ckpt),
         "backbone_src": backbone_src,
         "lr": float(lr),
+        "head_lr": float(head_lr),
+        "temperature": float(temperature),
+        "dropout": float(dropout),
+        "freeze_embeddings": bool(freeze_embeddings),
         "grad_accum_steps": accum,
         "num_inner_train": len(inner_train),
         "num_inner_val": len(inner_val),
         "best_inner_val_kappa": best_score[0],
         "best_inner_val_macro_f1": best_score[1],
+        "neutral_logit_bias": float(best_bias),
+        "calibrated_inner_val_kappa": best_cal_score[0],
+        "calibrated_inner_val_macro_f1": best_cal_score[1],
         "history": history,
     }
     (Path(output_dir) / "distill_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
@@ -851,6 +937,7 @@ class DualCEStudentScorerAdapter:
         self.meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
         self.model.eval()
         self.include_root = bool(self.meta.get("include_root_context", True))
+        self.neutral_logit_bias = float(self.meta.get("neutral_logit_bias", 0.0))
 
     @torch.no_grad()
     def score_pairs(
@@ -880,8 +967,16 @@ class DualCEStudentScorerAdapter:
             )
             inp = {k: v.to(self.device) for k, v in enc.items()}
             out = self.model(**inp)
-            s_all.append(out["s_uv"].detach().cpu())
-            p_all.append(out["stance_probs"].detach().cpu())
+            if abs(self.neutral_logit_bias) > 1e-9:
+                adj = out["stance_logits"].float().clone()
+                adj[:, 1] = adj[:, 1] + self.neutral_logit_bias
+                probs = torch.softmax(adj, dim=-1)
+                s_uv = (probs[:, 0] - probs[:, 2]).clamp(-1.0, 1.0)
+                s_all.append(s_uv.detach().cpu())
+                p_all.append(probs.detach().cpu())
+            else:
+                s_all.append(out["s_uv"].detach().cpu())
+                p_all.append(out["stance_probs"].detach().cpu())
         s_np = torch.cat(s_all, dim=0).numpy().astype(np.float32)
         p_np = torch.cat(p_all, dim=0).numpy().astype(np.float32)
         labels = [STANCE_LABELS[int(p_np[i].argmax())] for i in range(p_np.shape[0])]
@@ -943,11 +1038,19 @@ def main() -> None:
     parser.add_argument("--train-student-v2", action="store_true")
     parser.add_argument("--eval-student-v2", action="store_true")
     parser.add_argument("--n-pairs", type=int, default=1200)
-    parser.add_argument("--epochs", type=int, default=4)
-    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--num-shards", type=int, default=8)
+    parser.add_argument("--shard-prefix", type=str, default="train_distill")
+    parser.add_argument("--exclude-json", type=Path, default=None)
+    parser.add_argument("--merge-with-json", type=Path, default=None)
+    parser.add_argument("--train-json", type=Path, default=Path("data/interim/vn_v2_frontier_teacher_train.json"))
+    parser.add_argument("--epochs", type=int, default=6)
+    parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--grad-accum", type=int, default=2)
-    parser.add_argument("--lr", type=float, default=3e-5)
+    parser.add_argument("--lr", type=float, default=2e-5)
+    parser.add_argument("--head-lr", type=float, default=1e-4)
+    parser.add_argument("--temperature", type=float, default=1.0)
     parser.add_argument("--init-stance-ckpt", type=str, default="uitnlp/visobert")
+    parser.add_argument("--freeze-embeddings", action="store_true")
     parser.add_argument("--ce-dir", type=Path, default=Path("checkpoints/dual_ce_vi_v2"))
     parser.add_argument("--output-json", type=Path, default=None)
     args = parser.parse_args()
@@ -958,19 +1061,48 @@ def main() -> None:
         out_j = args.output_json or Path("results/results_gate2_vn_frontier_pro_pilot.json")
         print(json.dumps(score_blind_pilot_predictions(args.scratch_dir, output_json=out_j), indent=2, ensure_ascii=False))
     elif args.export_train_distill:
-        print(json.dumps(export_train_distill_shards(args.scratch_dir, n_pairs=args.n_pairs), indent=2, ensure_ascii=False))
+        print(
+            json.dumps(
+                export_train_distill_shards(
+                    args.scratch_dir,
+                    n_pairs=args.n_pairs,
+                    n_shards=args.num_shards,
+                    exclude_json=args.exclude_json,
+                    shard_prefix=args.shard_prefix,
+                ),
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
     elif args.consolidate_train_distill:
-        print(json.dumps(consolidate_train_distill(args.scratch_dir), indent=2, ensure_ascii=False))
+        out_j = args.output_json or Path("data/interim/vn_v2_frontier_teacher_train.json")
+        print(
+            json.dumps(
+                consolidate_train_distill(
+                    args.scratch_dir,
+                    output_json=out_j,
+                    n_shards=args.num_shards,
+                    shard_prefix=args.shard_prefix,
+                    merge_with_json=args.merge_with_json,
+                ),
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
     elif args.train_student_v2:
         print(
             json.dumps(
                 train_student_v2_from_frontier(
+                    train_json=args.train_json,
                     init_stance_ckpt=args.init_stance_ckpt,
                     output_dir=args.ce_dir,
                     epochs=args.epochs,
                     batch_size=args.batch_size,
                     grad_accum_steps=args.grad_accum,
                     lr=args.lr,
+                    head_lr=args.head_lr,
+                    temperature=args.temperature,
+                    freeze_embeddings=args.freeze_embeddings,
                 ),
                 indent=2,
                 ensure_ascii=False,

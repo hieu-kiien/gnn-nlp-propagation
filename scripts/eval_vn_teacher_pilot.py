@@ -285,7 +285,7 @@ def evaluate_vn_teacher_pilot(
     else:
         assert active_scorer is not None
         kw: dict[str, Any] = {"batch_size": int(batch_size), "lang": "vi"}
-        if backend == "qwen3" or isinstance(active_scorer, Qwen3TargetAwareTeacherScorer):
+        if backend == "qwen3" or isinstance(active_scorer, Qwen3TargetAwareTeacherScorer) or bool(getattr(active_scorer, "include_root", False)):
             kw["root_texts"] = [str(r["root_text"]) for r in pair_rows]
         out = active_scorer.score_pairs(
             [str(r["parent_text"]) for r in pair_rows],
@@ -397,7 +397,7 @@ def evaluate_vn_teacher_pilot(
         else:
             assert active_scorer is not None
             edge_kw: dict[str, Any] = {"batch_size": int(batch_size), "lang": "vi"}
-            if backend == "qwen3" or isinstance(active_scorer, Qwen3TargetAwareTeacherScorer):
+            if backend == "qwen3" or isinstance(active_scorer, Qwen3TargetAwareTeacherScorer) or bool(getattr(active_scorer, "include_root", False)):
                 edge_kw["root_texts"] = all_root_texts
             edge_out = active_scorer.score_pairs(all_parent_texts, all_reply_texts, **edge_kw)
             edge_s_arr = [float(x) for x in edge_out["s_uv"]]
@@ -405,7 +405,7 @@ def evaluate_vn_teacher_pilot(
             root_s_by_idx: dict[int, float] = {}
             if deep_edge_indices:
                 r_kw: dict[str, Any] = {"batch_size": int(batch_size), "lang": "vi"}
-                if backend == "qwen3" or isinstance(active_scorer, Qwen3TargetAwareTeacherScorer):
+                if backend == "qwen3" or isinstance(active_scorer, Qwen3TargetAwareTeacherScorer) or bool(getattr(active_scorer, "include_root", False)):
                     r_kw["root_texts"] = [all_root_texts[i] for i in deep_edge_indices]
                 r_out = active_scorer.score_pairs(
                     [all_root_texts[i] for i in deep_edge_indices],

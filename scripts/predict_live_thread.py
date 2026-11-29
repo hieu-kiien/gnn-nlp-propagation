@@ -2187,6 +2187,8 @@ def fetch_url_thread(
             cancel_event=cancel_event,
         )
     post_id = _extract_post_id_from_url(clean_url)
+    if max_comments <= 500 and progress_cb is None and cancel_event is None:
+        return _fetch_reddit_thread(post_id)
     return fetch_reddit_thread_paginated(
         post_id,
         max_comments=max_comments,
