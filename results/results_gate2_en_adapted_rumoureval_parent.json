@@ -1,0 +1,54 @@
+{
+  "rumoureval_sdqc": {
+    "rumoureval_json": "C:\\Users\\hieuk\\AppData\\Local\\Temp\\tmpowj_a_6r.json",
+    "num_samples": 1675,
+    "sdqc_distribution": {
+      "support": 104,
+      "deny": 100,
+      "query": 66,
+      "comment": 1405
+    },
+    "labels": [
+      "support",
+      "neutral",
+      "oppose"
+    ],
+    "macro_f1": 0.4052290833491512,
+    "accuracy": 0.8423880597014926,
+    "cohen_kappa_unweighted": 0.09412162369787658,
+    "pearson_r": 0.20683698437248668,
+    "spearman_r": 0.18063435114736126,
+    "confusion_matrix": [
+      [
+        9,
+        95,
+        0
+      ],
+      [
+        53,
+        1388,
+        30
+      ],
+      [
+        1,
+        85,
+        14
+      ]
+    ]
+  },
+  "meta": {
+    "teacher_backend": "debagreement",
+    "model_name": "checkpoints/en_stance_debagreement_rumoureval",
+    "context_mode": "parent",
+    "num_scored_replies": 1675,
+    "platform_counts": {
+      "twitter": 1010,
+      "reddit": 665
+    },
+    "resolved_label_order": {
+      "support": 2,
+      "neutral": 1,
+      "oppose": 0
+    }
+  }
+}

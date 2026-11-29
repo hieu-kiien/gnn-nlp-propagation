@@ -524,12 +524,12 @@ def _score_topics_lexical(
 
 
 _EDITORIAL_SECTION_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("policy_traffic", ("xe", "o to", "xe may", "xe dien", "phuong tien", "phap luat", "giao thong", "chinh tri", "law", "politics", "policy", "us news", "uk news", "world news")),
     ("economy_finance", ("kinh doanh", "kinh te", "tai chinh", "chung khoan", "bat dong san", "business", "economy", "finance", "markets", "money")),
     ("tech_ai", ("cong nghe", "so hoa", "khoa hoc", "khoa hoc cong nghe", "tech", "technology", "science", "ai")),
     ("education_career", ("giao duc", "tuyen sinh", "du hoc", "viec lam", "education", "careers", "work")),
     ("health_lifestyle", ("suc khoe", "y te", "the thao", "health", "wellbeing", "sport", "sports")),
-    ("entertainment_media", ("giai tri", "van hoa", "nghe thuat", "du lich", "xe", "entertainment", "culture", "film", "music", "games", "media", "travel")),
-    ("policy_traffic", ("phap luat", "giao thong", "chinh tri", "law", "politics", "policy", "us news", "uk news", "world news")),
+    ("entertainment_media", ("giai tri", "van hoa", "nghe thuat", "du lich", "entertainment", "culture", "film", "music", "games", "media", "travel")),
     ("news_controversy", ("thoi su", "the gioi", "goc nhin", "y kien", "binh luan", "news", "world", "opinion", "commentisfree")),
     ("society_life", ("doi song", "nhip song", "gia dinh", "ban doc", "tam su", "xa hoi", "life", "lifestyle", "society", "community")),
 )
@@ -887,6 +887,165 @@ def extract_hotspot_branches(
 
     branches.sort(key=lambda b: (-float(b["heat_score"]), -int(b["size"]), str(b["branch_id"])))
     return branches[:top_k]
+
+
+_COMP_SPLIT_RE = re.compile(
+    r"^\s*([^:\n–—-]{3,60}?)\s+(?:và|với|vs\.?|versus|hay)\s+([^:\n–—-]{3,60}?)(?:\s*[-–—:,|]|$)",
+    flags=re.IGNORECASE | re.UNICODE,
+)
+_COMP_TITLE_CUE_RE = re.compile(
+    r"(?:cuộc chiến|đối đầu|so sánh|so găng|kẻ tám lạng|chọn\s+.+\s+hay|cạnh tranh|\bvs\.?\b|\bversus\b)",
+    flags=re.IGNORECASE | re.UNICODE,
+)
+_POS_OPINION_RE = re.compile(
+    r"(?<![a-z0-9])("
+    r"thich|ung|dinh|ngon|tot|on|em|tuyet|hay|tien|tien loi|phu khap|rong|nhanh|linh hoat|toi uu|"
+    r"tu hao|ung ho|chuan|dang|loi the|hon han|nhinh hon|do|gon|muot|ben|ok|tuyet voi|manh|khoe|"
+    r"better|best|love|prefer|great|smooth|faster|reliable|superior"
+    r")(?![a-z0-9])",
+    flags=re.IGNORECASE,
+)
+_NEG_OPINION_RE = re.compile(
+    r"(?<![a-z0-9])("
+    r"kem|te|yeu|diem yeu|thieu|it qua|cho|mon moi|hao pin|kinh khung|ngai|chua|bat tien|cham|"
+    r"dat|xau|loi|hong|kho canh tranh|che|do|lat nhat|thua|hoi nho|yeu hon|"
+    r"worse|worst|bad|slow|weak|lack|overpriced|inferior|avoid"
+    r")(?![a-z0-9])",
+    flags=re.IGNORECASE,
+)
+
+
+def _build_entity_aliases(entity_name: str, other_name: str) -> list[str]:
+    clean_self = normalize_nfc(entity_name).strip()
+    norm_self = _strip_accents(clean_self.lower())
+    norm_other = _strip_accents(normalize_nfc(other_name).lower())
+    stop = {"xe", "may", "dien", "dong", "chiec", "mau", "phien", "ban", "the", "new", "vs"}
+    aliases: list[str] = []
+    if len(norm_self) >= 3:
+        aliases.append(norm_self)
+    raw_toks = re.findall(r"[A-Za-zÀ-ỹ0-9]+", clean_self)
+    toks = [t for t in re.findall(r"[a-z0-9]+", norm_self) if len(t) >= 2 and t not in stop]
+    other_toks = set(re.findall(r"[a-z0-9]+", norm_other))
+    compact = "".join(toks)
+    if len(compact) >= 4 and compact != norm_self:
+        aliases.append(compact)
+    for a_tok, b_tok in zip(toks, toks[1:]):
+        aliases.append(f"{a_tok} {b_tok}")
+        aliases.append(f"{a_tok}{b_tok}")
+    if len(toks) >= 2:
+        initials = "".join(t[0] for t in toks if t[0].isalpha())
+        if len(initials) == 2 and initials not in {"xe", "va"}:
+            aliases.append(initials)
+        first2 = "".join(t[0] for t in toks[:2] if t[0].isalpha())
+        if len(first2) == 2 and first2 not in {"xe", "va"}:
+            aliases.append(first2)
+    for rt in raw_toks:
+        caps = "".join(ch.lower() for ch in _strip_accents(rt) if ch.isupper())
+        if len(caps) == 2 and caps not in {"xe", "va"}:
+            aliases.append(caps)
+    for t in toks:
+        if len(t) >= 3 and t not in other_toks:
+            aliases.append(t)
+    # Deduplicate preserving longest-first priority
+    return sorted({a for a in aliases if len(a) >= 2}, key=len, reverse=True)
+
+
+def detect_comparative_debate(
+    title: str,
+    nodes: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Detect two-entity comparative debates (e.g. 'X và Y - cuộc chiến ...') & compute two-camp polarization.
+
+    Does not modify frozen Tier-1 cascade targets; provides an interpretable comparative
+    camp breakdown when neutral news comparison headlines collapse root-aligned stance.
+    """
+    norm_title = normalize_nfc(str(title or "")).strip()
+    if not norm_title:
+        return {"detected": False}
+    m = _COMP_SPLIT_RE.search(norm_title)
+    if not m or not _COMP_TITLE_CUE_RE.search(norm_title):
+        return {"detected": False}
+
+    ent_a = m.group(1).strip(" -–—:,\"'")
+    ent_b = m.group(2).strip(" -–—:,\"'")
+    # Strip trailing comparison phrase accidentally captured into ent_b
+    ent_b = re.sub(r"\s+(?:cuộc chiến|so sánh|đối đầu).*$", "", ent_b, flags=re.IGNORECASE).strip()
+    if len(ent_a) < 2 or len(ent_b) < 2 or ent_a.lower() == ent_b.lower():
+        return {"detected": False}
+
+    aliases_a = _build_entity_aliases(ent_a, ent_b)
+    aliases_b = _build_entity_aliases(ent_b, ent_a)
+    if not aliases_a or not aliases_b:
+        return {"detected": False}
+
+    pat_a = re.compile(r"(?<![a-z0-9])(?:" + "|".join(re.escape(a) for a in aliases_a) + r")(?![a-z0-9])")
+    pat_b = re.compile(r"(?<![a-z0-9])(?:" + "|".join(re.escape(b) for b in aliases_b) + r")(?![a-z0-9])")
+
+    comp_stances: list[float] = []
+    per_node_camp: dict[str, int] = {}
+    camp_a_cnt = camp_b_cnt = neutral_cnt = 0
+
+    for n in nodes:
+        if bool(n.get("is_root")):
+            continue
+        nid = str(n.get("node_id") or "")
+        txt_norm = _strip_accents(normalize_nfc(str(n.get("text") or "")).lower())
+        if not txt_norm:
+            continue
+        clauses = [c.strip() for c in re.split(r"[.!?\n;]+|\bnhung\b|\bcon\b|\btuy\b|\bchu\b", txt_norm) if c.strip()]
+        score_a = 0.0
+        score_b = 0.0
+        for cl in clauses or [txt_norm]:
+            has_a = bool(pat_a.search(cl))
+            has_b = bool(pat_b.search(cl))
+            pos_hits = len(_POS_OPINION_RE.findall(cl))
+            neg_hits = len(_NEG_OPINION_RE.findall(cl))
+            net = float(pos_hits - neg_hits)
+            if has_a and not has_b:
+                score_a += 0.65 if net == 0.0 else (1.0 if net > 0 else -0.85)
+            elif has_b and not has_a:
+                score_b += 0.65 if net == 0.0 else (1.0 if net > 0 else -0.85)
+            elif has_a and has_b:
+                if "hon" in cl or "better" in cl or "chon" in cl:
+                    pos_a = cl.find(pat_a.search(cl).group(0))  # type: ignore[union-attr]
+                    pos_b = cl.find(pat_b.search(cl).group(0))  # type: ignore[union-attr]
+                    if pos_a < pos_b:
+                        score_a += 0.8
+                    else:
+                        score_b += 0.8
+
+        diff = score_a - score_b
+        if diff >= 0.45:
+            val = 1.0
+            camp_a_cnt += 1
+            if nid:
+                per_node_camp[nid] = 0
+        elif diff <= -0.45:
+            val = -1.0
+            camp_b_cnt += 1
+            if nid:
+                per_node_camp[nid] = 1
+        else:
+            val = 0.0
+            neutral_cnt += 1
+            if nid:
+                per_node_camp[nid] = 2
+        comp_stances.append(val)
+
+    if camp_a_cnt < 2 or camp_b_cnt < 2 or (camp_a_cnt + camp_b_cnt) < 6:
+        return {"detected": False}
+
+    comp_polar = _compute_full_tree_polarization(comp_stances)
+    return {
+        "detected": True,
+        "entity_a": ent_a,
+        "entity_b": ent_b,
+        "camp_a_count": camp_a_cnt,
+        "camp_b_count": camp_b_cnt,
+        "neutral_count": neutral_cnt,
+        "comparative_y_polar": round(float(comp_polar), 4),
+        "per_node_camp": per_node_camp,
+    }
 
 
 def analyze_large_thread_dynamics(
@@ -1271,6 +1430,10 @@ def analyze_large_thread_dynamics(
         top_k=5,
         max_nodes_per_branch=80,
     )
+    comparative_debate = detect_comparative_debate(
+        str(root_node.get("text") or ""),
+        full_non_roots,
+    )
 
     return {
         "lang": lang_norm,
@@ -1302,6 +1465,7 @@ def analyze_large_thread_dynamics(
             "oppose": int(sum(1 for nid, ori in node_orientations.items() if nid != root_id and nid in scored_target_ids and ori < -0.1)),
             "neutral": int(sum(1 for nid, ori in node_orientations.items() if nid != root_id and nid in scored_target_ids and -0.1 <= ori <= 0.1)),
         },
+        "comparative_debate": comparative_debate,
         "polarization_trajectory": trajectory,
         "hotspot_branches": hotspot_branches,
         "semantic_understanding": {

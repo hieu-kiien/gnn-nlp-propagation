@@ -1,0 +1,32 @@
+{
+  "vn_v1": {
+    "parquet_dir": "data\\processed\\vn",
+    "num_cascades": 1500,
+    "num_nodes": 87820,
+    "num_edges": 86320,
+    "num_valid_author_nodes": 87820,
+    "num_unique_authors": 13718,
+    "multi_thread_users": 6541,
+    "multi_thread_user_ratio": 0.476818778247558,
+    "multi_thread_nodes_share": 0.8584604873605102,
+    "num_valid_user_interaction_edges": 85398,
+    "num_directed_user_pairs": 72406,
+    "date_min_utc": "2025-06-15T11:47:40+00:00",
+    "date_max_utc": "2026-06-04T07:05:18+00:00"
+  },
+  "pheme_v1": {
+    "parquet_dir": "data\\processed\\pheme",
+    "num_cascades": 6425,
+    "num_nodes": 101342,
+    "num_edges": 94917,
+    "num_valid_author_nodes": 101342,
+    "num_unique_authors": 50062,
+    "multi_thread_users": 8332,
+    "multi_thread_user_ratio": 0.16643362230833766,
+    "multi_thread_nodes_share": 0.39656805667936296,
+    "num_valid_user_interaction_edges": 93213,
+    "num_directed_user_pairs": 69978,
+    "date_min_utc": "2014-08-09T22:33:06+00:00",
+    "date_max_utc": "2015-04-01T20:12:15+00:00"
+  }
+}

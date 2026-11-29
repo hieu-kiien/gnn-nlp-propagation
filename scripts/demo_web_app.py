@@ -236,6 +236,8 @@ def _behavior_from_2d(s_uv: float, h_uv: float) -> str:
 def _build_thread_user_graph(
     nodes: Sequence[Mapping[str, Any]],
     edges: Sequence[Mapping[str, Any]],
+    *,
+    comparative_debate: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Project a single cascade reply tree into a signed thread-level user graph."""
     if not nodes:
@@ -320,14 +322,33 @@ def _build_thread_user_graph(
         slot["max_h"] = max(slot["max_h"], float(e.get("h_uv", 0.0)))
         slot["count"] += 1
 
-    # Assign 3 clear user stances: 0 = Support/OP, 1 = Oppose/Critique, 2 = Neutral (never mislabel neutrals as Camp 0)
+    # Assign 3 clear user stances: 0 = Support/Camp A, 1 = Oppose/Camp B, 2 = Neutral
+    comp_map = (
+        dict(comparative_debate.get("per_node_camp") or {})
+        if isinstance(comparative_debate, Mapping) and bool(comparative_debate.get("detected"))
+        else {}
+    )
+    user_comp_votes: dict[str, list[int]] = defaultdict(list)
+    for nid, camp_idx in comp_map.items():
+        uid_c = node_to_user.get(str(nid))
+        if uid_c and camp_idx in {0, 1}:
+            user_comp_votes[uid_c].append(1 if camp_idx == 0 else -1)
+
     camp_map: dict[str, int] = {}
     balance_map: dict[str, float] = {}
     for uid, st in user_stats.items():
         oris = st["orientations"]
         bal = sum(oris) / float(len(oris)) if oris else 0.0
         balance_map[uid] = float(bal)
-        if st["is_op"] or bal > 0.10:
+        if comp_map and uid in user_comp_votes:
+            c_bal = sum(user_comp_votes[uid])
+            if c_bal > 0:
+                camp_map[uid] = 0
+            elif c_bal < 0:
+                camp_map[uid] = 1
+            else:
+                camp_map[uid] = 2
+        elif st["is_op"] or bal > 0.10:
             camp_map[uid] = 0
         elif bal < -0.10:
             camp_map[uid] = 1
@@ -1016,7 +1037,13 @@ def _format_live_result_payload(
         act_comp.get("actual_full_polarization_mode")
         or ("future_only" if has_future else "no_future_replies")
     )
-    user_graph = _build_thread_user_graph(tree_nodes, tree_edges)
+    large_info = res.get("large_thread_analysis") or {}
+    comp_info = large_info.get("comparative_debate") if isinstance(large_info, Mapping) else None
+    user_graph = _build_thread_user_graph(tree_nodes, tree_edges, comparative_debate=comp_info)
+    if isinstance(comp_info, Mapping) and comp_info.get("detected"):
+        user_graph["camp0_label"] = f"Phe {comp_info.get('entity_a', 'A')}"
+        user_graph["camp1_label"] = f"Phe {comp_info.get('entity_b', 'B')}"
+        user_graph["comparative_y_polar"] = comp_info.get("comparative_y_polar")
     kept_texts_short = [n["text"] for n in tree_nodes[1:] if len(n["text"].split()) <= 3][:24]
 
     root_nid_s = str(tree_nodes[0]["node_id"]) if tree_nodes else ""
@@ -1985,7 +2012,6 @@ class DemoBackend:
             root_full_text = str(d.node_texts[0])
             first_line = next((ln.strip() for ln in root_full_text.splitlines() if ln.strip()), root_full_text)
             title_snip = _clean_title_snippet(first_line, 120)
-            user_graph = _build_thread_user_graph(tree_nodes, tree_edges)
 
             # Classify topic strictly on root + early replies in V_K (zero future leakage).
             # Reuse cached NLI/encoder instead of forcing low-accuracy cosine embedding.
@@ -2096,6 +2122,12 @@ class DemoBackend:
                 lang="vi",
                 scope="early_post_hoc",
             )
+            comp_info = large_thread_analysis.get("comparative_debate") if isinstance(large_thread_analysis, Mapping) else None
+            user_graph = _build_thread_user_graph(tree_nodes, tree_edges, comparative_debate=comp_info)
+            if isinstance(comp_info, Mapping) and comp_info.get("detected"):
+                user_graph["camp0_label"] = f"Phe {comp_info.get('entity_a', 'A')}"
+                user_graph["camp1_label"] = f"Phe {comp_info.get('entity_b', 'B')}"
+                user_graph["comparative_y_polar"] = comp_info.get("comparative_y_polar")
 
             summary = {
                 "cascade_id": cid,

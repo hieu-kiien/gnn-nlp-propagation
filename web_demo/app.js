@@ -1383,8 +1383,9 @@
     const camp1 = uNodes.filter((u) => u.camp === 1);
     const camp2 = uNodes.filter((u) => u.camp === 2);
     const hasNeutral = camp2.length > 0;
-    const maxCampLen = Math.max(camp0.length, camp1.length, camp2.length, 1);
-    const svgH = Math.max(460, 120 + maxCampLen * 62);
+    const rowsOf = (arr) => (arr.length > 8 ? Math.ceil(arr.length / 2) : Math.max(arr.length, 1));
+    const maxCampRows = Math.max(rowsOf(camp0), rowsOf(camp1), rowsOf(camp2), 1);
+    const svgH = Math.max(460, 130 + maxCampRows * 68);
 
     state.graphBaseSize = { w: svgW, h: svgH };
     state.graphRootXRatio = 0.5;
@@ -1460,11 +1461,13 @@
       t.textContent = textVal;
       bgLayer.appendChild(t);
     };
-    mkTitle(c0X, "#065F46", `Đồng thuận / Gốc (${camp0.length})`);
+    const camp0Base = ug.camp0_label || "Đồng thuận / Gốc";
+    const camp1Base = ug.camp1_label || "Phản biện / Đối lập";
+    mkTitle(c0X, "#065F46", `${camp0Base} (${camp0.length})`);
     if (hasNeutral) {
       mkTitle(c2X, "#475569", `Trung lập (${camp2.length})`);
     }
-    mkTitle(c1X, "#991B1B", `Phản biện / Đối lập (${camp1.length})`);
+    mkTitle(c1X, "#991B1B", `${camp1Base} (${camp1.length})`);
     svg.appendChild(bgLayer);
 
     const pos = new Map();
@@ -1472,12 +1475,19 @@
       const topY = 78;
       const botY = svgH - 52;
       const span = Math.max(1, botY - topY);
+      const twoCols = arr.length > 8;
+      const rowCount = twoCols ? Math.ceil(arr.length / 2) : arr.length;
+      const colSpread = hasNeutral ? 56 : 76;
       arr.forEach((u, i) => {
-        const frac = arr.length <= 1 ? 0.5 : i / (arr.length - 1);
-        const y = topY + frac * span;
-        const arc = Math.sin(frac * Math.PI) * bendSpan * bendDir;
-        const x = baseCenterX + arc;
-        const r = 16 + Math.min(11, (u.reply_count || 1) * 2.4);
+        const colIdx = twoCols ? i % 2 : 0;
+        const rowIdx = twoCols ? Math.floor(i / 2) : i;
+        const frac = rowCount <= 1 ? 0.5 : rowIdx / (rowCount - 1);
+        const y = topY + frac * span + (twoCols && colIdx === 1 ? 14 : 0);
+        const arc = twoCols
+          ? (colIdx === 0 ? -colSpread : colSpread)
+          : Math.sin(frac * Math.PI) * bendSpan * bendDir;
+        const x = Math.max(36, Math.min(svgW - 36, baseCenterX + arc));
+        const r = 15 + Math.min(10, (u.reply_count || 1) * 2.2);
         pos.set(u.user_id, { x, y, r });
       });
     }
@@ -2117,9 +2127,17 @@
     }
 
     const sem = largeInfo.semantic_understanding || {};
+    const comp = largeInfo.comparative_debate || null;
     const summaryEl = $("large-summary-text");
     if (summaryEl) {
-      const txt = sem.summary_vi || "";
+      let txt = sem.summary_vi || "";
+      if (comp && comp.detected) {
+        const compNote =
+          `Phát hiện tranh luận so sánh 2 phe: ${comp.entity_a} (${fmtInt(comp.camp_a_count)} BL) ` +
+          `vs ${comp.entity_b} (${fmtInt(comp.camp_b_count)} BL) · Trung lập/nhắc cả hai: ` +
+          `${fmtInt(comp.neutral_count)} BL · Phân cực 2 phe = ${Number(comp.comparative_y_polar ?? 0).toFixed(3)}.`;
+        txt = txt ? `${compNote} ${txt}` : compNote;
+      }
       summaryEl.hidden = !txt;
       summaryEl.textContent = txt;
     }
