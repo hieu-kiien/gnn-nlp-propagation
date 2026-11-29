@@ -30,7 +30,7 @@ import re
 import sys
 import warnings
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 import torch
@@ -69,6 +69,12 @@ VISOBERT_MODEL_NAME = "uitnlp/visobert"
 UIT_VIHSD_DATASET_NAME = "ura-hcmut/UIT-ViHSD"
 EN_OFFENSIVE_MODEL_NAME = "cardiffnlp/twitter-roberta-base-offensive"
 MDEBERTA_NLI_MODEL_NAME = "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7"
+DEBAGREEMENT_STANCE_MODEL_NAME = "Jiyog/roberta-base-debagreement"
+QWEN3_DEFAULT_MODEL_NAME = "Qwen/Qwen3-4B"
+QWEN3_LOCAL_PILOT_MODEL_NAME = "Qwen/Qwen3-1.7B"
+QWEN3_CLOUD_TEACHER_MODEL_NAME = "Qwen/Qwen3-14B"
+VIANLI_DATASET_NAME = "uitnlp/ViANLI"
+VIFACTCHECK_DATASET_NAME = "tranthaihoa/vifactcheck"
 TWITTER_ROBERTA_MODEL_NAME = "cardiffnlp/twitter-roberta-base"
 DEFAULT_EN_BACKBONE = TWITTER_ROBERTA_MODEL_NAME
 
@@ -1161,6 +1167,797 @@ class NLIStanceTeacherScorer:
             "stance_probs": probs_np,
             "pred_label": labels,
         }
+
+
+_DEBAGREEMENT_PROBE_PAIRS: tuple[tuple[str, str], ...] = (
+    (
+        "Vaccines save millions of lives every year.",
+        "I completely agree with you, that is 100% true and well proven.",
+    ),
+    (
+        "The city council voted on the new zoning bill yesterday.",
+        "What time did the meeting end and where can I read the minutes?",
+    ),
+    (
+        "Raising taxes always improves the economy.",
+        "That is completely wrong, I totally disagree with your claim.",
+    ),
+)
+
+
+class DebagreementStanceTeacherScorer:
+    """Human-supervised English sentence-pair stance teacher (`support`/`neutral`/`oppose`).
+
+    Supports `Jiyog/roberta-base-debagreement` (trained on DEBAGREEMENT 42.8k human-annotated
+    Reddit pairs) or any 3-class sequence classifier taking `(parent_text, reply_text)`.
+    Automatically resolves canonical `[support, neutral, oppose]` logit indices from
+    `config.id2label` or a deterministic 3-pair calibration probe when generic `LABEL_i`
+    names are present.
+    """
+
+    def __init__(
+        self,
+        *,
+        model_name_or_path: str | Path = DEBAGREEMENT_STANCE_MODEL_NAME,
+        model: Any | None = None,
+        tokenizer: Any | None = None,
+        device: torch.device | None = None,
+        lang: str = "en",
+        use_multi_gpu: bool = True,
+        temperature: float = 1.0,
+        stance_margin_threshold: float | None = None,
+        label_order: tuple[int, int, int] | None = None,
+    ) -> None:
+        self.device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.lang = lang
+        self.temperature = max(1e-3, float(temperature))
+        self.stance_margin_threshold = (
+            float(stance_margin_threshold) if stance_margin_threshold is not None else None
+        )
+        target = str(model_name_or_path)
+        self.tokenizer = tokenizer if tokenizer is not None else load_tokenizer_safe(target)
+        self.model = (
+            model
+            if model is not None
+            else AutoModelForSequenceClassification.from_pretrained(target)
+        )
+        self.model = self.model.to(self.device)
+        self.model.eval()
+        for p in self.model.parameters():
+            p.requires_grad_(False)
+
+        self._use_amp, self._amp_dtype = _resolve_teacher_amp_policy(self.model, self.device)
+        dp_ok = _can_use_dataparallel(self.device, use_multi_gpu) and isinstance(self.model, nn.Module)
+        self._num_gpus = torch.cuda.device_count() if dp_ok else 1
+        self._dp_model: nn.Module | None = (
+            nn.DataParallel(
+                _AutoCastLogitsWrapper(
+                    self.model,
+                    use_amp=self._use_amp,
+                    amp_dtype=self._amp_dtype,
+                )
+            )
+            if dp_ok
+            else None
+        )
+        self.calibration_probe_probs: list[list[float]] | None = None
+        self.support_idx, self.neutral_idx, self.oppose_idx = self._resolve_debagreement_indices(
+            label_order=label_order
+        )
+
+    def _forward_pair_logits(
+        self,
+        parents: Sequence[str],
+        replies: Sequence[str],
+        *,
+        effective_max_len: int,
+    ) -> Tensor:
+        try:
+            enc = self.tokenizer(
+                list(parents),
+                list(replies),
+                padding=True,
+                truncation=True,
+                max_length=effective_max_len,
+                return_tensors="pt",
+            )
+        except Exception:
+            merged = [f"{u}\n{v}" for u, v in zip(parents, replies)]
+            enc = self.tokenizer(
+                merged,
+                padding=True,
+                truncation=True,
+                max_length=effective_max_len,
+                return_tensors="pt",
+            )
+        enc = {k: v.to(self.device) for k, v in enc.items()}
+        if self._dp_model is not None and len(parents) >= self._num_gpus:
+            logits = self._dp_model(**enc).float()
+        else:
+            with _cuda_autocast(enabled=self._use_amp, dtype=self._amp_dtype):
+                logits = self.model(**enc).logits.float()
+        if not torch.isfinite(logits).all():
+            self._use_amp = False
+            self._amp_dtype = torch.float32
+            if self._dp_model is not None:
+                self._dp_model.module.use_amp = False
+                self._dp_model.module.amp_dtype = torch.float32
+                if len(parents) >= self._num_gpus:
+                    logits = self._dp_model(**enc).float()
+                else:
+                    with _cuda_autocast(enabled=False):
+                        logits = self.model(**enc).logits.float()
+            else:
+                with _cuda_autocast(enabled=False):
+                    logits = self.model(**enc).logits.float()
+        return logits
+
+    def _resolve_debagreement_indices(
+        self,
+        *,
+        label_order: tuple[int, int, int] | None = None,
+    ) -> tuple[int, int, int]:
+        if label_order is not None:
+            if len(label_order) != 3 or set(int(i) for i in label_order) != {0, 1, 2}:
+                raise ValueError(f"label_order must be a permutation of (0, 1, 2), got {label_order!r}")
+            return int(label_order[0]), int(label_order[1]), int(label_order[2])
+
+        cfg = getattr(self.model, "config", None)
+        id2label = getattr(cfg, "id2label", None) or {}
+        num_labels = getattr(cfg, "num_labels", None)
+        if num_labels is not None and int(num_labels) < 3:
+            raise ValueError(f"Expected 3-class stance model, got num_labels={num_labels}")
+
+        sup_i: int | None = None
+        neu_i: int | None = None
+        opp_i: int | None = None
+        for k, name in id2label.items():
+            low = str(name).lower().strip()
+            idx = int(k)
+            if any(tok in low for tok in ("disagree", "oppose", "contradict", "refute")):
+                opp_i = idx
+            elif any(tok in low for tok in ("agree", "support", "entail")):
+                sup_i = idx
+            elif any(tok in low for tok in ("neutral", "neither", "comment", "query")):
+                neu_i = idx
+
+        if sup_i is not None and neu_i is not None and opp_i is not None:
+            if len({sup_i, neu_i, opp_i}) == 3:
+                return sup_i, neu_i, opp_i
+
+        # Generic LABEL_0/LABEL_1/LABEL_2 checkpoint: calibrate dynamically via 3 canonical probes
+        with torch.no_grad():
+            eff_len = _effective_max_length(256, encoder=self.model, tokenizer=self.tokenizer)
+            logits = self._forward_pair_logits(
+                [p[0] for p in _DEBAGREEMENT_PROBE_PAIRS],
+                [p[1] for p in _DEBAGREEMENT_PROBE_PAIRS],
+                effective_max_len=eff_len,
+            )
+            probs = torch.softmax(logits, dim=-1).cpu()
+        self.calibration_probe_probs = [[round(float(x), 6) for x in row] for row in probs.tolist()]
+        sup_probe = int(probs[0].argmax().item())
+        neu_probe = int(probs[1].argmax().item())
+        opp_probe = int(probs[2].argmax().item())
+        if len({sup_probe, neu_probe, opp_probe}) != 3 or {sup_probe, neu_probe, opp_probe} != {0, 1, 2}:
+            raise ValueError(
+                "3-pair DEBAGREEMENT label calibration probe failed to resolve a bijective "
+                f"(support, neutral, oppose) mapping: got ({sup_probe}, {neu_probe}, {opp_probe}) "
+                f"from probe probs={self.calibration_probe_probs!r}"
+            )
+        return sup_probe, neu_probe, opp_probe
+
+    @torch.no_grad()
+    def score_pairs(
+        self,
+        parent_texts: Sequence[str],
+        reply_texts: Sequence[str],
+        *,
+        batch_size: int = 32,
+        max_length: int = 384,
+        lang: str | None = None,
+        use_stance_verbalizer: bool | None = None,
+    ) -> dict[str, Any]:
+        del use_stance_verbalizer
+        if len(parent_texts) != len(reply_texts):
+            raise ValueError("parent_texts and reply_texts must have equal length")
+        n_pairs = len(parent_texts)
+        if n_pairs == 0:
+            return {
+                "s_uv": np.zeros((0,), dtype=np.float32),
+                "stance_probs": np.zeros((0, 3), dtype=np.float32),
+                "pred_label": [],
+            }
+
+        eff_lang = str(lang or self.lang or "en")
+        eff_batch = max(1, int(batch_size) * max(1, int(self._num_gpus)))
+        eff_max_len = _effective_max_length(
+            max_length, encoder=self.model, tokenizer=self.tokenizer
+        )
+        u_all = [normalize_social_text(t, lang=eff_lang) for t in parent_texts]
+        v_all = [normalize_social_text(t, lang=eff_lang) for t in reply_texts]
+
+        order = (
+            sorted(range(n_pairs), key=lambda idx: len(u_all[idx]) + len(v_all[idx]))
+            if n_pairs > eff_batch
+            else list(range(n_pairs))
+        )
+        all_probs: list[Tensor] = []
+        all_s: list[Tensor] = []
+        temp = float(getattr(self, "temperature", 1.0))
+
+        for start in range(0, n_pairs, eff_batch):
+            idx_slice = order[start : start + eff_batch]
+            u_batch = [u_all[idx] for idx in idx_slice]
+            v_batch = [v_all[idx] for idx in idx_slice]
+            logits = self._forward_pair_logits(
+                u_batch,
+                v_batch,
+                effective_max_len=eff_max_len,
+            )
+            raw_probs = torch.softmax(logits / temp, dim=-1)
+            canonical = torch.stack(
+                [
+                    raw_probs[:, self.support_idx],
+                    raw_probs[:, self.neutral_idx],
+                    raw_probs[:, self.oppose_idx],
+                ],
+                dim=-1,
+            )
+            s = (canonical[:, 0] - canonical[:, 2]).clamp(-1.0, 1.0)
+            all_probs.append(canonical.cpu())
+            all_s.append(s.cpu())
+
+        probs_ordered = torch.cat(all_probs, dim=0).numpy().astype(np.float32)
+        s_ordered = torch.cat(all_s, dim=0).numpy().astype(np.float32)
+        if n_pairs <= eff_batch:
+            probs_np = probs_ordered
+            s_np = s_ordered
+        else:
+            probs_np = np.empty_like(probs_ordered)
+            s_np = np.empty_like(s_ordered)
+            for pos, orig_idx in enumerate(order):
+                probs_np[orig_idx] = probs_ordered[pos]
+                s_np[orig_idx] = s_ordered[pos]
+
+        labels: list[str] = []
+        margin_thr = getattr(self, "stance_margin_threshold", None)
+        for row_idx in range(probs_np.shape[0]):
+            if margin_thr is not None and abs(float(probs_np[row_idx, 0] - probs_np[row_idx, 2])) < margin_thr:
+                labels.append("neutral")
+            else:
+                labels.append(STANCE_LABELS[int(probs_np[row_idx].argmax())])
+        return {
+            "s_uv": s_np,
+            "stance_probs": probs_np,
+            "pred_label": labels,
+        }
+
+
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", flags=re.DOTALL | re.IGNORECASE)
+_JSON_OBJ_RE = re.compile(r"\{[^{}]*\}")
+
+
+def _parse_qwen3_stance_json(raw_text: str) -> tuple[str, str, float, bool]:
+    """Extract `(stance, target_of_profanity, confidence, parse_ok)` from Qwen3 output."""
+    cleaned = _THINK_BLOCK_RE.sub(" ", str(raw_text or "")).strip()
+    candidates = _JSON_OBJ_RE.findall(cleaned)
+    parsed: dict[str, Any] | None = None
+    for cand in reversed(candidates):
+        try:
+            obj = json.loads(cand)
+            if isinstance(obj, Mapping) and ("stance" in obj or "label" in obj):
+                parsed = dict(obj)
+                break
+        except Exception:
+            continue
+
+    if parsed is None:
+        low = cleaned.lower()
+        stance = "neutral"
+        if '"stance": "support"' in low or '"stance":"support"' in low:
+            stance = "support"
+        elif '"stance": "oppose"' in low or '"stance":"oppose"' in low:
+            stance = "oppose"
+        elif '"stance": "neutral"' in low or '"stance":"neutral"' in low:
+            stance = "neutral"
+        else:
+            return "neutral", "none", 0.50, False
+        target = "third_party" if "third_party" in low else ("parent" if '"parent"' in low else "none")
+        return stance, target, 0.75, True
+
+    raw_stance = str(parsed.get("stance") or parsed.get("label") or "neutral").strip().lower()
+    if raw_stance in {"support", "agree", "entailment", "pro", "+1", "1"}:
+        stance = "support"
+    elif raw_stance in {"oppose", "disagree", "contradiction", "deny", "con", "-1"}:
+        stance = "oppose"
+    elif raw_stance in {"neutral", "query", "comment", "0"}:
+        stance = "neutral"
+    else:
+        return "neutral", "none", 0.50, False
+
+    raw_tgt = str(parsed.get("target_of_profanity") or "none").strip().lower()
+    if raw_tgt in {"parent", "third_party", "none"}:
+        target = raw_tgt
+    elif "third" in raw_tgt:
+        target = "third_party"
+    elif "parent" in raw_tgt:
+        target = "parent"
+    else:
+        target = "none"
+
+    try:
+        conf = float(parsed.get("confidence", 0.80))
+        if not math.isfinite(conf):
+            conf = 0.80
+    except (TypeError, ValueError):
+        conf = 0.80
+    conf = min(0.99, max(0.34, conf))
+    return stance, target, conf, True
+
+
+def _stance_conf_to_probs(stance: str, conf: float) -> tuple[float, float, float]:
+    p_main = min(0.99, max(0.34, float(conf)))
+    rem = max(0.0, 1.0 - p_main)
+    if stance == "support":
+        return p_main, 0.85 * rem, 0.15 * rem
+    if stance == "oppose":
+        return 0.15 * rem, 0.85 * rem, p_main
+    return 0.50 * rem, p_main, 0.50 * rem
+
+
+class Qwen3TargetAwareTeacherScorer:
+    """Generative Target-Aware LLM stance teacher using Qwen3 (`Qwen3-1.7B`/`4B`/`14B`).
+
+    Explicitly separates *stance toward parent commenter* (`support`/`neutral`/`oppose`)
+    from *target of profanity/outrage* (`parent`/`third_party`/`none`), eliminating
+    third-party venting polarity flips while maintaining deterministic greedy JSON decoding.
+    """
+
+    def __init__(
+        self,
+        *,
+        model_name_or_path: str | Path = QWEN3_DEFAULT_MODEL_NAME,
+        lang: str = "vi",
+        device: torch.device | None = None,
+        load_in_4bit: bool = False,
+        max_new_tokens: int = 96,
+        stance_margin_threshold: float | None = None,
+        generate_fn: Callable[[list[str]], list[str]] | None = None,
+        model: Any | None = None,
+        tokenizer: Any | None = None,
+    ) -> None:
+        self.lang = str(lang)
+        self.model_name_or_path = str(model_name_or_path)
+        self.device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.load_in_4bit = bool(load_in_4bit)
+        self.max_new_tokens = max(24, int(max_new_tokens))
+        self.stance_margin_threshold = (
+            float(stance_margin_threshold) if stance_margin_threshold is not None else None
+        )
+        self._generate_fn = generate_fn
+        self.model = model
+        self.tokenizer = tokenizer
+
+        if self._generate_fn is None:
+            from transformers import AutoModelForCausalLM
+
+            if self.tokenizer is None:
+                self.tokenizer = AutoTokenizer.from_pretrained(self.model_name_or_path)
+            if self.tokenizer.pad_token is None and self.tokenizer.eos_token is not None:
+                self.tokenizer.pad_token = self.tokenizer.eos_token
+            self.tokenizer.padding_side = "left"
+
+            if self.model is None:
+                load_kwargs: dict[str, Any] = {}
+                if self.load_in_4bit:
+                    from transformers import BitsAndBytesConfig
+
+                    load_kwargs["quantization_config"] = BitsAndBytesConfig(
+                        load_in_4bit=True,
+                        bnb_4bit_compute_dtype=torch.float16,
+                        bnb_4bit_quant_type="nf4",
+                    )
+                    load_kwargs["device_map"] = "auto"
+                elif self.device.type == "cuda":
+                    load_kwargs["dtype"] = torch.float16
+                try:
+                    self.model = AutoModelForCausalLM.from_pretrained(
+                        self.model_name_or_path, **load_kwargs
+                    )
+                except TypeError:
+                    if "dtype" in load_kwargs:
+                        load_kwargs["torch_dtype"] = load_kwargs.pop("dtype")
+                    self.model = AutoModelForCausalLM.from_pretrained(
+                        self.model_name_or_path, **load_kwargs
+                    )
+                if not self.load_in_4bit:
+                    self.model = self.model.to(self.device)
+            self.model.eval()
+            for p in self.model.parameters():
+                p.requires_grad_(False)
+
+    def _build_prompt(
+        self,
+        parent_text: str,
+        reply_text: str,
+        *,
+        root_text: str | None = None,
+        eff_lang: str = "vi",
+    ) -> str:
+        root_snip = normalize_social_text(root_text or "", lang=eff_lang)[:220]
+        p_snip = normalize_social_text(parent_text, lang=eff_lang)[:450]
+        r_snip = normalize_social_text(reply_text, lang=eff_lang)[:450]
+        if eff_lang == "vi":
+            sys_msg = (
+                "Bạn là chuyên gia gán nhãn lập trường (stance) trên mạng xã hội Việt Nam. "
+                "Xác định lập trường của BÌNH LUẬN PHẢN HỒI đối với BÌNH LUẬN CHA theo 3 nhãn:\n"
+                "- support: đồng ý, ủng hộ, xác nhận, hùa theo hoặc bổ sung đồng thuận cho bình luận cha.\n"
+                "- oppose: phản đối, bác bỏ, chê bai, mỉa mai, công kích hoặc bất đồng với bình luận cha.\n"
+                "- neutral: chỉ hỏi thêm thông tin, kể chuyện liên quan, nhận xét bâng quơ không rõ khen/chê quan điểm của bình luận cha.\n"
+                "QUY TẮC QUAN TRỌNG VỀ CHỬI THỀ / THÙ ĐỊCH:\n"
+                "Phải phân biệt ĐỐI TƯỢNG BỊ CÔNG KÍCH (target_of_profanity: 'parent' | 'third_party' | 'none'). "
+                "Nếu phản hồi chửi thề/phẫn nộ nhắm vào BÊN THỨ BA (ví dụ: bọn lừa đảo, công ty, chính quyền, nhân vật trong bài...) "
+                "NHƯNG đồng tình/hùa theo ý kiến của bình luận cha -> stance PHẢI là 'support' và target_of_profanity='third_party'.\n"
+                'CHỈ trả về ĐÚNG 1 dòng JSON hợp lệ: {"stance":"support|neutral|oppose","target_of_profanity":"parent|third_party|none","confidence":0.85}'
+            )
+            user_msg = (
+                (f"Bài gốc (tóm tắt): {root_snip}\n" if root_snip and root_snip != p_snip else "")
+                + f"Bình luận cha: {p_snip}\nPhản hồi cần gán nhãn: {r_snip}"
+            )
+        else:
+            sys_msg = (
+                "You are an expert social-media stance annotator. Classify the REPLY's stance toward the PARENT comment:\n"
+                "- support: agrees with, defends, confirms, or reinforces the parent comment.\n"
+                "- oppose: disagrees with, refutes, criticizes, mocks, or attacks the parent comment.\n"
+                "- neutral: asks a clarifying question, makes an unrelated side remark, or gives balanced facts without taking a side.\n"
+                "CRITICAL ANTI-HOSTILITY-FLIP RULE:\n"
+                "Separate stance from target_of_profanity ('parent' | 'third_party' | 'none'). If the reply uses profanity/anger against a THIRD PARTY while agreeing with the parent commenter, stance MUST be 'support' and target_of_profanity='third_party'.\n"
+                'Return ONLY one valid JSON line: {"stance":"support|neutral|oppose","target_of_profanity":"parent|third_party|none","confidence":0.85}'
+            )
+            user_msg = (
+                (f"Root post: {root_snip}\n" if root_snip and root_snip != p_snip else "")
+                + f"Parent comment: {p_snip}\nReply: {r_snip}"
+            )
+
+        messages = [
+            {"role": "system", "content": sys_msg},
+            {"role": "user", "content": user_msg},
+        ]
+        if self.tokenizer is not None and hasattr(self.tokenizer, "apply_chat_template"):
+            try:
+                return str(
+                    self.tokenizer.apply_chat_template(
+                        messages,
+                        tokenize=False,
+                        add_generation_prompt=True,
+                        enable_thinking=False,
+                    )
+                )
+            except TypeError:
+                return str(
+                    self.tokenizer.apply_chat_template(
+                        messages,
+                        tokenize=False,
+                        add_generation_prompt=True,
+                    )
+                )
+        return f"{sys_msg}\n\n{user_msg}\nJSON:"
+
+    @torch.no_grad()
+    def _generate_batch(self, prompts: list[str]) -> list[str]:
+        if self._generate_fn is not None:
+            return list(self._generate_fn(prompts))
+        assert self.model is not None and self.tokenizer is not None
+        enc = self.tokenizer(
+            prompts,
+            padding=True,
+            truncation=True,
+            max_length=768,
+            return_tensors="pt",
+        )
+        model_device = getattr(self.model, "device", self.device)
+        enc = {k: v.to(model_device) for k, v in enc.items()}
+        input_len = int(enc["input_ids"].shape[1])
+        gen_ids = self.model.generate(
+            **enc,
+            max_new_tokens=self.max_new_tokens,
+            do_sample=False,
+            pad_token_id=self.tokenizer.pad_token_id,
+            eos_token_id=self.tokenizer.eos_token_id,
+        )
+        outputs: list[str] = []
+        for row_idx in range(gen_ids.shape[0]):
+            new_tokens = gen_ids[row_idx, input_len:]
+            outputs.append(self.tokenizer.decode(new_tokens, skip_special_tokens=True))
+        return outputs
+
+    @torch.no_grad()
+    def score_pairs(
+        self,
+        parent_texts: Sequence[str],
+        reply_texts: Sequence[str],
+        *,
+        root_texts: Sequence[str] | None = None,
+        batch_size: int = 4,
+        max_length: int = 768,
+        lang: str | None = None,
+        use_stance_verbalizer: bool | None = None,
+    ) -> dict[str, Any]:
+        del max_length, use_stance_verbalizer
+        if len(parent_texts) != len(reply_texts):
+            raise ValueError("parent_texts and reply_texts must have equal length")
+        if root_texts is not None and len(root_texts) != len(parent_texts):
+            raise ValueError("root_texts and parent_texts must have equal length")
+        n_pairs = len(parent_texts)
+        if n_pairs == 0:
+            return {
+                "s_uv": np.zeros((0,), dtype=np.float32),
+                "stance_probs": np.zeros((0, 3), dtype=np.float32),
+                "pred_label": [],
+                "target_of_profanity": [],
+                "parse_ok_rate": 1.0,
+            }
+
+        eff_lang = str(lang or self.lang or "vi")
+        prompts = [
+            self._build_prompt(
+                parent_texts[i],
+                reply_texts[i],
+                root_text=root_texts[i] if root_texts is not None else None,
+                eff_lang=eff_lang,
+            )
+            for i in range(n_pairs)
+        ]
+
+        raw_outputs: list[str] = []
+        step = max(1, int(batch_size))
+        for start in range(0, n_pairs, step):
+            raw_outputs.extend(self._generate_batch(prompts[start : start + step]))
+
+        probs_rows: list[list[float]] = []
+        s_rows: list[float] = []
+        labels: list[str] = []
+        targets: list[str] = []
+        ok_count = 0
+        margin_thr = getattr(self, "stance_margin_threshold", None)
+
+        for raw_out in raw_outputs:
+            stance, target, conf, parse_ok = _parse_qwen3_stance_json(raw_out)
+            if parse_ok:
+                ok_count += 1
+            p_sup, p_neu, p_opp = _stance_conf_to_probs(stance, conf)
+            probs_rows.append([p_sup, p_neu, p_opp])
+            s_val = float(max(-1.0, min(1.0, p_sup - p_opp)))
+            s_rows.append(s_val)
+            targets.append(target)
+            if margin_thr is not None and abs(p_sup - p_opp) < margin_thr:
+                labels.append("neutral")
+            else:
+                labels.append(stance)
+
+        return {
+            "s_uv": np.asarray(s_rows, dtype=np.float32),
+            "stance_probs": np.asarray(probs_rows, dtype=np.float32),
+            "pred_label": labels,
+            "target_of_profanity": targets,
+            "parse_ok_rate": float(ok_count) / float(n_pairs),
+        }
+
+
+def _map_vi_stance_row(
+    ex: Mapping[str, Any],
+    *,
+    ds_name: str = "",
+) -> tuple[str, str, int] | None:
+    """Map a single ViANLI / ViFactCheck record to canonical `(u, v, label_idx)` (`0=sup, 1=neu, 2=opp`)."""
+    is_vifactcheck = ("vifactcheck" in str(ds_name).lower()) or (
+        "Statement" in ex and ("Evidence" in ex or "labels" in ex)
+    )
+    if is_vifactcheck:
+        # In tranthaihoa/vifactcheck: 0 = Supported, 1 = Refuted, 2 = Not Enough Info.
+        u = _normalize_nfc(
+            ex.get("Evidence")
+            or ex.get("evidence")
+            or ex.get("Context")
+            or ex.get("context")
+            or ""
+        )
+        v = _normalize_nfc(
+            ex.get("Statement") or ex.get("statement") or ex.get("claim") or ""
+        )
+        raw_lbl = ex.get("labels") if "labels" in ex else ex.get("label")
+        if raw_lbl is None or not u or not v:
+            return None
+        vfc_map = {
+            "0": 0,
+            "supported": 0,
+            "support": 0,
+            "entailment": 0,
+            "1": 2,
+            "refuted": 2,
+            "oppose": 2,
+            "contradiction": 2,
+            "2": 1,
+            "not enough info": 1,
+            "not enough information": 1,
+            "nei": 1,
+            "neutral": 1,
+        }
+        lbl_idx = vfc_map.get(str(raw_lbl).strip().lower())
+        return (u, v, int(lbl_idx)) if lbl_idx is not None else None
+
+    # Default NLI format (uitnlp/ViANLI)
+    u = _normalize_nfc(
+        ex.get("premise") or ex.get("Context") or ex.get("context") or ex.get("Evidence") or ex.get("evidence") or ""
+    )
+    v = _normalize_nfc(
+        ex.get("hypothesis") or ex.get("Statement") or ex.get("statement") or ex.get("claim") or ""
+    )
+    raw_lbl = ex.get("label") if "label" in ex else ex.get("labels")
+    if raw_lbl is None or not u or not v:
+        return None
+    nli_map = {
+        "entailment": 0,
+        "support": 0,
+        "supported": 0,
+        "0": 0,
+        "neutral": 1,
+        "1": 1,
+        "contradiction": 2,
+        "oppose": 2,
+        "2": 2,
+    }
+    lbl_idx = nli_map.get(str(raw_lbl).strip().lower())
+    return (u, v, int(lbl_idx)) if lbl_idx is not None else None
+
+
+def load_vi_stance_nli_pairs(
+    dataset_names: Sequence[str] = (VIANLI_DATASET_NAME, VIFACTCHECK_DATASET_NAME),
+    *,
+    cache_dir: str | None = None,
+    max_per_dataset: int | None = None,
+) -> dict[str, list[tuple[str, str, int]]]:
+    """Load public supervised Vietnamese NLI/FactCheck pairs mapped to 0=support,1=neutral,2=oppose."""
+    from datasets import load_dataset
+
+    splits_out: dict[str, list[tuple[str, str, int]]] = {"train": [], "val": []}
+
+    for ds_name in dataset_names:
+        ds = load_dataset(ds_name, cache_dir=cache_dir)
+        for split_key, target_key in (("train", "train"), ("validation", "val"), ("dev", "val"), ("test", "val")):
+            if split_key not in ds:
+                continue
+            rows = ds[split_key]
+            added = 0
+            for ex in rows:
+                mapped = _map_vi_stance_row(ex, ds_name=ds_name)
+                if mapped is None:
+                    continue
+                splits_out[target_key].append(mapped)
+                added += 1
+                if max_per_dataset is not None and added >= int(max_per_dataset):
+                    break
+    return splits_out
+
+
+class _PairClassificationDataset(Dataset):
+    def __init__(self, pairs: Sequence[tuple[str, str, int]]) -> None:
+        self.pairs = list(pairs)
+
+    def __len__(self) -> int:
+        return len(self.pairs)
+
+    def __getitem__(self, idx: int) -> tuple[str, str, int]:
+        return self.pairs[idx]
+
+
+def finetune_vi_stance_nli(
+    *,
+    output_dir: Path = Path("checkpoints/visobert_vi_stance_nli"),
+    model_name: str = VISOBERT_MODEL_NAME,
+    dataset_names: Sequence[str] = (VIANLI_DATASET_NAME, VIFACTCHECK_DATASET_NAME),
+    extra_train_pairs: Sequence[tuple[str, str, int]] | None = None,
+    epochs: int = 3,
+    batch_size: int = 16,
+    lr: float = 2e-5,
+    max_length: int = 256,
+    seed: int = 42,
+    device: torch.device | None = None,
+    max_per_dataset: int | None = None,
+) -> Path:
+    """Fine-tune a Vietnamese 3-class stance/NLI cross-encoder on ViANLI + ViFactCheck."""
+    seed_everything(seed)
+    out_path = Path(output_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
+    target_device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    use_amp = _should_use_fp16_amp(target_device)
+
+    ds_splits = load_vi_stance_nli_pairs(dataset_names, max_per_dataset=max_per_dataset)
+    train_pairs = list(ds_splits["train"])
+    if extra_train_pairs:
+        train_pairs.extend(extra_train_pairs)
+    val_pairs = list(ds_splits["val"])
+    if not train_pairs:
+        raise ValueError("No training pairs loaded for finetune_vi_stance_nli")
+    if not val_pairs:
+        train_pairs, val_pairs = train_test_split(train_pairs, test_size=0.1, random_state=seed)
+
+    labels_arr = np.asarray([p[2] for p in train_pairs], dtype=np.int64)
+    counts = np.bincount(labels_arr, minlength=3).astype(np.float32)
+    weights = np.where(counts > 0, float(labels_arr.size) / (3.0 * np.maximum(counts, 1.0)), 1.0)
+    class_weights_t = torch.tensor(weights / max(1e-6, float(weights.mean())), dtype=torch.float32, device=target_device)
+
+    tok = load_tokenizer_safe(model_name)
+    clf = AutoModelForSequenceClassification.from_pretrained(
+        model_name,
+        num_labels=3,
+        id2label={0: "entailment", 1: "neutral", 2: "contradiction"},
+        label2id={"entailment": 0, "neutral": 1, "contradiction": 2},
+        ignore_mismatched_sizes=True,
+    ).to(target_device)
+    eff_max_len = _effective_max_length(max_length, encoder=clf, tokenizer=tok)
+
+    train_loader = DataLoader(_PairClassificationDataset(train_pairs), batch_size=batch_size, shuffle=True)
+    val_loader = DataLoader(_PairClassificationDataset(val_pairs), batch_size=batch_size, shuffle=False)
+    optimizer = torch.optim.AdamW(clf.parameters(), lr=lr, weight_decay=0.01)
+    scaler = _make_grad_scaler(enabled=use_amp)
+
+    best_f1 = -1.0
+    f1_history: list[float] = []
+    best_state = {k: v.detach().cpu().clone() for k, v in clf.state_dict().items()}
+
+    for _epoch in range(max(1, int(epochs))):
+        clf.train()
+        for u_b, v_b, y_b in train_loader:
+            enc = tok(list(u_b), list(v_b), padding=True, truncation=True, max_length=eff_max_len, return_tensors="pt")
+            enc = {k: v.to(target_device) for k, v in enc.items()}
+            y_t = torch.as_tensor(y_b, dtype=torch.long, device=target_device)
+            optimizer.zero_grad(set_to_none=True)
+            with _cuda_autocast(enabled=use_amp):
+                logits = clf(**enc).logits
+            loss = F.cross_entropy(logits.float(), y_t, weight=class_weights_t)
+            scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(clf.parameters(), 1.0)
+            scaler.step(optimizer)
+            scaler.update()
+
+        clf.eval()
+        preds, trues = [], []
+        with torch.no_grad():
+            for u_b, v_b, y_b in val_loader:
+                enc = tok(list(u_b), list(v_b), padding=True, truncation=True, max_length=eff_max_len, return_tensors="pt")
+                enc = {k: v.to(target_device) for k, v in enc.items()}
+                with _cuda_autocast(enabled=use_amp):
+                    logits = clf(**enc).logits
+                preds.extend(logits.float().argmax(dim=-1).cpu().tolist())
+                trues.extend(torch.as_tensor(y_b).tolist())
+        macro_f1 = float(f1_score(trues, preds, average="macro", zero_division=0))
+        f1_history.append(macro_f1)
+        if macro_f1 >= best_f1:
+            best_f1 = macro_f1
+            best_state = {k: v.detach().cpu().clone() for k, v in clf.state_dict().items()}
+
+    clf.load_state_dict(best_state)
+    clf.save_pretrained(out_path)
+    if hasattr(tok, "save_pretrained"):
+        tok.save_pretrained(out_path)
+    (out_path / "vi_stance_metrics.json").write_text(
+        json.dumps(
+            {
+                "base_model": model_name,
+                "datasets": list(dataset_names),
+                "num_train_pairs": len(train_pairs),
+                "num_val_pairs": len(val_pairs),
+                "best_val_macro_f1": best_f1,
+                "val_macro_f1_history": f1_history,
+                "use_stance_verbalizer": False,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return out_path
 
 
 _PARENT_AGREE_RE = re.compile(
@@ -2758,14 +3555,17 @@ def _score_pairs_with_teachers(
     cache_path: Path | None = None,
     checkpoint_every: int = 250,
     teacher_backend: str = "dual_nli",
+    stance_model_path: str | Path | None = None,
+    load_in_4bit: bool = False,
     use_hostility_router: bool = False,
     hostility_gate_threshold: float | None = None,
     telemetry: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """Run dual open-source teachers (Hostility + mDeBERTa Stance Verbalizer) with O(N) JSONL delta checkpointing."""
+    """Run dual open-source teachers (Hostility + Stance Teacher) with O(N) JSONL delta checkpointing."""
     if not pairs:
         return pairs
 
+    supported_backends = {"dual_nli", "debagreement", "qwen3", "vi_supervised"}
     if teacher_backend == "legacy_nli":
         warnings.warn(
             "teacher_backend='legacy_nli' is deprecated and retired; using canonical 'dual_nli'.",
@@ -2773,8 +3573,10 @@ def _score_pairs_with_teachers(
             stacklevel=2,
         )
         teacher_backend = "dual_nli"
-    elif teacher_backend != "dual_nli":
-        raise ValueError(f"Unsupported teacher_backend {teacher_backend!r}; expected 'dual_nli'")
+    elif teacher_backend not in supported_backends:
+        raise ValueError(
+            f"Unsupported teacher_backend {teacher_backend!r}; expected one of {sorted(supported_backends)}"
+        )
 
     chunk_size = max(1, int(checkpoint_every))
     cache_file = Path(cache_path) if cache_path is not None else None
@@ -2877,29 +3679,69 @@ def _score_pairs_with_teachers(
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
-    # Stage 2: NLI Stance Verbalizer score s_uv + direct (root -> reply) root_s_uv for depth >= 2
+    # Stage 2: Stance Teacher score s_uv + direct (root -> reply) root_s_uv for depth >= 2
     need_nli_idx = [
         i for i, p in enumerate(pairs) if "s_uv" not in p or "root_s_uv" not in p
     ]
     router_stats: dict[str, Any] | None = None
+    if teacher_backend == "debagreement":
+        resolved_stance_model = str(stance_model_path or DEBAGREEMENT_STANCE_MODEL_NAME)
+    elif teacher_backend == "qwen3":
+        resolved_stance_model = str(stance_model_path or QWEN3_DEFAULT_MODEL_NAME)
+    elif teacher_backend == "vi_supervised":
+        resolved_stance_model = str(stance_model_path or "checkpoints/visobert_vi_stance_nli")
+    else:
+        resolved_stance_model = str(stance_model_path or MDEBERTA_NLI_MODEL_NAME)
+
     if need_nli_idx:
         did_compute = True
-        nli_scorer = NLIStanceTeacherScorer(lang=lang, use_stance_verbalizer=True)
+        if teacher_backend == "debagreement":
+            nli_scorer: Any = DebagreementStanceTeacherScorer(
+                model_name_or_path=resolved_stance_model,
+                lang=lang,
+            )
+            stance_batch = batch_size
+        elif teacher_backend == "qwen3":
+            nli_scorer = Qwen3TargetAwareTeacherScorer(
+                model_name_or_path=resolved_stance_model,
+                lang=lang,
+                load_in_4bit=load_in_4bit,
+            )
+            stance_batch = min(4, batch_size)
+        elif teacher_backend == "vi_supervised":
+            nli_scorer = NLIStanceTeacherScorer(
+                model_name_or_path=resolved_stance_model,
+                lang=lang,
+                use_stance_verbalizer=False,
+            )
+            stance_batch = batch_size
+        else:
+            nli_scorer = NLIStanceTeacherScorer(
+                model_name_or_path=resolved_stance_model,
+                lang=lang,
+                use_stance_verbalizer=True,
+            )
+            stance_batch = batch_size
+
         chunk_starts = range(0, len(need_nli_idx), chunk_size)
-        for start in tqdm(chunk_starts, desc=f"NLI stance verbalizer ({lang})"):
+        for start in tqdm(chunk_starts, desc=f"Stance teacher [{teacher_backend}] ({lang})"):
             idx_slice = need_nli_idx[start : start + chunk_size]
             need_edge_pos = [i for i in idx_slice if "s_uv" not in pairs[i]]
             if need_edge_pos:
+                score_kwargs: dict[str, Any] = {"batch_size": stance_batch, "lang": lang}
+                if teacher_backend == "qwen3":
+                    score_kwargs["root_texts"] = [str(pairs[i].get("root_text") or "") for i in need_edge_pos]
                 nli_out = nli_scorer.score_pairs(
                     [pairs[i]["parent_text"] for i in need_edge_pos],
                     [pairs[i]["reply_text"] for i in need_edge_pos],
-                    batch_size=batch_size,
-                    lang=lang,
+                    **score_kwargs,
                 )
                 for pos, i in enumerate(need_edge_pos):
                     pairs[i]["s_uv"] = float(nli_out["s_uv"][pos])
                     pairs[i]["stance_probs"] = nli_out["stance_probs"][pos].tolist()
                     pairs[i]["pred_label"] = nli_out["pred_label"][pos]
+                    if "target_of_profanity" in nli_out:
+                        pairs[i]["target_of_profanity"] = nli_out["target_of_profanity"][pos]
 
             deep_indices = []
             for i in idx_slice:
@@ -2920,11 +3762,13 @@ def _score_pairs_with_teachers(
                         pairs[i]["root_stance_probs"] = list(pairs[i]["stance_probs"])
 
             if deep_indices:
+                root_kwargs: dict[str, Any] = {"batch_size": stance_batch, "lang": lang}
+                if teacher_backend == "qwen3":
+                    root_kwargs["root_texts"] = [str(pairs[i]["root_text"]) for i in deep_indices]
                 root_out = nli_scorer.score_pairs(
                     [str(pairs[i]["root_text"]) for i in deep_indices],
                     [str(pairs[i]["reply_text"]) for i in deep_indices],
-                    batch_size=batch_size,
-                    lang=lang,
+                    **root_kwargs,
                 )
                 for pos, i in enumerate(deep_indices):
                     pairs[i]["root_s_uv"] = float(root_out["s_uv"][pos])
@@ -2937,7 +3781,7 @@ def _score_pairs_with_teachers(
                     idx_slice,
                     ("s_uv", "stance_probs", "pred_label", "root_s_uv", "root_stance_probs"),
                 )
-        if use_hostility_router:
+        if use_hostility_router and teacher_backend == "dual_nli":
             router = HostilityGatedTargetRouter(
                 hostility_gate_threshold=resolved_gate_threshold,
                 lang=lang,
@@ -2971,13 +3815,13 @@ def _score_pairs_with_teachers(
 
     if telemetry is not None:
         telemetry["teacher_backend"] = teacher_backend
-        telemetry["stance_model"] = MDEBERTA_NLI_MODEL_NAME
+        telemetry["stance_model"] = resolved_stance_model
         telemetry["hostility_model"] = (
             str(vihsd_ckpt)
             if lang == "vi" and vihsd_ckpt is not None
             else (VISOBERT_MODEL_NAME if lang == "vi" else EN_OFFENSIVE_MODEL_NAME)
         )
-        telemetry["use_stance_verbalizer"] = True
+        telemetry["use_stance_verbalizer"] = teacher_backend == "dual_nli"
         telemetry["use_hostility_router"] = bool(use_hostility_router)
         if router_stats is not None:
             telemetry["hostility_router_stats"] = router_stats
@@ -3015,12 +3859,22 @@ def main() -> None:
     parser.add_argument("--scored-cache-json", type=Path, default=None)
     parser.add_argument("--topic-splits-json", type=Path, default=None)
     parser.add_argument("--train-vihsd", action="store_true")
+    parser.add_argument("--train-vi-stance", action="store_true")
+    parser.add_argument("--vi-stance-dir", type=Path, default=Path("checkpoints/visobert_vi_stance_nli"))
+    parser.add_argument(
+        "--vi-stance-datasets",
+        nargs="+",
+        default=[VIANLI_DATASET_NAME, VIFACTCHECK_DATASET_NAME],
+    )
+    parser.add_argument("--max-per-dataset", type=int, default=None)
     parser.add_argument(
         "--teacher-backend",
-        choices=["dual_nli", "legacy_nli"],
+        choices=["dual_nli", "debagreement", "qwen3", "vi_supervised", "legacy_nli"],
         default="dual_nli",
-        help="Canonical NLI stance teacher ('dual_nli'; 'legacy_nli' is deprecated).",
+        help="Stance teacher backend ('dual_nli', 'debagreement', 'qwen3', 'vi_supervised').",
     )
+    parser.add_argument("--stance-model-path", type=str, default=None)
+    parser.add_argument("--load-in-4bit", action="store_true")
     parser.add_argument("--hostility-target-router", action="store_true")
     parser.add_argument("--hostility-gate-threshold", type=float, default=None)
     parser.add_argument("--edge-dim", type=int, choices=[2, 4], default=2)
@@ -3080,6 +3934,22 @@ def main() -> None:
                 batch_size=args.batch_size,
             )
 
+    if args.train_vi_stance:
+        if (
+            args.skip_if_exists
+            and (args.vi_stance_dir / "vi_stance_metrics.json").is_file()
+            and _has_hf_weight_files(args.vi_stance_dir)
+        ):
+            print(f"[SKIP] Fine-tuned VI Stance checkpoint already exists: {args.vi_stance_dir}")
+        else:
+            finetune_vi_stance_nli(
+                output_dir=args.vi_stance_dir,
+                dataset_names=args.vi_stance_datasets,
+                epochs=args.epochs,
+                batch_size=args.batch_size,
+                max_per_dataset=args.max_per_dataset,
+            )
+
     if args.score_only or args.export_audit or args.distill:
         nodes_tbl, _ = load_cascade_parquet(args.interim_dir, validate=True)
         canonical_splits = compute_canonical_topic_splits(
@@ -3114,6 +3984,8 @@ def main() -> None:
             cache_path=args.scored_cache_json,
             checkpoint_every=args.checkpoint_every,
             teacher_backend=args.teacher_backend,
+            stance_model_path=args.stance_model_path or (args.vi_stance_dir if args.teacher_backend == "vi_supervised" else None),
+            load_in_4bit=bool(args.load_in_4bit),
             use_hostility_router=bool(args.hostility_target_router),
             hostility_gate_threshold=(
                 float(args.hostility_gate_threshold)

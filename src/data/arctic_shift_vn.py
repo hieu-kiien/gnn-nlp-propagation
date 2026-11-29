@@ -600,6 +600,7 @@ def build_vn_cascade_from_thread(
     post: Mapping[str, Any],
     comments: Sequence[Mapping[str, Any]],
     *,
+    lang: str = "vi",
     min_comments: int = 25,
     min_depth: int = 3,
     min_vi_ratio: float = 0.65,
@@ -801,7 +802,8 @@ def build_vn_cascade_from_thread(
 
     # BFS from root_fullname computes topological depths, monotonic UTC timestamps, and edges
     root_dt = datetime.fromtimestamp(root_raw_ts, tz=timezone.utc)
-    cascade_id = f"vn_{post_id}"
+    id_prefix = "vn" if lang == "vi" else str(lang)
+    cascade_id = f"{id_prefix}_{post_id}"
     source_dataset = f"arctic_shift_{subreddit.lower()}"
 
     visited: set[str] = {root_fullname}
@@ -843,7 +845,7 @@ def build_vn_cascade_from_thread(
                 "is_root": is_root,
                 "text": curr_text,
                 "created_at_utc": effective_dt[curr_fn],
-                "lang": "vi",
+                "lang": lang,
                 "source_dataset": source_dataset,
                 "user_id_hash": curr_author_hash,
                 "rumor_label": None,
@@ -945,7 +947,7 @@ def build_vn_cascade_from_thread(
         return None
     if max_depth < min_depth:
         return None
-    if vi_ratio < min_vi_ratio:
+    if lang == "vi" and float(min_vi_ratio) > 0.0 and vi_ratio < min_vi_ratio:
         return None
 
     stats = {
@@ -1055,14 +1057,18 @@ def crawl_arctic_shift_discussions(
     min_comments: int = 25,
     min_depth: int = 3,
     min_vi_ratio: float = 0.65,
+    lang: str = "vi",
+    junk_mode: Literal["prune", "contract"] = "prune",
     initial_before: str | int = "7d",
     max_pages_per_sub: int = 300,
     request_delay: float = 0.15,
     timeout: int = 30,
     checkpoint_jsonl: Path | None = None,
+    raw_threads_jsonl: Path | None = None,
+    exclude_existing_parquet: Path | None = None,
     allow_partial: bool = False,
 ) -> tuple[Path, Path]:
-    """Crawl public Vietnamese discussions from Arctic Shift and write Parquet tables."""
+    """Crawl public discussions from Arctic Shift and write Parquet tables."""
     if not subreddits:
         raise ValueError("At least one subreddit must be provided")
 
@@ -1078,7 +1084,36 @@ def crawl_arctic_shift_discussions(
     pages_fetched: dict[str, int] = {sub: 0 for sub in subreddits}
     seen_post_ids: set[str] = set()
     rejected_post_ids: set[str] = set()
+    seen_raw_ids: set[str] = set()
     state_path: Path | None = None
+
+    if exclude_existing_parquet is not None:
+        excl_path = Path(exclude_existing_parquet)
+        if excl_path.is_file():
+            excl_tbl = pq.read_table(excl_path, columns=["cascade_id"])
+            for raw_cid in excl_tbl.column("cascade_id").to_pylist():
+                cid_s = str(raw_cid or "").strip()
+                if cid_s:
+                    raw_pid = cid_s.split("_", 1)[1] if "_" in cid_s else cid_s
+                    seen_post_ids.add(_strip_id_prefix(raw_pid))
+
+    raw_jsonl_path: Path | None = Path(raw_threads_jsonl) if raw_threads_jsonl is not None else None
+    if raw_jsonl_path is not None:
+        raw_jsonl_path.parent.mkdir(parents=True, exist_ok=True)
+        if raw_jsonl_path.is_file():
+            with raw_jsonl_path.open("r", encoding="utf-8") as rfh:
+                for line in rfh:
+                    st = line.strip()
+                    if not st:
+                        continue
+                    try:
+                        rec = json.loads(st)
+                        r_post = rec.get("post") or {}
+                        r_pid = _strip_id_prefix(r_post.get("id") or r_post.get("name") or "")
+                        if r_pid:
+                            seen_raw_ids.add(r_pid)
+                    except Exception:
+                        continue
 
     all_nodes: list[dict[str, Any]] = []
     all_edges: list[dict[str, Any]] = []
@@ -1204,12 +1239,25 @@ def crawl_arctic_shift_discussions(
                         )
                         rejected_post_ids.add(pid)
                         continue
+                    if raw_jsonl_path is not None and pid not in seen_raw_ids:
+                        seen_raw_ids.add(pid)
+                        with raw_jsonl_path.open("a", encoding="utf-8") as rfh:
+                            rfh.write(
+                                json.dumps(
+                                    {"post": dict(post), "comments": list(comments)},
+                                    ensure_ascii=False,
+                                    default=str,
+                                )
+                                + "\n"
+                            )
                     built = build_vn_cascade_from_thread(
                         post,
                         comments,
+                        lang=lang,
                         min_comments=min_comments,
                         min_depth=min_depth,
                         min_vi_ratio=min_vi_ratio,
+                        junk_mode=junk_mode,
                     )
                     if built is None:
                         rejected_post_ids.add(pid)
@@ -1444,7 +1492,11 @@ def main() -> None:
     )
     parser.add_argument("--max-pages-per-sub", type=int, default=300)
     parser.add_argument("--output-dir", type=Path, default=Path("data/interim/vn"))
+    parser.add_argument("--lang", choices=["vi", "en"], default="vi")
+    parser.add_argument("--junk-mode", choices=["prune", "contract"], default="prune")
     parser.add_argument("--checkpoint-jsonl", type=Path, default=None)
+    parser.add_argument("--raw-threads-jsonl", type=Path, default=None)
+    parser.add_argument("--exclude-existing-parquet", type=Path, default=None)
     parser.add_argument("--allow-partial", action="store_true")
     args = parser.parse_args()
 
@@ -1456,9 +1508,13 @@ def main() -> None:
         min_comments=args.min_comments,
         min_depth=args.min_depth,
         min_vi_ratio=args.min_vi_ratio,
+        lang=args.lang,
+        junk_mode=args.junk_mode,
         initial_before=before_cursor,
         max_pages_per_sub=args.max_pages_per_sub,
         checkpoint_jsonl=args.checkpoint_jsonl,
+        raw_threads_jsonl=args.raw_threads_jsonl,
+        exclude_existing_parquet=args.exclude_existing_parquet,
         allow_partial=args.allow_partial,
     )
     n_nodes = pq.read_metadata(nodes_path).num_rows

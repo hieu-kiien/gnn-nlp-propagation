@@ -1,0 +1,617 @@
+{
+  "model": "checkpoints/en_stance_debagreement_rumoureval",
+  "calibration_split": "dev_only (1,440 pairs)",
+  "sweep_range": {
+    "min": -2.5,
+    "max": 0.5,
+    "step": 0.1
+  },
+  "best_dev_delta": -0.3,
+  "best_dev_parent": {
+    "rumoureval_json": "C:\\Users\\hieuk\\.gemini\\antigravity\\brain\\1a06e633-58e6-4850-83aa-311ae7420398\\scratch\\_tmp_rumoureval_dev.json",
+    "num_samples": 1440,
+    "sdqc_distribution": {
+      "support": 73,
+      "deny": 79,
+      "query": 114,
+      "comment": 1174
+    },
+    "labels": [
+      "support",
+      "neutral",
+      "oppose"
+    ],
+    "macro_f1": 0.46406031608438353,
+    "accuracy": 0.8444444444444444,
+    "cohen_kappa_unweighted": 0.20969069740091728,
+    "pearson_r": 0.21805037255761076,
+    "spearman_r": 0.21924397817186686,
+    "confusion_matrix": [
+      [
+        29,
+        40,
+        4
+      ],
+      [
+        79,
+        1177,
+        32
+      ],
+      [
+        2,
+        67,
+        10
+      ]
+    ],
+    "continuous_pearson_r": 0.2521859420543852,
+    "continuous_spearman_r": 0.2332705865048684,
+    "pred_distribution": {
+      "oppose": 46,
+      "neutral": 1284,
+      "support": 110
+    }
+  },
+  "best_dev_root": {
+    "rumoureval_json": "C:\\Users\\hieuk\\.gemini\\antigravity\\brain\\1a06e633-58e6-4850-83aa-311ae7420398\\scratch\\_tmp_rumoureval_dev.json",
+    "num_samples": 1440,
+    "sdqc_distribution": {
+      "support": 73,
+      "deny": 79,
+      "query": 114,
+      "comment": 1174
+    },
+    "labels": [
+      "support",
+      "neutral",
+      "oppose"
+    ],
+    "macro_f1": 0.4605155300372515,
+    "accuracy": 0.8486111111111111,
+    "cohen_kappa_unweighted": 0.2073447868375602,
+    "pearson_r": 0.21236343385185097,
+    "spearman_r": 0.2135169730994891,
+    "confusion_matrix": [
+      [
+        28,
+        41,
+        4
+      ],
+      [
+        77,
+        1185,
+        26
+      ],
+      [
+        2,
+        68,
+        9
+      ]
+    ],
+    "continuous_pearson_r": 0.2546597569715843,
+    "continuous_spearman_r": 0.23779181856135953,
+    "pred_distribution": {
+      "oppose": 39,
+      "neutral": 1294,
+      "support": 107
+    }
+  },
+  "test_parent_uncalibrated_delta0": {
+    "rumoureval_json": "C:\\Users\\hieuk\\.gemini\\antigravity\\brain\\1a06e633-58e6-4850-83aa-311ae7420398\\scratch\\_tmp_rumoureval_test.json",
+    "num_samples": 1675,
+    "sdqc_distribution": {
+      "support": 104,
+      "deny": 100,
+      "query": 66,
+      "comment": 1405
+    },
+    "labels": [
+      "support",
+      "neutral",
+      "oppose"
+    ],
+    "macro_f1": 0.39821693071735714,
+    "accuracy": 0.8537313432835821,
+    "cohen_kappa_unweighted": 0.08769265996918774,
+    "pearson_r": 0.14951512544736925,
+    "spearman_r": 0.14913077487083914,
+    "confusion_matrix": [
+      [
+        7,
+        97,
+        0
+      ],
+      [
+        40,
+        1411,
+        20
+      ],
+      [
+        0,
+        88,
+        12
+      ]
+    ],
+    "continuous_pearson_r": 0.20918889427281062,
+    "continuous_spearman_r": 0.19189967884609807,
+    "pred_distribution": {
+      "oppose": 32,
+      "neutral": 1596,
+      "support": 47
+    }
+  },
+  "test_parent_devcal": {
+    "rumoureval_json": "C:\\Users\\hieuk\\.gemini\\antigravity\\brain\\1a06e633-58e6-4850-83aa-311ae7420398\\scratch\\_tmp_rumoureval_test.json",
+    "num_samples": 1675,
+    "sdqc_distribution": {
+      "support": 104,
+      "deny": 100,
+      "query": 66,
+      "comment": 1405
+    },
+    "labels": [
+      "support",
+      "neutral",
+      "oppose"
+    ],
+    "macro_f1": 0.4068772129059866,
+    "accuracy": 0.8340298507462687,
+    "cohen_kappa_unweighted": 0.09428112393556398,
+    "pearson_r": 0.14336688156366634,
+    "spearman_r": 0.1426442469634948,
+    "confusion_matrix": [
+      [
+        11,
+        92,
+        1
+      ],
+      [
+        69,
+        1372,
+        30
+      ],
+      [
+        1,
+        85,
+        14
+      ]
+    ],
+    "continuous_pearson_r": 0.21144633448881797,
+    "continuous_spearman_r": 0.19256025750717676,
+    "pred_distribution": {
+      "oppose": 45,
+      "neutral": 1549,
+      "support": 81
+    }
+  },
+  "test_root_uncalibrated_delta0": {
+    "rumoureval_json": "C:\\Users\\hieuk\\.gemini\\antigravity\\brain\\1a06e633-58e6-4850-83aa-311ae7420398\\scratch\\_tmp_rumoureval_test.json",
+    "num_samples": 1675,
+    "sdqc_distribution": {
+      "support": 104,
+      "deny": 100,
+      "query": 66,
+      "comment": 1405
+    },
+    "labels": [
+      "support",
+      "neutral",
+      "oppose"
+    ],
+    "macro_f1": 0.394468735267043,
+    "accuracy": 0.8549253731343284,
+    "cohen_kappa_unweighted": 0.08399703836398875,
+    "pearson_r": 0.14537160932773951,
+    "spearman_r": 0.14508051110341846,
+    "confusion_matrix": [
+      [
+        7,
+        97,
+        0
+      ],
+      [
+        37,
+        1414,
+        20
+      ],
+      [
+        0,
+        89,
+        11
+      ]
+    ],
+    "continuous_pearson_r": 0.2148654947877466,
+    "continuous_spearman_r": 0.19400400954833152,
+    "pred_distribution": {
+      "oppose": 31,
+      "neutral": 1600,
+      "support": 44
+    }
+  },
+  "test_root_devcal": {
+    "rumoureval_json": "C:\\Users\\hieuk\\.gemini\\antigravity\\brain\\1a06e633-58e6-4850-83aa-311ae7420398\\scratch\\_tmp_rumoureval_test.json",
+    "num_samples": 1675,
+    "sdqc_distribution": {
+      "support": 104,
+      "deny": 100,
+      "query": 66,
+      "comment": 1405
+    },
+    "labels": [
+      "support",
+      "neutral",
+      "oppose"
+    ],
+    "macro_f1": 0.4068431914290998,
+    "accuracy": 0.8394029850746269,
+    "cohen_kappa_unweighted": 0.09716169236472205,
+    "pearson_r": 0.14354930575826771,
+    "spearman_r": 0.14288567253166634,
+    "confusion_matrix": [
+      [
+        11,
+        92,
+        1
+      ],
+      [
+        63,
+        1382,
+        26
+      ],
+      [
+        1,
+        86,
+        13
+      ]
+    ],
+    "continuous_pearson_r": 0.21680890422659183,
+    "continuous_spearman_r": 0.19470698086072089,
+    "pred_distribution": {
+      "oppose": 40,
+      "neutral": 1560,
+      "support": 75
+    }
+  },
+  "dev_parent_sweep": [
+    {
+      "delta": -2.5,
+      "kappa": 0.02679940734579289,
+      "macro_f1": 0.10144143888629174,
+      "accuracy": 0.07916666666666666,
+      "pred_distribution": {
+        "oppose": 469,
+        "neutral": 3,
+        "support": 968
+      }
+    },
+    {
+      "delta": -2.4,
+      "kappa": 0.02746377989711446,
+      "macro_f1": 0.10434319361743898,
+      "accuracy": 0.08263888888888889,
+      "pred_distribution": {
+        "oppose": 467,
+        "neutral": 8,
+        "support": 965
+      }
+    },
+    {
+      "delta": -2.3,
+      "kappa": 0.028265287271383666,
+      "macro_f1": 0.10777243344666333,
+      "accuracy": 0.08680555555555555,
+      "pred_distribution": {
+        "oppose": 465,
+        "neutral": 14,
+        "support": 961
+      }
+    },
+    {
+      "delta": -2.2,
+      "kappa": 0.030993854854851732,
+      "macro_f1": 0.11935962245692515,
+      "accuracy": 0.10069444444444445,
+      "pred_distribution": {
+        "oppose": 454,
+        "neutral": 34,
+        "support": 952
+      }
+    },
+    {
+      "delta": -2.1,
+      "kappa": 0.03463840146059438,
+      "macro_f1": 0.13387731751754375,
+      "accuracy": 0.11875,
+      "pred_distribution": {
+        "oppose": 442,
+        "neutral": 60,
+        "support": 938
+      }
+    },
+    {
+      "delta": -2.0,
+      "kappa": 0.041829947722791805,
+      "macro_f1": 0.15969277674134794,
+      "accuracy": 0.1527777777777778,
+      "pred_distribution": {
+        "oppose": 425,
+        "neutral": 109,
+        "support": 906
+      }
+    },
+    {
+      "delta": -1.9,
+      "kappa": 0.04658632894817616,
+      "macro_f1": 0.18817254827100535,
+      "accuracy": 0.1909722222222222,
+      "pred_distribution": {
+        "oppose": 393,
+        "neutral": 170,
+        "support": 877
+      }
+    },
+    {
+      "delta": -1.8,
+      "kappa": 0.05121710385094247,
+      "macro_f1": 0.21444966183407158,
+      "accuracy": 0.2326388888888889,
+      "pred_distribution": {
+        "oppose": 369,
+        "neutral": 238,
+        "support": 833
+      }
+    },
+    {
+      "delta": -1.7,
+      "kappa": 0.06830575838802111,
+      "macro_f1": 0.2639756888671769,
+      "accuracy": 0.3145833333333333,
+      "pred_distribution": {
+        "oppose": 326,
+        "neutral": 363,
+        "support": 751
+      }
+    },
+    {
+      "delta": -1.6,
+      "kappa": 0.07156474242261979,
+      "macro_f1": 0.29340639372863025,
+      "accuracy": 0.3729166666666667,
+      "pred_distribution": {
+        "oppose": 290,
+        "neutral": 466,
+        "support": 684
+      }
+    },
+    {
+      "delta": -1.5,
+      "kappa": 0.08323634191658191,
+      "macro_f1": 0.3248740171238051,
+      "accuracy": 0.43819444444444444,
+      "pred_distribution": {
+        "oppose": 259,
+        "neutral": 573,
+        "support": 608
+      }
+    },
+    {
+      "delta": -1.4,
+      "kappa": 0.10696840115953166,
+      "macro_f1": 0.36211547243070236,
+      "accuracy": 0.5159722222222223,
+      "pred_distribution": {
+        "oppose": 228,
+        "neutral": 694,
+        "support": 518
+      }
+    },
+    {
+      "delta": -1.3,
+      "kappa": 0.12165377660015408,
+      "macro_f1": 0.39109138203472305,
+      "accuracy": 0.5861111111111111,
+      "pred_distribution": {
+        "oppose": 191,
+        "neutral": 815,
+        "support": 434
+      }
+    },
+    {
+      "delta": -1.2,
+      "kappa": 0.13960406619809107,
+      "macro_f1": 0.4142896482768248,
+      "accuracy": 0.6388888888888888,
+      "pred_distribution": {
+        "oppose": 173,
+        "neutral": 903,
+        "support": 364
+      }
+    },
+    {
+      "delta": -1.1,
+      "kappa": 0.15028297079097708,
+      "macro_f1": 0.4271801758768255,
+      "accuracy": 0.6791666666666667,
+      "pred_distribution": {
+        "oppose": 152,
+        "neutral": 975,
+        "support": 313
+      }
+    },
+    {
+      "delta": -1.0,
+      "kappa": 0.17294672537723865,
+      "macro_f1": 0.44516928377393494,
+      "accuracy": 0.725,
+      "pred_distribution": {
+        "oppose": 136,
+        "neutral": 1052,
+        "support": 252
+      }
+    },
+    {
+      "delta": -0.9,
+      "kappa": 0.19965858451521978,
+      "macro_f1": 0.46225779705991177,
+      "accuracy": 0.7666666666666667,
+      "pred_distribution": {
+        "oppose": 118,
+        "neutral": 1122,
+        "support": 200
+      }
+    },
+    {
+      "delta": -0.8,
+      "kappa": 0.1945215299311932,
+      "macro_f1": 0.4564994230516766,
+      "accuracy": 0.7854166666666667,
+      "pred_distribution": {
+        "oppose": 98,
+        "neutral": 1165,
+        "support": 177
+      }
+    },
+    {
+      "delta": -0.7,
+      "kappa": 0.19514146052436676,
+      "macro_f1": 0.4582505402466041,
+      "accuracy": 0.8034722222222223,
+      "pred_distribution": {
+        "oppose": 85,
+        "neutral": 1203,
+        "support": 152
+      }
+    },
+    {
+      "delta": -0.6,
+      "kappa": 0.1973698271906058,
+      "macro_f1": 0.4594244292946641,
+      "accuracy": 0.8152777777777778,
+      "pred_distribution": {
+        "oppose": 74,
+        "neutral": 1227,
+        "support": 139
+      }
+    },
+    {
+      "delta": -0.5,
+      "kappa": 0.18789970561364333,
+      "macro_f1": 0.451882081603393,
+      "accuracy": 0.8263888888888888,
+      "pred_distribution": {
+        "oppose": 60,
+        "neutral": 1255,
+        "support": 125
+      }
+    },
+    {
+      "delta": -0.4,
+      "kappa": 0.1961213417680545,
+      "macro_f1": 0.45480494886229256,
+      "accuracy": 0.8347222222222223,
+      "pred_distribution": {
+        "oppose": 52,
+        "neutral": 1269,
+        "support": 119
+      }
+    },
+    {
+      "delta": -0.3,
+      "kappa": 0.20969069740091728,
+      "macro_f1": 0.46406031608438353,
+      "accuracy": 0.8444444444444444,
+      "pred_distribution": {
+        "oppose": 46,
+        "neutral": 1284,
+        "support": 110
+      }
+    },
+    {
+      "delta": -0.2,
+      "kappa": 0.2011412268188304,
+      "macro_f1": 0.46129579971858553,
+      "accuracy": 0.8493055555555555,
+      "pred_distribution": {
+        "oppose": 42,
+        "neutral": 1298,
+        "support": 100
+      }
+    },
+    {
+      "delta": -0.1,
+      "kappa": 0.19470032534984905,
+      "macro_f1": 0.45609264402508654,
+      "accuracy": 0.8513888888888889,
+      "pred_distribution": {
+        "oppose": 40,
+        "neutral": 1305,
+        "support": 95
+      }
+    },
+    {
+      "delta": 0.0,
+      "kappa": 0.19026624397956116,
+      "macro_f1": 0.4533207177701824,
+      "accuracy": 0.85625,
+      "pred_distribution": {
+        "oppose": 34,
+        "neutral": 1317,
+        "support": 89
+      }
+    },
+    {
+      "delta": 0.1,
+      "kappa": 0.19099987359373027,
+      "macro_f1": 0.45544205922229675,
+      "accuracy": 0.8611111111111112,
+      "pred_distribution": {
+        "oppose": 30,
+        "neutral": 1327,
+        "support": 83
+      }
+    },
+    {
+      "delta": 0.2,
+      "kappa": 0.19061916601426399,
+      "macro_f1": 0.4553009532791612,
+      "accuracy": 0.8638888888888889,
+      "pred_distribution": {
+        "oppose": 29,
+        "neutral": 1333,
+        "support": 78
+      }
+    },
+    {
+      "delta": 0.3,
+      "kappa": 0.16787784334669997,
+      "macro_f1": 0.4427705773262225,
+      "accuracy": 0.8625,
+      "pred_distribution": {
+        "oppose": 28,
+        "neutral": 1338,
+        "support": 74
+      }
+    },
+    {
+      "delta": 0.4,
+      "kappa": 0.16830509844057195,
+      "macro_f1": 0.44058060139793476,
+      "accuracy": 0.8659722222222223,
+      "pred_distribution": {
+        "oppose": 24,
+        "neutral": 1345,
+        "support": 71
+      }
+    },
+    {
+      "delta": 0.5,
+      "kappa": 0.16120382783967457,
+      "macro_f1": 0.4319052846125924,
+      "accuracy": 0.86875,
+      "pred_distribution": {
+        "oppose": 20,
+        "neutral": 1353,
+        "support": 67
+      }
+    }
+  ]
+}

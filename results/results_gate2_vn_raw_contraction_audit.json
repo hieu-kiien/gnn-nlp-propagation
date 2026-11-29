@@ -1,0 +1,36 @@
+{
+  "two_tier_readiness": {
+    "parquet_dir": "data\\interim\\vn_v2",
+    "num_cascades": 200,
+    "num_nodes": 11522,
+    "num_edges": 11322,
+    "num_valid_author_nodes": 11522,
+    "num_unique_authors": 3259,
+    "multi_thread_users": 1258,
+    "multi_thread_user_ratio": 0.38600797790733354,
+    "multi_thread_nodes_share": 0.7248741537927443,
+    "num_valid_user_interaction_edges": 11188,
+    "num_directed_user_pairs": 9490,
+    "date_min_utc": "2025-05-24T18:15:32+00:00",
+    "date_max_utc": "2026-05-22T15:37:42+00:00"
+  },
+  "raw_contraction_audit": {
+    "threads_evaluated": 437,
+    "kept_in_prune": 201,
+    "kept_in_contract": 200,
+    "rescued_by_contract": 0,
+    "mean_replies_prune": 56.69651741293532,
+    "mean_replies_contract": 56.61,
+    "mean_depth_prune": 6.019900497512438,
+    "mean_depth_contract": 6.04,
+    "total_contracted_nodes": 20,
+    "total_relinked_edges": 24,
+    "total_truncated_orphans": 0,
+    "total_stance_inversion_risk_edges": 16,
+    "opaque_deleted_relink_rate": 0.6666666666666666,
+    "early_k_jaccard_node_overlap": 0.9896103896103896,
+    "early_k_parent_mismatch_rate": 0.00025138260432378077,
+    "raw_jsonl_path": "data\\raw\\vn_v2_raw.jsonl",
+    "lang": "vi"
+  }
+}

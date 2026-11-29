@@ -63,6 +63,10 @@
     megaPollTimer: null,
     megaSearchDebounceTimer: null,
     megaCommentsReqSeq: 0,
+    liveSessionSnapshots: [],
+    liveTier2Scope: "session",
+    tier2BridgeData: null,
+    activateTabFn: null,
   };
 
   function detectUnsupportedSocialUrl(rawText) {
@@ -101,32 +105,51 @@
     return /^https?:\/\/\S+$/i.test(raw);
   }
 
-  function polarTierInfo(val, thresholds = null, stanceCounts = null) {
+  function polarTierInfo(val, thresholds = null, stanceCounts = null, lang = "vi", alignedRatios = null) {
     const sc = stanceCounts || {};
     const sup = Number(sc.support || 0);
     const opp = Number(sc.oppose || 0);
     const neu = Number(sc.neutral || 0);
     const scoredN = sup + opp + neu;
-    const q50 = Number(thresholds?.q50 ?? 0.0928);
-    const q75 = Number(thresholds?.q75 ?? 0.1202);
-    const q90 = Number(thresholds?.q90 ?? 0.1504);
+    const isEn = String(lang || "vi").toLowerCase() === "en";
+    const corpusTag = isEn ? "PHEME EN" : "VN";
+    const q50 = Number(thresholds?.q50 ?? (isEn ? 0.0638 : 0.0928));
+    const q75 = Number(thresholds?.q75 ?? (isEn ? 0.0967 : 0.1202));
+    const q90 = Number(thresholds?.q90 ?? (isEn ? 0.1344 : 0.1504));
     const hasVal = val !== null && val !== undefined && !Number.isNaN(Number(val));
     const v = hasVal ? Number(val) : 0;
 
     let rankShort = "Chưa rõ";
     if (hasVal) {
-      if (v >= q90) rankShort = "Top 10% cao nhất VN";
-      else if (v >= q75) rankShort = "Top 25% khá cao ở VN";
-      else if (v >= q50) rankShort = "Mức trung bình ở VN";
-      else rankShort = "Nhóm 50% thấp nhất VN";
+      if (v >= q90) rankShort = `Top 10% cao nhất ${corpusTag}`;
+      else if (v >= q75) rankShort = `Top 25% khá cao (${corpusTag})`;
+      else if (v >= q50) rankShort = `Mức trung bình (${corpusTag})`;
+      else rankShort = `Nhóm 50% thấp nhất ${corpusTag}`;
     }
 
     if (scoredN >= 5 && opp / scoredN >= 0.60 && sup / scoredN <= 0.15) {
       const oppPct = Math.round((opp / scoredN) * 100);
       const supPct = Math.round((sup / scoredN) * 100);
+      const alignedSup = Number(alignedRatios?.support ?? 0);
+      const alignedOpp = Number(alignedRatios?.oppose ?? 0);
+      const isMultiLevelBipolar = hasVal && v >= q75 && alignedSup >= 0.15 && alignedOpp >= 0.15;
+      if (isMultiLevelBipolar) {
+        const isTop10 = v >= q90;
+        return {
+          label: isTop10 ? "Chia rẽ rất cao (Top 10%)" : "Tranh cãi khá cao (Top 25%)",
+          badgeClass: isTop10 ? "badge-oppose" : "badge-relink",
+          color: isTop10 ? "#DC2626" : "#D97706",
+          bigText: v.toFixed(3),
+          unitText: `${rankShort} (mốc Top 10% = ${q90.toFixed(2)})`,
+          oneSidedNote:
+            `Phản biện qua lại nhiều tầng (${oppPct}% cạnh trực tiếp phản bác · quy chiếu bài gốc: ` +
+            `${Math.round(alignedSup * 100)}% cùng hướng vs ${Math.round(alignedOpp * 100)}% ngược hướng).`,
+          rankShort,
+        };
+      }
       let detail = `Chỉ số chia rẽ thực đo: ${v.toFixed(3)} (${rankShort}).`;
       if (v >= q90) {
-        detail = `Chỉ số chia rẽ thực đo: ${v.toFixed(3)} (Top 10% VN — bức xúc tập trung 1 chiều, ít ý kiến đối trọng).`;
+        detail = `Chỉ số chia rẽ thực đo: ${v.toFixed(3)} (Top 10% ${corpusTag} — bức xúc tập trung 1 chiều, ít ý kiến đối trọng).`;
       } else if (v >= q75) {
         detail = `Chỉ số chia rẽ thực đo: ${v.toFixed(3)} (mức khá cao — phần lớn bình luận cùng phản biện).`;
       } else if (hasVal) {
@@ -145,6 +168,23 @@
     if (scoredN >= 5 && sup / scoredN >= 0.60 && opp / scoredN <= 0.15) {
       const supPct = Math.round((sup / scoredN) * 100);
       const oppPct = Math.round((opp / scoredN) * 100);
+      const alignedSup = Number(alignedRatios?.support ?? 0);
+      const alignedOpp = Number(alignedRatios?.oppose ?? 0);
+      const isMultiLevelBipolar = hasVal && v >= q75 && alignedSup >= 0.15 && alignedOpp >= 0.15;
+      if (isMultiLevelBipolar) {
+        const isTop10 = v >= q90;
+        return {
+          label: isTop10 ? "Chia rẽ rất cao (Top 10%)" : "Tranh cãi khá cao (Top 25%)",
+          badgeClass: isTop10 ? "badge-oppose" : "badge-relink",
+          color: isTop10 ? "#DC2626" : "#D97706",
+          bigText: v.toFixed(3),
+          unitText: `${rankShort} (mốc Top 10% = ${q90.toFixed(2)})`,
+          oneSidedNote:
+            `Phản hồi nối tầng tạo 2 phe khi quy chiếu về bài gốc (${Math.round(alignedSup * 100)}% cùng hướng vs ${Math.round(alignedOpp * 100)}% ngược hướng), ` +
+            `dù ${supPct}% cạnh cha–con trực tiếp có dấu đồng thuận.`,
+          rankShort,
+        };
+      }
       return {
         label: "Đồng thuận ủng hộ",
         badgeClass: "badge-support",
@@ -375,6 +415,7 @@
 
     tabs[0].addEventListener("click", () => activateTab("tier1", false));
     tabs[1].addEventListener("click", () => activateTab("tier2", false));
+    state.activateTabFn = activateTab;
 
     const tablist = document.querySelector('[role="tablist"]');
     tablist.addEventListener("keydown", (e) => {
@@ -409,7 +450,24 @@
     const isSynth = Boolean(meta.is_synthetic_fallback);
     const ckptLoaded = Boolean(meta.checkpoint_loaded);
 
-    if (ceLoaded && !isSynth && state.tier1Mode === "real") {
+    const isEn = String(meta.lang || "vi").toLowerCase() === "en";
+    const langFallbackUsed = Boolean(meta.lang_fallback_used);
+    if (langFallbackUsed) {
+      banner.dataset.tone = "warning";
+      textEl.appendChild(
+        el(
+          "strong",
+          {},
+          "CẢNH BÁO CHUYỂN MÔ HÌNH NGÔN NGỮ (Thiếu checkpoint Tiếng Anh PHEME): "
+        )
+      );
+      textEl.appendChild(
+        document.createTextNode(
+          meta.lang_fallback_warning ||
+            "Hệ thống dùng tạm bộ suy luận Tiếng Việt trên văn bản tiếng Anh; độ chính xác chỉ mang tính minh họa cấu trúc."
+        )
+      );
+    } else if (ceLoaded && !isSynth && state.tier1Mode === "real") {
       banner.dataset.tone = "verified";
       textEl.appendChild(
         el(
@@ -429,12 +487,16 @@
         el(
           "strong",
           {},
-          "Sandbox Suy luận Cục bộ Thật (cross_encoder_loaded = true): "
+          isEn
+            ? "Suy luận Tiếng Anh Thật (PHEME K=10 · cross_encoder_loaded = true): "
+            : "Sandbox Suy luận Cục bộ Thật (cross_encoder_loaded = true): "
         )
       );
       textEl.appendChild(
         document.createTextNode(
-          "Đang chạy trực tiếp Student DualHeadCrossEncoder + encoder ViSoBERT cục bộ và trọng số GNN best_sbifagat_vn.pt trên ngữ cảnh Sandbox/tùy chỉnh."
+          isEn
+            ? "Đang chạy trực tiếp Student DualHeadCrossEncoder (Twitter-RoBERTa PHEME) + trọng số GNN best_sbifagat_pheme.pt cho dữ liệu tiếng Anh."
+            : "Đang chạy trực tiếp Student DualHeadCrossEncoder + encoder ViSoBERT cục bộ và trọng số GNN best_sbifagat_vn.pt trên ngữ cảnh Sandbox/tùy chỉnh."
         )
       );
     } else {
@@ -444,9 +506,18 @@
         : "CẢNH BÁO TRUNG THỰC KHOA HỌC (cross_encoder_loaded = false): ";
       textEl.appendChild(el("strong", {}, prefix));
       const detail = ckptLoaded
-        ? "Trọng số DualHeadCrossEncoder không có mặt cục bộ, nên điểm cạnh [s_uv, h_uv] trong Sandbox được chấm bằng quy tắc Heuristic chỉ để minh họa cơ chế Path Contraction và định tuyến cây; trọng số GNN đầu cuối vẫn nạp từ best_sbifagat_vn.pt."
+        ? `Trọng số DualHeadCrossEncoder không có mặt cục bộ, nên điểm cạnh [s_uv, h_uv] trong Sandbox được chấm bằng quy tắc Heuristic chỉ để minh họa cơ chế Path Contraction và định tuyến cây; trọng số GNN đầu cuối vẫn nạp từ ${isEn ? "best_sbifagat_pheme.pt" : "best_sbifagat_vn.pt"}.`
         : "Cả trọng số DualHeadCrossEncoder lẫn checkpoint GNN đều không có mặt cục bộ (hoặc đang chạy giả lập CI); mọi chỉ số chỉ phục vụ kiểm chứng cấu trúc đường ống và Path Contraction, không phải dự báo khoa học thực nghiệm.";
       textEl.appendChild(document.createTextNode(detail));
+    }
+
+    if (meta.truncated_at_cap && meta.api_total_reported) {
+      const kObs = payload?.forecast?.k_observed ?? (payload?.tree?.nodes?.length ? payload.tree.nodes.length - 1 : 0);
+      textEl.appendChild(
+        document.createTextNode(
+          ` · Lưu ý nguồn báo chí: đã tải ${fmtInt(kObs)}/${fmtInt(meta.api_total_reported)} bình luận. ${meta.sort_order_note || ""}`
+        )
+      );
     }
 
     if ($("pill-nlp-backend")) $("pill-nlp-backend").textContent = `nlp: ${meta.nlp_backend || "—"}`;
@@ -458,18 +529,31 @@
     const meta = payload.meta || {};
     const largeInfo = payload.large_thread_analysis || {};
     const isNewsPortal = meta.domain_type === "news_portal";
+    const isEn = String(meta.lang || "vi").toLowerCase() === "en";
+    const modelRefK = isEn ? 10 : 20;
+    const trainCorpusName = isEn ? "Twitter EN (PHEME)" : "Reddit VN";
 
     const srcBadge = $("result-source-badge");
     if (srcBadge) {
       srcBadge.hidden = false;
       if (meta.source_platform === "vnexpress") {
         srcBadge.textContent = "Nguồn: VnExpress (Cây trả lời thật)";
+      } else if (meta.source_platform === "vnexpress_en") {
+        srcBadge.textContent = "Nguồn: VnExpress International (EN · Cây thật)";
       } else if (meta.source_platform === "dantri") {
         srcBadge.textContent = "Nguồn: Báo Dân Trí (Cây trả lời thật)";
       } else if (meta.source_platform === "tuoitre") {
         srcBadge.textContent = "Nguồn: Báo Tuổi Trẻ (Cây trả lời thật)";
+      } else if (meta.source_platform === "theguardian") {
+        srcBadge.textContent = "Nguồn: The Guardian (Quốc tế EN · Cây thật)";
+      } else if (meta.source_platform === "hackernews") {
+        srcBadge.textContent = "Nguồn: Hacker News (Quốc tế EN · Cây thật)";
+      } else if (meta.source_platform === "reddit") {
+        srcBadge.textContent = isEn
+          ? "Nguồn: Reddit quốc tế (EN · Cây thật)"
+          : "Nguồn: Reddit (Cây trả lời thật)";
       } else if (payload.scan_job_id) {
-        srcBadge.textContent = "Quét đầy đủ bài viết";
+        srcBadge.textContent = isEn ? "Quét đầy đủ bài viết (EN)" : "Quét đầy đủ bài viết";
       } else if (state.tier1Mode === "sandbox") {
         srcBadge.textContent = "Dữ liệu bạn vừa nhập";
       } else {
@@ -481,7 +565,7 @@
     if (domainBadge) {
       if (isNewsPortal) {
         domainBadge.hidden = false;
-        domainBadge.textContent = "Ngoài miền học (Báo chí · Mô hình học trên Reddit VN)";
+        domainBadge.textContent = `Ngoài miền học (Báo chí · Mô hình học trên ${trainCorpusName})`;
       } else {
         domainBadge.hidden = true;
       }
@@ -492,7 +576,7 @@
     const predReplies = Number(fc.predicted_total_replies || 0);
     const actReplies = Number(fc.actual_total_replies || 0);
     const kObsVal = Number(fc.k_observed ?? actReplies);
-    const gnnKVal = Number(fc.gnn_k_horizon ?? Math.min(20, kObsVal));
+    const gnnKVal = Number(fc.gnn_k_horizon ?? Math.min(modelRefK, kObsVal));
     $("kpi-actual-replies").textContent = fmtInt(actReplies);
 
     const fcLbl = $("verdict-forecast-label");
@@ -502,6 +586,9 @@
     const honestyNote = $("forecast-honesty-note");
     const explainNote = $("forecast-explain-note");
     const effK = Math.min(gnnKVal, Math.max(1, kObsVal));
+    if ($("adv-early-k-label")) {
+      $("adv-early-k-label").textContent = `Phân cực sớm (K=${modelRefK}):`;
+    }
     if (!hasRealTs) {
       if (fcLbl) fcLbl.textContent = "Phân tích nội dung (bài dán tay)";
       if (predLbl) predLbl.textContent = "Dự báo tăng trưởng";
@@ -536,10 +623,10 @@
         explainNote.hidden = false;
         if (hasFutureCheck) {
           explainNote.textContent = isNewsPortal
-            ? `Mô hình chỉ nhìn ${effK} bình luận đầu tiên để ước lượng quy mô (dữ liệu huấn luyện từ Reddit VN nên trên báo chí chỉ mang tính tham khảo).`
+            ? `Mô hình chỉ nhìn ${effK} bình luận đầu tiên để ước lượng quy mô (dữ liệu huấn luyện từ ${trainCorpusName} nên trên báo chí chỉ mang tính tham khảo).`
             : `Mô hình chỉ nhìn ${effK} bình luận sớm nhất (che hoàn toàn phần sau) để dự báo tổng quy mô và đối chứng với thực tế.`;
         } else {
-          explainNote.textContent = `Bài viết mới có ${effK} bình luận. AI ước lượng tổng bình luận dự kiến khi lan truyền tiếp (chuẩn tối ưu là đủ 20 BL đầu).`;
+          explainNote.textContent = `Bài viết mới có ${effK} bình luận. AI ước lượng tổng bình luận dự kiến khi lan truyền tiếp (chuẩn tối ưu là đủ ${modelRefK} BL đầu).`;
         }
       }
       if (proofBadge) {
@@ -551,14 +638,14 @@
             proofBadge.textContent = `Khớp sát (lệch ${absDiff} BL)`;
             proofBadge.className = "badge-tag badge-support";
           } else if (isNewsPortal) {
-            proofBadge.textContent = "Ước tính tham khảo (báo chí khác nhịp Reddit)";
+            proofBadge.textContent = `Ước tính tham khảo (báo chí khác nhịp ${trainCorpusName})`;
             proofBadge.className = "badge-tag badge-neutral";
           } else {
             proofBadge.textContent = diff < 0 ? `Thấp hơn ${absDiff} BL` : `Cao hơn ${absDiff} BL`;
             proofBadge.className = "badge-tag badge-neutral";
           }
-        } else if (kObsVal < 20) {
-          proofBadge.textContent = `Bài mới (${fmtInt(kObsVal)}/20 BL đầu · tham khảo)`;
+        } else if (kObsVal < modelRefK) {
+          proofBadge.textContent = `Bài mới (${fmtInt(kObsVal)}/${modelRefK} BL đầu · tham khảo)`;
           proofBadge.className = "badge-tag badge-neutral";
         } else {
           proofBadge.textContent = `Đang xem ${fmtInt(kObsVal)} bình luận`;
@@ -584,8 +671,11 @@
     const displayPolar = isFullView
       ? Number(largeInfo.full_y_polar)
       : Number(fc.predicted_polarization_score ?? fc.early_y_polar ?? 0);
-    const thresholds = fc.regime_thresholds || { q50: 0.0928, q75: 0.1202, q90: 0.1504 };
-    const tier = polarTierInfo(displayPolar, thresholds, sc);
+    const defaultThres = isEn
+      ? { q50: 0.0638, q75: 0.0967, q90: 0.1344 }
+      : { q50: 0.0928, q75: 0.1202, q90: 0.1504 };
+    const thresholds = fc.regime_thresholds || defaultThres;
+    const tier = polarTierInfo(displayPolar, thresholds, sc, meta.lang, largeInfo.stance_ratios_full);
     const polarTitleEl = $("verdict-polar-label");
     if (polarTitleEl) {
       polarTitleEl.textContent = isFullView
@@ -1293,8 +1383,9 @@
     const camp1 = uNodes.filter((u) => u.camp === 1);
     const camp2 = uNodes.filter((u) => u.camp === 2);
     const hasNeutral = camp2.length > 0;
-    const maxCampLen = Math.max(camp0.length, camp1.length, camp2.length, 1);
-    const svgH = Math.max(460, 120 + maxCampLen * 62);
+    const rowsOf = (arr) => (arr.length > 8 ? Math.ceil(arr.length / 2) : Math.max(arr.length, 1));
+    const maxCampRows = Math.max(rowsOf(camp0), rowsOf(camp1), rowsOf(camp2), 1);
+    const svgH = Math.max(460, 130 + maxCampRows * 68);
 
     state.graphBaseSize = { w: svgW, h: svgH };
     state.graphRootXRatio = 0.5;
@@ -1370,11 +1461,13 @@
       t.textContent = textVal;
       bgLayer.appendChild(t);
     };
-    mkTitle(c0X, "#065F46", `Đồng thuận / Gốc (${camp0.length})`);
+    const camp0Base = ug.camp0_label || "Đồng thuận / Gốc";
+    const camp1Base = ug.camp1_label || "Phản biện / Đối lập";
+    mkTitle(c0X, "#065F46", `${camp0Base} (${camp0.length})`);
     if (hasNeutral) {
       mkTitle(c2X, "#475569", `Trung lập (${camp2.length})`);
     }
-    mkTitle(c1X, "#991B1B", `Phản biện / Đối lập (${camp1.length})`);
+    mkTitle(c1X, "#991B1B", `${camp1Base} (${camp1.length})`);
     svg.appendChild(bgLayer);
 
     const pos = new Map();
@@ -1382,12 +1475,19 @@
       const topY = 78;
       const botY = svgH - 52;
       const span = Math.max(1, botY - topY);
+      const twoCols = arr.length > 8;
+      const rowCount = twoCols ? Math.ceil(arr.length / 2) : arr.length;
+      const colSpread = hasNeutral ? 56 : 76;
       arr.forEach((u, i) => {
-        const frac = arr.length <= 1 ? 0.5 : i / (arr.length - 1);
-        const y = topY + frac * span;
-        const arc = Math.sin(frac * Math.PI) * bendSpan * bendDir;
-        const x = baseCenterX + arc;
-        const r = 16 + Math.min(11, (u.reply_count || 1) * 2.4);
+        const colIdx = twoCols ? i % 2 : 0;
+        const rowIdx = twoCols ? Math.floor(i / 2) : i;
+        const frac = rowCount <= 1 ? 0.5 : rowIdx / (rowCount - 1);
+        const y = topY + frac * span + (twoCols && colIdx === 1 ? 14 : 0);
+        const arc = twoCols
+          ? (colIdx === 0 ? -colSpread : colSpread)
+          : Math.sin(frac * Math.PI) * bendSpan * bendDir;
+        const x = Math.max(36, Math.min(svgW - 36, baseCenterX + arc));
+        const r = 15 + Math.min(10, (u.reply_count || 1) * 2.2);
         pos.set(u.user_id, { x, y, r });
       });
     }
@@ -1677,7 +1777,12 @@
     if (pill) {
       const backend = topicInfo.topic_backend || "lexical_ngram_fallback";
       const loaded = Boolean(topicInfo.transformer_topic_loaded);
-      pill.textContent = loaded ? `${backend} (Transformer)` : `${backend} (Fallback)`;
+      if (backend === "metadata_editorial_section") {
+        const secRaw = topicInfo.editorial_section_raw ? ` (${topicInfo.editorial_section_raw})` : "";
+        pill.textContent = `Chuyên mục báo gốc · 0 ms${secRaw}`;
+      } else {
+        pill.textContent = loaded ? `${backend} (Transformer)` : `${backend} (Fallback)`;
+      }
       pill.classList.toggle("is-real", loaded);
     }
 
@@ -1733,7 +1838,7 @@
     }
   }
 
-  function renderTrajectorySvg(largeInfo) {
+  function renderTrajectorySvg(largeInfo, payload = state.currentPayload) {
     const svg = $("trajectory-svg");
     const caption = $("trajectory-caption");
     if (!svg) return;
@@ -1797,9 +1902,9 @@
       svg.appendChild(lbl);
     });
 
-    // Subtle VN Q90 reference line if within visible Y range
-    if (0.1504 <= yCeil) {
-      const q90Y = padT + (1 - 0.1504 / yCeil) * plotH;
+    const q90RefLine = Number(payload?.forecast?.regime_thresholds?.q90 ?? (payload?.meta?.lang === "en" ? 0.1344 : 0.1504));
+    if (q90RefLine <= yCeil) {
+      const q90Y = padT + (1 - q90RefLine / yCeil) * plotH;
       svg.appendChild(
         createSvgNode("line", {
           x1: padL,
@@ -1884,7 +1989,7 @@
       const first = coords[0];
       const last = coords[coords.length - 1];
       if (coords.length === 1) {
-        caption.textContent = `Điểm chia rẽ tại mốc ${first.kVal} bình luận: ${first.yVal.toFixed(3)} (vạch đỏ đứt là mức Q90 = 0.150).`;
+        caption.textContent = `Điểm chia rẽ tại mốc ${first.kVal} bình luận: ${first.yVal.toFixed(3)} (vạch đỏ đứt là mức Q90 = ${q90RefLine.toFixed(3)}).`;
       } else {
         const diff = last.yVal - first.yVal;
         const dirWord =
@@ -2022,14 +2127,22 @@
     }
 
     const sem = largeInfo.semantic_understanding || {};
+    const comp = largeInfo.comparative_debate || null;
     const summaryEl = $("large-summary-text");
     if (summaryEl) {
-      const txt = sem.summary_vi || "";
+      let txt = sem.summary_vi || "";
+      if (comp && comp.detected) {
+        const compNote =
+          `Phát hiện tranh luận so sánh 2 phe: ${comp.entity_a} (${fmtInt(comp.camp_a_count)} BL) ` +
+          `vs ${comp.entity_b} (${fmtInt(comp.camp_b_count)} BL) · Trung lập/nhắc cả hai: ` +
+          `${fmtInt(comp.neutral_count)} BL · Phân cực 2 phe = ${Number(comp.comparative_y_polar ?? 0).toFixed(3)}.`;
+        txt = txt ? `${compNote} ${txt}` : compNote;
+      }
       summaryEl.hidden = !txt;
       summaryEl.textContent = txt;
     }
 
-    renderTrajectorySvg(largeInfo);
+    renderTrajectorySvg(largeInfo, payload);
 
     const cols = $("arguments-columns");
     if (cols) {
@@ -2049,25 +2162,36 @@
         : Array.isArray(sem.flashpoints)
           ? sem.flashpoints
           : [];
+      const alignedSc = largeInfo.stance_counts_aligned || null;
       const sc = payload?.forecast?.stance_counts || {};
       const isNews = payload?.meta?.domain_type === "news_portal";
+      const supJumpCount = Number(sc.support || 0);
+      const oppJumpCount = Number(sc.oppose || 0);
+      const proNote =
+        alignedSc && Number(alignedSc.support ?? supJumpCount) !== supJumpCount
+          ? ` (gốc: ${fmtInt(alignedSc.support)} · trực tiếp: ${fmtInt(supJumpCount)})`
+          : "";
+      const antiNote =
+        alignedSc && Number(alignedSc.oppose ?? oppJumpCount) !== oppJumpCount
+          ? ` (gốc: ${fmtInt(alignedSc.oppose)} · trực tiếp: ${fmtInt(oppJumpCount)})`
+          : "";
       appendArgumentGroup(
         cols,
-        isNews ? "Luồng Ủng hộ / Tích cực" : "Phe Tán thành nói gì?",
+        `${isNews ? "Luồng Ủng hộ / Tích cực" : "Phe Tán thành nói gì?"}${proNote}`,
         proItems,
         "Không có bình luận ủng hộ rõ rệt trong bài viết này.",
         true,
         "pro",
-        { stance: "support", count: Number(sc.support || 0) }
+        { stance: "support", count: supJumpCount }
       );
       appendArgumentGroup(
         cols,
-        isNews ? "Luồng Phản biện / Bức xúc" : "Phe Phản đối nói gì?",
+        `${isNews ? "Luồng Phản biện / Bức xúc" : "Phe Phản đối nói gì?"}${antiNote}`,
         antiItems,
         "Không có bình luận phản đối rõ rệt.",
         true,
         "anti",
-        { stance: "oppose", count: Number(sc.oppose || 0) }
+        { stance: "oppose", count: oppJumpCount }
       );
       appendArgumentGroup(cols, "Điểm nóng / Bình luận đảo chiều", flashItems, "Chưa phát hiện điểm đảo chiều xung đột.", false, "flash");
     }
@@ -2337,6 +2461,32 @@
     state.currentPayload = payload;
     state.selectedNodeId = null;
     state.selectedUserId = null;
+    if (Array.isArray(payload?.tree?.nodes) && payload.tree.nodes.length > 1 && Array.isArray(payload?.tree?.edges)) {
+      const snapCid = String(payload?.meta?.cascade_id || `live_${state.liveSessionSnapshots.length + 1}`);
+      const snap = {
+        cascade_id: snapCid,
+        title: String(payload?.meta?.root_title || snapCid),
+        nodes: payload.tree.nodes.map((n) => ({
+          node_id: n.node_id,
+          author_hash: n.author_hash,
+        })),
+        edges: payload.tree.edges.map((e) => ({
+          source_id: e.source_id,
+          target_id: e.target_id,
+          s_uv: e.s_uv,
+          h_uv: e.h_uv,
+          is_scored: e.is_scored,
+        })),
+      };
+      const nextSnaps = state.liveSessionSnapshots.filter((item) => item.cascade_id !== snapCid);
+      nextSnaps.push(snap);
+      if (nextSnaps.length > 20) nextSnaps.shift();
+      state.liveSessionSnapshots = nextSnaps;
+    }
+    const bridgeBtn = $("btn-bridge-to-tier2");
+    if (bridgeBtn) {
+      bridgeBtn.hidden = !(Array.isArray(payload?.tree?.nodes) && payload.tree.nodes.length > 1);
+    }
     if (payload.scan_job_id) {
       state.activeScanJobId = payload.scan_job_id;
       state.activeBranchId = payload.tree_view_meta?.active_branch_id || "_all_top";
@@ -2433,7 +2583,7 @@
       const finalBody = {
         ...reqBody,
         analysis_mode: analysisMode,
-        k_horizon: reqBody.k_horizon || 20,
+        ...(reqBody.k_horizon ? { k_horizon: reqBody.k_horizon } : {}),
         ...(analysisMode === "full"
           ? { max_full_comments: reqBody.max_full_comments || 500 }
           : {}),
@@ -2496,10 +2646,253 @@
     renderTier2Corpus(state.tier2Corpus);
   }
 
+  function renderTier2BridgeCard(bridgeData) {
+    const card = $("tier2-bridge-card");
+    const body = $("tier2-bridge-body");
+    const titleEl = $("tier2-bridge-title");
+    if (!card || !body) return;
+    if (!bridgeData) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    clearEl(body);
+    if (!bridgeData.available) {
+      if (titleEl) titleEl.textContent = `Cầu nối Tầng 1 → Tầng 2 (${bridgeData.cascade_id || ""})`;
+      body.appendChild(el("p", { className: "muted-note" }, bridgeData.reason || "Chưa sẵn sàng dữ liệu cầu nối Tầng 2."));
+      return;
+    }
+    if (titleEl) {
+      titleEl.textContent = `Tác giả bài ${bridgeData.cascade_id} trong Mạng Vĩ mô Tầng 2 (${fmtInt(bridgeData.total_macro_users)} người dùng VN)`;
+    }
+    const kpiGrid = el("div", { className: "bridge-kpis" });
+    const items = [
+      [`${fmtInt(bridgeData.authors_in_macro_wcc)} / ${fmtInt(bridgeData.thread_total_authors)}`, "Tác giả nằm trong WCC toàn cục"],
+      [`${fmtInt(bridgeData.multi_thread_authors)}`, "Tham gia ≥ 2 chủ đề khác"],
+      [`${fmtInt(bridgeData.camp_counts?.[0] ?? 0)} vs ${fmtInt(bridgeData.camp_counts?.[1] ?? 0)}`, "Phân bổ về 2 phe (Nhóm 0 vs Nhóm 1)"],
+      [`${fmtInt(bridgeData.cross_camp_edges_in_thread)} vs ${fmtInt(bridgeData.within_camp_edges_in_thread)}`, "Cạnh liên phe vs cùng phe trong bài"],
+    ];
+    for (const [valTxt, lblTxt] of items) {
+      const box = el("div", { className: "bridge-stat-box" });
+      box.appendChild(el("div", { className: "bridge-stat-val tabular" }, valTxt));
+      box.appendChild(el("div", { className: "bridge-stat-lbl" }, lblTxt));
+      kpiGrid.appendChild(box);
+    }
+    body.appendChild(kpiGrid);
+
+    const topAuth = Array.isArray(bridgeData.top_recurring_authors) ? bridgeData.top_recurring_authors : [];
+    if (topAuth.length > 0) {
+      const row = el("div", { className: "bridge-authors-row" });
+      row.appendChild(el("span", { className: "field-label" }, "Tác giả tích cực nhất (ẩn danh):"));
+      for (const a of topAuth.slice(0, 8)) {
+        const cls = a.camp === 0 ? "camp-0" : a.camp === 1 ? "camp-1" : "";
+        const campTag = a.camp === 0 ? " · Nhóm 0" : a.camp === 1 ? " · Nhóm 1" : "";
+        row.appendChild(
+          el(
+            "span",
+            { className: `bridge-chip ${cls}` },
+            `${a.author_label} (${a.threads_count} bài${campTag})`
+          )
+        );
+      }
+      body.appendChild(row);
+    }
+  }
+
+  function renderTier2LiveSvg(liveData) {
+    const svg = $("tier2-live-svg");
+    const notice = $("tier2-live-notice");
+    const cap = $("tier2-live-caption");
+    if (!svg) return;
+    clearEl(svg);
+    if (!liveData || liveData.insufficient_graph) {
+      if (notice) {
+        notice.hidden = false;
+        notice.textContent =
+          liveData?.insufficient_reason ||
+          "Mạng người dùng phiên Live chưa đủ tối thiểu 3 cặp tương tác có lập trường rõ để dựng đồ thị.";
+      }
+      const empty = svgEl("text", { x: 450, y: 210, "text-anchor": "middle", fill: "#64748B", "font-size": 13 });
+      empty.textContent = "Hãy mở thêm 2–3 bài nhiều tương tác ở Tab 1 hoặc chọn chế độ 'Gộp toàn bộ phiên Tab 1'.";
+      svg.setAttribute("viewBox", "0 0 900 420");
+      svg.appendChild(empty);
+      if (cap) {
+        cap.textContent = `Hiện có ${fmtInt(liveData?.active_graph_users || 0)} tác giả hoạt động, ${fmtInt(liveData?.signed_strong_pairs || 0)} cặp lập trường rõ.`;
+      }
+      return;
+    }
+    if (notice) notice.hidden = true;
+    const W = 900;
+    const H = 420;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+    const edges = Array.isArray(liveData.top_edges) ? liveData.top_edges : [];
+    const nodeMap = new Map();
+    for (const e of edges) {
+      if (!nodeMap.has(e.u)) nodeMap.set(e.u, { id: e.u, label: e.u_label || String(e.u).slice(0, 8), camp: e.u_camp ?? 0, deg: 0 });
+      if (!nodeMap.has(e.v)) nodeMap.set(e.v, { id: e.v, label: e.v_label || String(e.v).slice(0, 8), camp: e.v_camp ?? 1, deg: 0 });
+      nodeMap.get(e.u).deg += Number(e.count || 1);
+      nodeMap.get(e.v).deg += Number(e.count || 1);
+    }
+    const camp0Nodes = Array.from(nodeMap.values()).filter((n) => n.camp === 0).slice(0, 24);
+    const camp1Nodes = Array.from(nodeMap.values()).filter((n) => n.camp !== 0).slice(0, 24);
+    const pos = new Map();
+    const layoutArc = (arr, cx, cy, rx, ry, startAng, endAng) => {
+      const n = Math.max(1, arr.length);
+      arr.forEach((node, idx) => {
+        const t = n === 1 ? 0.5 : idx / (n - 1);
+        const ang = startAng + t * (endAng - startAng);
+        pos.set(node.id, { x: cx + rx * Math.cos(ang), y: cy + ry * Math.sin(ang), node });
+      });
+    };
+    layoutArc(camp0Nodes, 250, 210, 170, 155, Math.PI * 0.58, Math.PI * 1.42);
+    layoutArc(camp1Nodes, 650, 210, 170, 155, -Math.PI * 0.42, Math.PI * 0.42);
+
+    const gEdges = svgEl("g", { opacity: "0.72" });
+    for (const e of edges) {
+      const p1 = pos.get(e.u);
+      const p2 = pos.get(e.v);
+      if (!p1 || !p2) continue;
+      const isPos = Number(e.sign || 1) > 0;
+      const stroke = isPos ? "#059669" : "#DC2626";
+      const sw = Math.min(3.6, 1.1 + Math.log1p(Number(e.count || 1)) * 0.9);
+      const line = svgEl("line", {
+        x1: p1.x.toFixed(1),
+        y1: p1.y.toFixed(1),
+        x2: p2.x.toFixed(1),
+        y2: p2.y.toFixed(1),
+        stroke,
+        "stroke-width": sw.toFixed(2),
+        ...(isPos ? {} : { "stroke-dasharray": "5 3" }),
+      });
+      const ttl = svgEl("title");
+      ttl.textContent = `${p1.node.label} ↔ ${p2.node.label}: mean s=${Number(e.mean_stance || 0).toFixed(2)} (${e.count} lượt)`;
+      line.appendChild(ttl);
+      gEdges.appendChild(line);
+    }
+    svg.appendChild(gEdges);
+
+    const gNodes = svgEl("g");
+    for (const { x, y, node } of pos.values()) {
+      const r = Math.min(13, 6 + Math.sqrt(node.deg));
+      const fill = node.camp === 0 ? "#2563EB" : "#EA580C";
+      const c = svgEl("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: r.toFixed(1), fill, stroke: "#FFFFFF", "stroke-width": "1.6" });
+      const ttl = svgEl("title");
+      ttl.textContent = `Tác giả ${node.label} (Nhóm ${node.camp}, độ ${node.deg})`;
+      c.appendChild(ttl);
+      gNodes.appendChild(c);
+      if (pos.size <= 32) {
+        const lbl = svgEl("text", { x: x.toFixed(1), y: (y + r + 11).toFixed(1), "text-anchor": "middle", fill: "#334155", "font-size": 9.5 });
+        lbl.textContent = node.label;
+        gNodes.appendChild(lbl);
+      }
+    }
+    svg.appendChild(gNodes);
+
+    const h0 = svgEl("text", { x: 250, y: 24, "text-anchor": "middle", fill: "#1D4ED8", "font-size": 12.5, "font-weight": 700 });
+    h0.textContent = `Nhóm 0 (${liveData.camp_sizes?.[0] ?? 0} người)`;
+    const h1 = svgEl("text", { x: 650, y: 24, "text-anchor": "middle", fill: "#C2410C", "font-size": 12.5, "font-weight": 700 });
+    h1.textContent = `Nhóm 1 (${liveData.camp_sizes?.[1] ?? 0} người)`;
+    svg.appendChild(h0);
+    svg.appendChild(h1);
+    if (cap) {
+      cap.textContent =
+        `Đồ thị Live từ ${fmtInt(liveData.num_threads || 1)} bài Tab 1: ${fmtInt(liveData.largest_signed_wcc_nodes)}/${fmtInt(liveData.active_graph_users)} tác giả trong WCC, ` +
+        `${fmtInt(edges.length)} cặp cạnh mạnh hiển thị (xanh = đồng thuận, đỏ đứt = đối đầu).`;
+    }
+  }
+
+  async function renderTier2LiveSession() {
+    state.tier2Corpus = "live";
+    $("corpus-vn-btn").setAttribute("aria-pressed", "false");
+    $("corpus-pheme-btn").setAttribute("aria-pressed", "false");
+    if ($("corpus-live-btn")) $("corpus-live-btn").setAttribute("aria-pressed", "true");
+    if ($("live-t2-scope-group")) $("live-t2-scope-group").hidden = false;
+    if ($("live-t2-scope-current")) $("live-t2-scope-current").setAttribute("aria-pressed", String(state.liveTier2Scope === "current"));
+    if ($("live-t2-scope-session")) $("live-t2-scope-session").setAttribute("aria-pressed", String(state.liveTier2Scope !== "current"));
+    if ($("tier2-static-fig-wrap")) $("tier2-static-fig-wrap").hidden = true;
+    if ($("tier2-live-fig-wrap")) $("tier2-live-fig-wrap").hidden = false;
+    if ($("btn-zoom-fig5")) $("btn-zoom-fig5").hidden = true;
+
+    const snaps = state.liveSessionSnapshots || [];
+    const selected = state.liveTier2Scope === "current" && snaps.length > 0 ? [snaps[snaps.length - 1]] : snaps;
+    if (selected.length === 0) {
+      renderTier2LiveSvg({ insufficient_graph: true, active_graph_users: 0, signed_strong_pairs: 0 });
+      const plainSum = $("tier2-plain-summary-text");
+      if (plainSum) {
+        clearEl(plainSum);
+        plainSum.appendChild(el("strong", {}, "Phiên Live Tab 1: "));
+        plainSum.appendChild(document.createTextNode("Hãy phân tích ít nhất 1 bài ở Tab 1 để dựng mạng người dùng trực tiếp."));
+      }
+      return;
+    }
+
+    try {
+      const m = await apiPost("/api/tier2/live_session_network", { threads: selected });
+      const activeUsers = m.active_graph_users ?? m.num_users ?? 0;
+      if ($("tier2-source-pill")) $("tier2-source-pill").textContent = `nguồn nhãn cạnh: ${m.edge_label_source || "live_session_student"}`;
+      if ($("tier2-wcc-pill")) {
+        $("tier2-wcc-pill").textContent = `WCC Live: ${fmtInt(m.largest_signed_wcc_nodes)} / ${fmtInt(activeUsers)} hoạt động (${fmtPct(m.largest_signed_wcc_ratio_active, 1)})`;
+      }
+      if (m.insufficient_graph) {
+        $("t2-q-signed").textContent = "Chưa đủ mật độ";
+        $("t2-q-sub").textContent = `${fmtInt(m.signed_strong_pairs)} cặp có dấu (cần ≥ 3)`;
+        $("t2-rwc").textContent = "—";
+        $("t2-camps").textContent = `WCC hiện tại: ${fmtInt(m.largest_signed_wcc_nodes)} người`;
+        $("t2-z-score").textContent = "—";
+        $("t2-triads").textContent = "Chưa đủ tam giác người dùng";
+        $("t2-cross-delta").textContent = "—";
+        $("t2-neg-rates").textContent = `${fmtInt(m.num_interactions)} tương tác liên người dùng`;
+      } else {
+        const sb = m.structural_balance || {};
+        const pol = m.polarization || {};
+        $("t2-q-signed").textContent = fmtNum(pol.signed_modularity, 3);
+        $("t2-q-sub").textContent = `Null live (10 perm): ${fmtNum(pol.q_signed_null_mean, 3)} (p=${Number(pol.q_signed_p_value ?? 1).toFixed(2)})`;
+        $("t2-rwc").textContent = fmtNum(pol.rwc, 4);
+        const camps = m.camp_sizes || [0, 0];
+        $("t2-camps").textContent = `${Number(pol.rwc || 0) < 0 ? "Âm = tranh luận chéo mở" : "Dương = thiên hướng khép kín"} · WCC: ${fmtInt(camps[0])} vs ${fmtInt(camps[1])}`;
+        $("t2-z-score").textContent = sb.num_triangles ? fmtSigned(sb.balance_z_score, 2) : "0 tam giác";
+        $("t2-triads").textContent = sb.num_triangles
+          ? `Davis: ${fmtPct(sb.weak_balance_ratio, 1)} (${fmtInt(sb.num_triangles)} tam giác)`
+          : "Mạng cây/ít chu trình tam giác";
+        const withinNeg = Number(pol.within_camp_neg_rate || 0);
+        const crossNeg = Number(pol.cross_camp_neg_rate || 0);
+        const deltaPp = (crossNeg - withinNeg) * 100;
+        $("t2-cross-delta").textContent = `${deltaPp >= 0 ? "+" : ""}${deltaPp.toFixed(1)} điểm %`;
+        $("t2-neg-rates").textContent = `Liên phe ${fmtPct(crossNeg, 1)} · Trong phe ${fmtPct(withinNeg, 1)}`;
+      }
+      const plainSum = $("tier2-plain-summary-text");
+      if (plainSum) {
+        clearEl(plainSum);
+        plainSum.appendChild(el("strong", {}, `Phiên Live (${fmtInt(m.num_threads || selected.length)} bài Tab 1): `));
+        plainSum.appendChild(
+          document.createTextNode(
+            m.insufficient_graph
+              ? m.insufficient_reason
+              : `Tổng hợp ${fmtInt(m.num_interactions)} tương tác từ ${fmtInt(activeUsers)} tác giả (${fmtInt(m.multi_thread_users)} người xuất hiện ≥2 bài).`
+          )
+        );
+      }
+      $("fig5-title").textContent = `Mạng Người dùng Có dấu · Phiên Live (${fmtInt(m.num_threads || selected.length)} bài Tab 1)`;
+      renderTier2LiveSvg(m);
+    } catch (err) {
+      showError(err.message);
+    }
+  }
+
   function renderTier2Corpus(corpusKey) {
+    if (corpusKey === "live") {
+      renderTier2LiveSession().catch((err) => showError(err.message));
+      return;
+    }
     state.tier2Corpus = corpusKey;
     $("corpus-vn-btn").setAttribute("aria-pressed", String(corpusKey === "vn"));
     $("corpus-pheme-btn").setAttribute("aria-pressed", String(corpusKey === "pheme"));
+    if ($("corpus-live-btn")) $("corpus-live-btn").setAttribute("aria-pressed", "false");
+    if ($("live-t2-scope-group")) $("live-t2-scope-group").hidden = true;
+    if ($("tier2-static-fig-wrap")) $("tier2-static-fig-wrap").hidden = false;
+    if ($("tier2-live-fig-wrap")) $("tier2-live-fig-wrap").hidden = true;
+    if ($("btn-zoom-fig5")) $("btn-zoom-fig5").hidden = false;
 
     if (!state.tier2Data) return;
     const corp = state.tier2Data.corpora[corpusKey];
@@ -3017,8 +3410,8 @@
             const curSum = updatedLarge.semantic_understanding.summary_vi || "";
             if (curSum) {
               updatedLarge.semantic_understanding.summary_vi = curSum.replace(
-                /Chủ đề chính:\s*[^.(]+\s*\(độ tin cậy\s*[0-9.,]+%\)/,
-                `Chủ đề chính: ${pTopic} (độ tin cậy ${pPct})`
+                /(?:Chủ đề chính|Primary topic):\s*[^.(]+\s*\((?:độ tin cậy|confidence)\s*[0-9.,]+%\)|Chủ đề\s+"[^"]+"/i,
+                `Chủ đề "${pTopic}" (${pPct})`
               );
               updatedLarge.semantic_understanding.summary =
                 updatedLarge.semantic_understanding.summary_vi;
@@ -3089,7 +3482,7 @@
       const effectiveText = rawLinesInput || state.megaUploadedTxt || "";
       if (!effectiveText) {
         rawLinesEl.setAttribute("aria-invalid", "true");
-        showError("Vui lòng dán link bài báo (VnExpress, Dân Trí, Tuổi Trẻ, VietnamNet...), dán nội dung bình luận hoặc chọn tệp (.txt, .json).");
+        showError("Vui lòng dán link báo Việt Nam (VnExpress, Dân Trí, Tuổi Trẻ), báo quốc tế (The Guardian, Hacker News, VnExpress EN), link Reddit, dán nội dung bình luận hoặc chọn tệp (.txt, .json).");
         rawLinesEl.focus();
         return;
       }
@@ -3286,6 +3679,49 @@
 
     $("corpus-vn-btn").addEventListener("click", () => renderTier2Corpus("vn"));
     $("corpus-pheme-btn").addEventListener("click", () => renderTier2Corpus("pheme"));
+    if ($("corpus-live-btn")) {
+      $("corpus-live-btn").addEventListener("click", () => renderTier2Corpus("live"));
+    }
+    if ($("live-t2-scope-current")) {
+      $("live-t2-scope-current").addEventListener("click", () => {
+        state.liveTier2Scope = "current";
+        renderTier2Corpus("live");
+      });
+    }
+    if ($("live-t2-scope-session")) {
+      $("live-t2-scope-session").addEventListener("click", () => {
+        state.liveTier2Scope = "session";
+        renderTier2Corpus("live");
+      });
+    }
+    if ($("btn-close-tier2-bridge")) {
+      $("btn-close-tier2-bridge").addEventListener("click", () => {
+        state.tier2BridgeData = null;
+        renderTier2BridgeCard(null);
+      });
+    }
+    if ($("btn-bridge-to-tier2")) {
+      $("btn-bridge-to-tier2").addEventListener("click", async () => {
+        const payload = state.currentPayload;
+        if (!payload) return;
+        const meta = payload.meta || {};
+        if (typeof state.activateTabFn === "function") {
+          state.activateTabFn("tier2", false);
+        }
+        if (state.tier1Mode === "real" && !meta.is_synthetic_fallback && meta.cascade_id) {
+          try {
+            const bridge = await apiGet(`/api/tier2/thread_bridge?id=${encodeURIComponent(meta.cascade_id)}`);
+            renderTier2BridgeCard(bridge);
+            renderTier2Corpus("vn");
+          } catch (err) {
+            showError(err.message);
+          }
+        } else {
+          renderTier2BridgeCard(null);
+          renderTier2Corpus("live");
+        }
+      });
+    }
 
     // Graph zoom, fit, drag-pan & fullscreen modal controls
     const inlineVp = document.querySelector("#panel-tier1 .graph-stage-card .svg-viewport");

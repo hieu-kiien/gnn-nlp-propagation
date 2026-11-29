@@ -1,0 +1,71 @@
+{
+  "rumoureval_sdqc": {
+    "rumoureval_json": "C:\\Users\\hieuk\\AppData\\Local\\Temp\\tmp1ki0tg7y.json",
+    "num_samples": 1675,
+    "sdqc_distribution": {
+      "support": 104,
+      "deny": 100,
+      "query": 66,
+      "comment": 1405
+    },
+    "labels": [
+      "support",
+      "neutral",
+      "oppose"
+    ],
+    "macro_f1": 0.2824894430238481,
+    "accuracy": 0.3946268656716418,
+    "cohen_kappa_unweighted": 0.03031600582341354,
+    "pearson_r": 0.17668782263969326,
+    "spearman_r": 0.16756271158642086,
+    "confusion_matrix": [
+      [
+        40,
+        51,
+        13
+      ],
+      [
+        511,
+        567,
+        393
+      ],
+      [
+        19,
+        27,
+        54
+      ]
+    ]
+  },
+  "meta": {
+    "teacher_backend": "debagreement",
+    "model_name": "Jiyog/roberta-base-debagreement",
+    "context_mode": "parent",
+    "num_scored_replies": 1675,
+    "platform_counts": {
+      "twitter": 1010,
+      "reddit": 665
+    },
+    "resolved_label_order": {
+      "support": 2,
+      "neutral": 1,
+      "oppose": 0
+    },
+    "calibration_probe_probs": [
+      [
+        0.003755,
+        0.002837,
+        0.993408
+      ],
+      [
+        0.017411,
+        0.976025,
+        0.006564
+      ],
+      [
+        0.989658,
+        0.00477,
+        0.005572
+      ]
+    ]
+  }
+}

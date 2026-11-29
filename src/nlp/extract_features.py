@@ -48,6 +48,7 @@ from src.nlp.dual_edge_scorer import (
     _has_hf_weight_files,
     _inspect_pair_tokenizer,
     _normalize_nfc,
+    _should_use_fp16_amp,
     _truncate_head_tail,
     encode_cross_encoder_batch,
     load_tokenizer_safe,
@@ -119,7 +120,7 @@ def encode_node_embeddings(
 
     target_device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
     _freeze_module(encoder).to(target_device)
-    use_amp = target_device.type == "cuda"
+    use_amp = _should_use_fp16_amp(target_device)
     dp_ok = _can_use_dataparallel(target_device, use_multi_gpu) and isinstance(
         encoder, torch.nn.Module
     )
@@ -288,7 +289,7 @@ def encode_edges_with_cross_encoder(
     eff_lang = str(lang or getattr(cross_encoder, "lang", "vi") or "vi")
     target_device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
     _freeze_module(cross_encoder).to(target_device)
-    use_amp = target_device.type == "cuda"
+    use_amp = _should_use_fp16_amp(target_device)
     prev_amp = getattr(cross_encoder, "_amp_enabled", False)
     cross_encoder._amp_enabled = bool(use_amp)
 

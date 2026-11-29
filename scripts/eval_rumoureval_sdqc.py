@@ -26,7 +26,14 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from scripts.compute_kappa import evaluate_rumoureval_sdqc
-from src.nlp.dual_edge_scorer import MDEBERTA_NLI_MODEL_NAME, NLIStanceTeacherScorer
+from src.nlp.dual_edge_scorer import (
+    DEBAGREEMENT_STANCE_MODEL_NAME,
+    MDEBERTA_NLI_MODEL_NAME,
+    QWEN3_DEFAULT_MODEL_NAME,
+    DebagreementStanceTeacherScorer,
+    NLIStanceTeacherScorer,
+    Qwen3TargetAwareTeacherScorer,
+)
 
 RUMOUREVAL_FIGSHARE_URL = "https://ndownloader.figshare.com/files/16188500"
 RUMOUREVAL_ARCHIVE_NAME = "rumoureval2019.tar.bz2"
@@ -357,27 +364,51 @@ def evaluate_nli_on_rumoureval(
     pairs: Sequence[Mapping[str, Any]],
     *,
     scorer: Any | None = None,
-    model_name: str = MDEBERTA_NLI_MODEL_NAME,
+    teacher_backend: str = "dual_nli",
+    model_name: str | None = None,
     batch_size: int = 32,
     output_json: Path = Path("results/results_rumoureval_sdqc.json"),
     predictions_json: Path | None = None,
     context_mode: str = "root",
+    load_in_4bit: bool = False,
 ) -> dict[str, Any]:
-    """Score `(parent_text, reply_text)` pairs with NLI verbalizer and evaluate SDQC metrics."""
+    """Score `(parent_text, reply_text)` pairs with a Stance Teacher and evaluate SDQC metrics."""
     if not pairs:
         raise ValueError("Cannot evaluate RumourEval SDQC on an empty pair list")
     if context_mode not in {"parent", "root"}:
         raise ValueError(f"Unsupported context_mode={context_mode!r}; expected 'parent' or 'root'")
+    if teacher_backend not in {"dual_nli", "debagreement", "qwen3"}:
+        raise ValueError(f"Unsupported teacher_backend={teacher_backend!r}")
 
-    active_scorer = (
-        scorer
-        if scorer is not None
-        else NLIStanceTeacherScorer(
-            model_name_or_path=model_name,
+    if model_name is None:
+        if teacher_backend == "debagreement":
+            resolved_model_name = DEBAGREEMENT_STANCE_MODEL_NAME
+        elif teacher_backend == "qwen3":
+            resolved_model_name = QWEN3_DEFAULT_MODEL_NAME
+        else:
+            resolved_model_name = MDEBERTA_NLI_MODEL_NAME
+    else:
+        resolved_model_name = str(model_name)
+
+    if scorer is not None:
+        active_scorer = scorer
+    elif teacher_backend == "debagreement":
+        active_scorer = DebagreementStanceTeacherScorer(
+            model_name_or_path=resolved_model_name,
+            lang="en",
+        )
+    elif teacher_backend == "qwen3":
+        active_scorer = Qwen3TargetAwareTeacherScorer(
+            model_name_or_path=resolved_model_name,
+            lang="en",
+            load_in_4bit=load_in_4bit,
+        )
+    else:
+        active_scorer = NLIStanceTeacherScorer(
+            model_name_or_path=resolved_model_name,
             lang="en",
             use_stance_verbalizer=True,
         )
-    )
 
     u_texts = [
         str(p.get("root_text") if context_mode == "root" and p.get("root_text") else p.get("parent_text") or "")
@@ -389,7 +420,7 @@ def evaluate_nli_on_rumoureval(
         v_texts,
         batch_size=int(batch_size),
         lang="en",
-        use_stance_verbalizer=True,
+        use_stance_verbalizer=(teacher_backend == "dual_nli"),
     )
     s_arr = out["s_uv"]
     labels_arr = out.get("pred_label") or []
@@ -426,17 +457,28 @@ def evaluate_nli_on_rumoureval(
         finally:
             tmp_path.unlink(missing_ok=True)
 
+    meta_block: dict[str, Any] = {
+        "teacher_backend": teacher_backend,
+        "model_name": str(resolved_model_name),
+        "context_mode": context_mode,
+        "num_scored_replies": len(scored_items),
+        "platform_counts": {
+            "twitter": sum(1 for x in scored_items if x["platform"] == "twitter"),
+            "reddit": sum(1 for x in scored_items if x["platform"] == "reddit"),
+        },
+    }
+    if hasattr(active_scorer, "support_idx"):
+        meta_block["resolved_label_order"] = {
+            "support": int(active_scorer.support_idx),
+            "neutral": int(active_scorer.neutral_idx),
+            "oppose": int(active_scorer.oppose_idx),
+        }
+    if getattr(active_scorer, "calibration_probe_probs", None) is not None:
+        meta_block["calibration_probe_probs"] = active_scorer.calibration_probe_probs
+
     payload = {
         "rumoureval_sdqc": metrics,
-        "meta": {
-            "model_name": str(model_name),
-            "context_mode": context_mode,
-            "num_scored_replies": len(scored_items),
-            "platform_counts": {
-                "twitter": sum(1 for x in scored_items if x["platform"] == "twitter"),
-                "reddit": sum(1 for x in scored_items if x["platform"] == "reddit"),
-            },
-        },
+        "meta": meta_block,
     }
     out_path = Path(output_json)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -447,10 +489,16 @@ def evaluate_nli_on_rumoureval(
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(description="Evaluate NLI Stance Teacher on RumourEval-2019 SDQC.")
+    parser = argparse.ArgumentParser(description="Evaluate Stance Teacher on RumourEval-2019 SDQC.")
     parser.add_argument("--data-dir", type=Path, default=Path("data/raw/rumoureval2019"))
     parser.add_argument("--split", choices=sorted(_SPLIT_KEY_FILENAMES.keys()), default="test")
-    parser.add_argument("--model-name", type=str, default=MDEBERTA_NLI_MODEL_NAME)
+    parser.add_argument(
+        "--teacher-backend",
+        choices=("dual_nli", "debagreement", "qwen3"),
+        default="dual_nli",
+    )
+    parser.add_argument("--model-name", type=str, default=None)
+    parser.add_argument("--load-in-4bit", action="store_true")
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--max-samples", type=int, default=None)
     parser.add_argument("--context-mode", choices=("root", "parent"), default="root")
@@ -469,11 +517,13 @@ def main() -> None:
         pairs = pairs[: max(1, int(args.max_samples))]
     result = evaluate_nli_on_rumoureval(
         pairs,
+        teacher_backend=args.teacher_backend,
         model_name=args.model_name,
         batch_size=args.batch_size,
         output_json=args.output_json,
         predictions_json=args.predictions_json,
         context_mode=args.context_mode,
+        load_in_4bit=bool(args.load_in_4bit),
     )
     print(json.dumps(result, indent=2, ensure_ascii=False))
 

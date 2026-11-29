@@ -1,0 +1,36 @@
+{
+  "two_tier_readiness": {
+    "parquet_dir": "data\\interim\\en_debate",
+    "num_cascades": 200,
+    "num_nodes": 22979,
+    "num_edges": 22779,
+    "num_valid_author_nodes": 22974,
+    "num_unique_authors": 8153,
+    "multi_thread_users": 1390,
+    "multi_thread_user_ratio": 0.1704893904084386,
+    "multi_thread_nodes_share": 0.46200052232959,
+    "num_valid_user_interaction_edges": 22641,
+    "num_directed_user_pairs": 16263,
+    "date_min_utc": "2026-11-08T15:05:06+00:00",
+    "date_max_utc": "2026-11-28T19:46:39+00:00"
+  },
+  "raw_contraction_audit": {
+    "threads_evaluated": 208,
+    "kept_in_prune": 195,
+    "kept_in_contract": 200,
+    "rescued_by_contract": 6,
+    "mean_replies_prune": 112.06153846153846,
+    "mean_replies_contract": 113.895,
+    "mean_depth_prune": 10.938461538461539,
+    "mean_depth_contract": 11.02,
+    "total_contracted_nodes": 439,
+    "total_relinked_edges": 556,
+    "total_truncated_orphans": 160,
+    "total_stance_inversion_risk_edges": 555,
+    "opaque_deleted_relink_rate": 0.9982014388489209,
+    "early_k_jaccard_node_overlap": 0.9501970134753657,
+    "early_k_parent_mismatch_rate": 0.0,
+    "raw_jsonl_path": "data\\raw\\en_debate_raw.jsonl",
+    "lang": "en"
+  }
+}
