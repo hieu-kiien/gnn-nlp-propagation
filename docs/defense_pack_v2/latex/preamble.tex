@@ -1,0 +1,43 @@
+% ==============================================================================
+% SIC-AI CAPSTONE PROJECT REPORT - PREAMBLE CONFIGURATION
+% ==============================================================================
+
+% IEEE Bibliography via BibLaTeX & Biber
+\usepackage[
+    backend=biber,
+    style=ieee,
+    sorting=none,
+    doi=true,
+    isbn=false,
+    url=false
+]{biblatex}
+\addbibresource{references.bib}
+
+% Additional Layout & Table Utilities
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{makecell}
+\usepackage{xspace}
+
+% Hyperref Setup with Samsung Corporate Palette
+\usepackage{hyperref}
+\def\UrlBreaks{\do\/\do-\do_\do.\do:\do=}
+\Urlmuskip=0mu plus 1mu
+\hypersetup{
+    colorlinks=true,
+    linkcolor=SamsungBlue,
+    citecolor=SamsungBlue,
+    filecolor=SamsungBlue,
+    urlcolor=SamsungBlue,
+    pdfauthor={Vũ Hiếu Kiên, Vũ Ngọc Anh Thuyên},
+    pdftitle={\projectTitle},
+    pdfsubject={\reportType\ - \programName},
+    pdfkeywords={Samsung Innovation Campus, AI Course, Graph Neural Networks, Signed Networks, SBi-FAGAT, Opinion Polarization, Information Propagation}
+}
+
+% Additional Utility Macros
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\abbr}[2]{\textbf{#1} (#2)}
+\newcommand{\measured}{\textcolor{SamsungBlue}{\textbf{[MEASURED]}}\xspace}
+\newcommand{\projected}{\textcolor{orange!80!black}{\textbf{[V2 PROJECTED]}}\xspace}
+\emergencystretch 3em

@@ -1,0 +1,565 @@
+\chapter{Results}
+\label{chap:results}
+
+\section{Data Preprocessing}
+\label{sec:data_preprocessing}
+
+Preprocessing enforces strict chronological causality, zero Val/Test contamination, and post-crawl structural audit transparency across both corpora:
+
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Two-Pass Path Contraction Audit} (\nolinkurl{contraction_eval_vn.json}): Evaluating \nolinkurl{compare_prune_vs_contract_on_threads} across all $1{,}500$ reconstructed VN cascades measures preservation of conversational continuity. Because raw pre-filter Arctic Shift checkpoints are excluded from processed storage (crawl-time pruning already removed \texttt{[deleted]}/\texttt{[removed]}/bot shells), post-crawl auditing contracts $34$ surviving short filler bridge nodes and relinks $35$ child edges ($0$ truncated orphans, $0$ stance-inversion risk edges), maintaining $0.9922$ early-$K$ node Jaccard overlap ($0.00034$ parent mismatch rate) against \texttt{prune}. On live/unfiltered Reddit threads, however, Path Contraction rescues deep reply subtrees behind deleted interior anchors while preserving short stance declarations (\texttt{"Đồng ý"}, \texttt{"Phản đối"}).
+    \item \textbf{PHEME Zero-Row Embedding Filter:} Prior to Tier~2 macro network construction on PHEME, $24{,}354$ posts belonging to filtered shallow threads ($N_{\text{reply}} < 15$, which lack extracted embeddings in \texttt{nlp\_features.pt}) are explicitly filtered out so downstream macro signed link models never ingest zero-vector features.
+    \item \textbf{Salted Pseudonymization \& Split Isolation:} Author IDs are hashed with SHA-256 and topic splits (\texttt{topic\_splits.json}) partition VN ($1{,}050/225/225$) across $1{,}496$ heuristic $30$-day TF-IDF topic clusters ($\cos \ge 0.30$) and PHEME ($1{,}786/544/334$) strictly across the $9$ disjoint news events.
+\end{itemize}
+
+\section{Exploratory Data Analysis (EDA)}
+\label{sec:eda}
+
+Table~\ref{tab:corpus_spec} presents complete verified corpus statistics across Vietnamese Reddit and English PHEME. Vietnamese threads exhibit nearly double the typical length of PHEME threads (median $44.0$ vs.\ $20.0$ replies) and $18.7\times$ longer median lifespan ($95.22$\,h vs.\ $5.09$\,h), accompanied by higher mean future polarization ($y_{\text{polar}} = 0.0982 \pm 0.0396$ vs.\ $0.0719 \pm 0.0464$) and positive parent--child signed assortativity ($0.0389$ vs.\ $0.0020$).
+
+\begin{table}[htbp]
+    \centering
+    \caption[Corpus Exploratory Data Analysis (VN Reddit vs.\ PHEME)]{Corpus Exploratory Data Analysis (\nolinkurl{results_dataset_eda_vn.json} \& \nolinkurl{results_dataset_eda_pheme.json})}
+    \label{tab:corpus_spec}
+    \renewcommand{\arraystretch}{1.25}
+    \small
+    \begin{tabularx}{\textwidth}{l c c}
+        \toprule
+        \textbf{Statistic / Cohort Property} & \textbf{VN Reddit (Arctic Shift)} & \textbf{PHEME (Tier-2A Reduced)} \\
+        \midrule
+        Observation Horizon $K$ / Min Replies & $K=20$ / $N_{\text{reply}} \ge 25$ & $K=10$ / $N_{\text{reply}} \ge 15$ \\
+        Raw $\to$ Eligible Cascades & $1{,}500 \to 1{,}500$ ($100\%$) & $6{,}425 \to 2{,}664$ ($41.5\%$) \\
+        Total Nodes / Reply Edges & $87{,}820$ / $86{,}320$ & $101{,}342$ / $94{,}917$ \\
+        Topic Clusters / Disjoint Events & $1{,}496$ heuristic clusters & $9$ verified news events \\
+        Train / Val / Test Split Counts & $1{,}050$ / $225$ / $225$ & $1{,}786$ / $544$ / $334$ \\
+        Eligible Replies (Median / Mean / P90) & $44.0$ / $57.55$ / $106.0$ & $20.0$ / $27.90$ / $45.0$ \\
+        Median / Mean Lifespan (Hours) & $95.22$ / $674.89$ & $5.09$ / $22.11$ \\
+        Target $y_{\text{size}}$ (Mean $\pm$ Std) & $3.9240 \pm 0.4993$ & $3.2273 \pm 0.4467$ \\
+        Future $y_{\text{polar}}$ (Mean $\pm$ Std) & $0.0982 \pm 0.0396$ & $0.0719 \pm 0.0464$ \\
+        Bimodality Coeff.\ / Signed Assortativity & $0.3605$ / $0.0389$ & $0.4297$ / $0.0020$ \\
+        Early-$K$ Persistence $r$ / $\rho$ ($y_{\text{polar}}$) & $0.0217$ / $0.0363$ & $0.3310$ / $0.3951$ \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Crucially, the unlearned \textbf{Early-$K$ Persistence} baseline exposes a fundamental contrast between corpora: on VN, the first $20$ comments carry almost zero linear correlation with future ($t > 20$) polarization ($r = 0.0217$, $\rho = 0.0363$, $R^2_{\text{polar}} = -3.1986$), whereas on rapid breaking-news PHEME cascades, the first $10$ comments already retain moderate rank signal ($r = 0.3310$, $\rho = 0.3951$).
+
+\textbf{Observational Early Coupling \& Gate Interpretability:} Across VN Test ($N=225$), early hostility correlates positively with final cascade size ($\rho = 0.2128$, $r = 0.2044$) and early stance standard deviation correlates weakly with future polarization ($\rho = 0.1416$); on PHEME Test ($N=334$), both early hostility--size ($\rho = 0.2024$) and early stance dispersion--polarization ($\rho = 0.3198$) are markedly stronger, alongside hostile vs.\ low-conflict regime separation ($121$ vs.\ $204$ cascades on PHEME vs.\ $1$ vs.\ $75$ on VN). Figures~\ref{fig:umap_pairs} and~\ref{fig:heatmap_pairs} visualize learned \texttt{SBi-FAGAT} node embeddings (UMAP) and directional attention gates $|\gamma_{uv}|$, showing sharper segregation of opposing root-aligned branches than unipolar \texttt{StandardGCN} and $1.72\times$--$2.07\times$ higher mean $|\gamma_{uv}|$ on top-3 trigger edges ($0.0871$ vs.\ $0.0507$ on VN; $0.0592$ vs.\ $0.0286$ on PHEME).
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{figures/vn_fig1_umap.pdf}
+        \caption{Vietnamese Reddit Test UMAP}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{figures/pheme_fig1_umap.pdf}
+        \caption{English PHEME Test UMAP}
+    \end{subfigure}
+    \caption{UMAP Projections of \texttt{StandardGCN} vs.\ \texttt{SBi-FAGAT} Node Representations Colored by Root-Aligned Stance Polarity.}
+    \label{fig:umap_pairs}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{figures/vn_fig3_heatmap.pdf}
+        \caption{Vietnamese Trigger Edge Gates ($|\gamma_{uv}|$)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{figures/pheme_fig3_heatmap.pdf}
+        \caption{PHEME Trigger Edge Gates ($|\gamma_{uv}|$)}
+    \end{subfigure}
+    \caption{Cascade Discourse Gate Heatmaps Highlighting High-Magnitude Opposition Triggers Detected by \texttt{SBi-FAGAT}.}
+    \label{fig:heatmap_pairs}
+\end{figure}
+
+\section{Modeling}
+\label{sec:modeling}
+
+\subsection{Tier 1 Five-Seed Multi-Protocol Benchmarks (17 Models)}
+\label{sec:tier1_benchmarks}
+
+Tables~\ref{tab:main_vn}--\ref{tab:cross_split_stress} report the full five-seed results (\texttt{[42, 100, 2024, 777, 999]}) across all 17 models on VN Canonical ($K=20$), VN Split Stress Tests (Temporal Holdout and Embedding-Cluster), PHEME Inductive ($K=10$), and PHEME 5-Fold Leave-One-Event-Out (LOO). All neural models use matched capacity ($d=64$); to guarantee strict capacity and input-feature parity on the cached $768$-D SpanPool and 2D edge tensors, \texttt{CasCN} and \texttt{CasFlow} are implemented as matched-capacity adapted proxies (without generative VAE or normalizing-flow sampling in \texttt{CasFlow}), and similarly \texttt{SiGAT} in Tier~2 uses four directed one-hop signed attention channels. Chronological pre-root user history ($t_{\text{edge}} < t_{\text{root}}$, \texttt{cascade\_id != cid} --- restricted to Train on the Train split, Train $\cup$ Val on Val, and pre-root corpus history on Test; noted as a transductive-history caveat for strict Train-only re-isolation) is attached to \texttt{EarlyCascadeDataset} via \texttt{include\_tier2\_prior=True} and consumed only by \texttt{SBiFAGAT + Tier2Prior} and \texttt{CasFlow}'s prior branch, whereas \texttt{Ridge}, \texttt{LightGBM}, standalone \texttt{SBiFAGAT}, and all remaining Tier~1 baselines operate strictly on early-$K$ signals and ignore \texttt{tier2\_user\_prior}.
+
+\begin{table}[htbp]
+    \centering
+    \caption[VN Canonical ($K=20$) 5-Seed Benchmark]{VN Canonical ($K=20$, $N_{\text{test}}=225$) 5-Seed Benchmark (\nolinkurl{results_main_vn.json})}
+    \label{tab:main_vn}
+    \renewcommand{\arraystretch}{1.15}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{lcccccc}
+        \toprule
+        \textbf{Model} & \textbf{MSLE} $\downarrow$ & \textbf{$R^2_{\text{size}}$} $\uparrow$ & \textbf{RMSE} $\downarrow$ & \textbf{$R^2_{\text{polar}}$} $\uparrow$ & \textbf{Pearson $r$} $\uparrow$ & \textbf{Spearman $\rho$} $\uparrow$ \\
+        \midrule
+        Early-K Persistence            & $0.2285 \pm 0.0000$ & $-0.0232 \pm 0.0000$ & $0.0788 \pm 0.0000$ & $-3.1986 \pm 0.0000$ & $0.0217 \pm 0.0000$ & $0.0363 \pm 0.0000$ \\
+        Calibrated Early-K Persistence & $0.1627 \pm 0.0000$ & $0.2714 \pm 0.0000$  & $0.0388 \pm 0.0000$ & $-0.0175 \pm 0.0000$ & $0.0217 \pm 0.0000$ & $0.0363 \pm 0.0000$ \\
+        Ridge                          & $\mathbf{0.1538 \pm 0.0000}$ & $\mathbf{0.3115 \pm 0.0000}$ & $0.0374 \pm 0.0000$ & $0.0560 \pm 0.0000$  & $0.2523 \pm 0.0000$ & $0.2360 \pm 0.0000$ \\
+        LightGBM                       & $0.1568 \pm 0.0021$ & $0.2981 \pm 0.0096$  & $0.0383 \pm 0.0006$ & $0.0095 \pm 0.0316$  & $0.1968 \pm 0.0311$ & $0.1113 \pm 0.0320$ \\
+        \midrule
+        TextMLP                        & $0.1581 \pm 0.0056$ & $0.2923 \pm 0.0252$  & $0.0372 \pm 0.0003$ & $0.0648 \pm 0.0176$  & $0.2786 \pm 0.0247$ & $0.2447 \pm 0.0174$ \\
+        TemporalStanceMLP              & $0.1545 \pm 0.0062$ & $0.3084 \pm 0.0280$  & $0.0371 \pm 0.0003$ & $0.0695 \pm 0.0154$  & $0.2838 \pm 0.0182$ & $0.2246 \pm 0.0181$ \\
+        StandardGCN                    & $0.1555 \pm 0.0042$ & $0.3040 \pm 0.0186$  & $0.0374 \pm 0.0003$ & $0.0532 \pm 0.0171$  & $0.2451 \pm 0.0262$ & $0.2016 \pm 0.0249$ \\
+        StandardGATv2                  & $0.1558 \pm 0.0084$ & $0.3027 \pm 0.0376$  & $0.0373 \pm 0.0004$ & $0.0612 \pm 0.0216$  & $0.2678 \pm 0.0232$ & $0.2161 \pm 0.0267$ \\
+        EdgeGATv2                      & $0.1553 \pm 0.0064$ & $0.3048 \pm 0.0286$  & $0.0371 \pm 0.0003$ & $0.0695 \pm 0.0167$  & $0.2771 \pm 0.0332$ & $0.2113 \pm 0.0259$ \\
+        BiEdgeGATv2                    & $0.1590 \pm 0.0068$ & $0.2884 \pm 0.0307$  & $0.0370 \pm 0.0007$ & $0.0752 \pm 0.0364$  & $0.2931 \pm 0.0389$ & $0.2507 \pm 0.0262$ \\
+        FAGCN                          & $0.1585 \pm 0.0048$ & $0.2905 \pm 0.0217$  & $0.0374 \pm 0.0005$ & $0.0569 \pm 0.0265$  & $0.2673 \pm 0.0365$ & $0.2193 \pm 0.0251$ \\
+        BiGCN                          & $0.1601 \pm 0.0078$ & $0.2831 \pm 0.0349$  & $0.0371 \pm 0.0005$ & $0.0702 \pm 0.0264$  & $0.2972 \pm 0.0189$ & $0.2187 \pm 0.0055$ \\
+        FriedkinJohnsen                & $0.1563 \pm 0.0079$ & $0.3004 \pm 0.0355$  & $\mathbf{0.0368 \pm 0.0002}$ & $\mathbf{0.0825 \pm 0.0105}$ & $\mathbf{0.3039 \pm 0.0191}$ & $\mathbf{0.2514 \pm 0.0227}$ \\
+        CasCN (Proxy)                  & $0.1551 \pm 0.0092$ & $0.3056 \pm 0.0414$  & $0.0371 \pm 0.0006$ & $0.0674 \pm 0.0291$  & $0.2745 \pm 0.0434$ & $0.2269 \pm 0.0236$ \\
+        CasFlow (Proxy)                & $0.1585 \pm 0.0052$ & $0.2902 \pm 0.0231$  & $0.0375 \pm 0.0003$ & $0.0501 \pm 0.0145$  & $0.2471 \pm 0.0161$ & $0.2067 \pm 0.0132$ \\
+        \textbf{SBiFAGAT}              & $0.1543 \pm 0.0040$ & $0.3090 \pm 0.0177$  & $0.0370 \pm 0.0001$ & $0.0761 \pm 0.0060$  & $0.2924 \pm 0.0116$ & $0.2448 \pm 0.0142$ \\
+        \textbf{SBiFAGAT + Tier2Prior} & $0.1599 \pm 0.0056$ & $0.2842 \pm 0.0252$  & $0.0371 \pm 0.0004$ & $0.0680 \pm 0.0203$  & $0.2868 \pm 0.0228$ & $0.2297 \pm 0.0261$ \\
+        \bottomrule
+    \end{tabular}%
+    }
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \caption[PHEME Inductive ($K=10$) 5-Seed Benchmark]{PHEME Inductive ($K=10$, $N_{\text{test}}=334$) 5-Seed Benchmark (\nolinkurl{results_main_pheme.json})}
+    \label{tab:main_pheme}
+    \renewcommand{\arraystretch}{1.15}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{lcccccc}
+        \toprule
+        \textbf{Model} & \textbf{MSLE} $\downarrow$ & \textbf{$R^2_{\text{size}}$} $\uparrow$ & \textbf{RMSE} $\downarrow$ & \textbf{$R^2_{\text{polar}}$} $\uparrow$ & \textbf{Rumor Acc.} $\uparrow$ & \textbf{Macro-F1} $\uparrow$ \\
+        \midrule
+        Early-K Persistence            & $0.1166 \pm 0.0000$ & $-0.0999 \pm 0.0000$ & $0.0562 \pm 0.0000$ & $-0.3022 \pm 0.0000$ & -- & -- \\
+        Calibrated Early-K Persistence & $0.1120 \pm 0.0000$ & $-0.0560 \pm 0.0000$ & $0.0469 \pm 0.0000$ & $0.0903 \pm 0.0000$  & $0.4641 \pm 0.0000$ & $0.1585 \pm 0.0000$ \\
+        Ridge                          & $0.0985 \pm 0.0000$ & $0.0714 \pm 0.0000$  & $0.0452 \pm 0.0000$ & $0.1570 \pm 0.0000$  & $0.5629 \pm 0.0000$ & $\mathbf{0.4148 \pm 0.0000}$ \\
+        LightGBM                       & $0.0999 \pm 0.0028$ & $0.0575 \pm 0.0261$  & $\mathbf{0.0451 \pm 0.0001}$ & $\mathbf{0.1599 \pm 0.0055}$ & $0.5778 \pm 0.0112$ & $0.3912 \pm 0.0090$ \\
+        \midrule
+        TextMLP                        & $\mathbf{0.0970 \pm 0.0034}$ & $\mathbf{0.0853 \pm 0.0323}$ & $0.0472 \pm 0.0004$ & $0.0788 \pm 0.0140$  & $0.5731 \pm 0.0758$ & $0.3347 \pm 0.0389$ \\
+        TemporalStanceMLP              & $0.0985 \pm 0.0025$ & $0.0712 \pm 0.0240$  & $0.0469 \pm 0.0010$ & $0.0922 \pm 0.0379$  & $0.5832 \pm 0.0766$ & $0.3075 \pm 0.0987$ \\
+        StandardGCN                    & $0.1040 \pm 0.0086$ & $0.0193 \pm 0.0807$  & $0.0482 \pm 0.0013$ & $0.0407 \pm 0.0541$  & $0.5844 \pm 0.0643$ & $0.3360 \pm 0.0384$ \\
+        StandardGATv2                  & $0.0988 \pm 0.0074$ & $0.0680 \pm 0.0696$  & $0.0475 \pm 0.0004$ & $0.0681 \pm 0.0156$  & $0.5916 \pm 0.0860$ & $0.3197 \pm 0.0370$ \\
+        EdgeGATv2                      & $0.1053 \pm 0.0129$ & $0.0071 \pm 0.1218$  & $0.0470 \pm 0.0010$ & $0.0882 \pm 0.0383$  & $0.6198 \pm 0.0805$ & $0.3374 \pm 0.0527$ \\
+        BiEdgeGATv2                    & $0.1044 \pm 0.0134$ & $0.0155 \pm 0.1262$  & $0.0467 \pm 0.0009$ & $0.0986 \pm 0.0363$  & $0.5994 \pm 0.1130$ & $0.3414 \pm 0.0492$ \\
+        FAGCN                          & $0.0998 \pm 0.0060$ & $0.0591 \pm 0.0570$  & $0.0476 \pm 0.0005$ & $0.0653 \pm 0.0212$  & $0.5389 \pm 0.0411$ & $0.3019 \pm 0.0519$ \\
+        BiGCN                          & $0.1044 \pm 0.0082$ & $0.0156 \pm 0.0770$  & $0.0475 \pm 0.0007$ & $0.0690 \pm 0.0279$  & $0.6240 \pm 0.0896$ & $0.3197 \pm 0.0904$ \\
+        FriedkinJohnsen                & $0.1008 \pm 0.0077$ & $0.0497 \pm 0.0729$  & $0.0473 \pm 0.0012$ & $0.0766 \pm 0.0486$  & $0.5766 \pm 0.0958$ & $0.3168 \pm 0.0659$ \\
+        CasCN (Proxy)                  & $0.1036 \pm 0.0037$ & $0.0233 \pm 0.0349$  & $0.0476 \pm 0.0002$ & $0.0639 \pm 0.0068$  & $0.5431 \pm 0.0869$ & $0.2893 \pm 0.0731$ \\
+        CasFlow (Proxy)                & $0.1112 \pm 0.0088$ & $-0.0487 \pm 0.0830$ & $0.0466 \pm 0.0011$ & $0.1019 \pm 0.0416$  & $0.5593 \pm 0.0854$ & $0.3244 \pm 0.0416$ \\
+        \textbf{SBiFAGAT}              & $0.0987 \pm 0.0053$ & $0.0693 \pm 0.0502$  & $0.0471 \pm 0.0007$ & $0.0826 \pm 0.0259$  & $\mathbf{0.6341 \pm 0.0461}$ & $0.3405 \pm 0.0333$ \\
+        \textbf{SBiFAGAT + Tier2Prior} & $0.1015 \pm 0.0059$ & $0.0427 \pm 0.0554$  & $0.0465 \pm 0.0004$ & $0.1070 \pm 0.0168$  & $0.6269 \pm 0.0567$ & $0.3253 \pm 0.0417$ \\
+        \bottomrule
+    \end{tabular}%
+    }
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \caption{Cross-Split Stress Tests: VN Temporal Holdout, VN Embedding-Cluster, and PHEME 5-Fold LOO (Representative Key Models)}
+    \label{tab:cross_split_stress}
+    \renewcommand{\arraystretch}{1.15}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{lcccccc}
+        \toprule
+        \textbf{Model} & \multicolumn{2}{c}{\textbf{VN Temporal Holdout}} & \multicolumn{2}{c}{\textbf{VN Embedding-Cluster}} & \multicolumn{2}{c}{\textbf{PHEME 5-Fold Event-LOO}} \\
+        \cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}
+        & $R^2_{\text{size}}$ $\uparrow$ & $R^2_{\text{polar}}$ $\uparrow$ & $R^2_{\text{size}}$ $\uparrow$ & $R^2_{\text{polar}}$ $\uparrow$ & $R^2_{\text{polar}}$ $\uparrow$ & Rumor Acc. $\uparrow$ \\
+        \midrule
+        Calibrated Early-K Persist. & $0.3010 \pm 0.0000$ & $-0.0109 \pm 0.0000$ & $0.2719 \pm 0.0000$ & $0.0133 \pm 0.0000$ & $0.0778 \pm 0.0330$ & $0.6092 \pm 0.1639$ \\
+        Ridge                       & $\mathbf{0.3051 \pm 0.0000}$ & $\mathbf{0.1112 \pm 0.0000}$ & $0.3074 \pm 0.0000$ & $0.0675 \pm 0.0000$ & $\mathbf{0.0978 \pm 0.0483}$ & $0.5148 \pm 0.1730$ \\
+        LightGBM                    & $0.2886 \pm 0.0058$ & $0.0491 \pm 0.0041$  & $\mathbf{0.3425 \pm 0.0162}$ & $\mathbf{0.1086 \pm 0.0239}$ & $0.0901 \pm 0.0342$ & $0.5697 \pm 0.1577$ \\
+        FAGCN                       & $0.2704 \pm 0.0213$ & $0.0886 \pm 0.0213$  & $0.2483 \pm 0.0385$ & $0.0875 \pm 0.0130$ & $0.0136 \pm 0.0302$ & $0.5865 \pm 0.1689$ \\
+        BiEdgeGATv2                 & $0.1845 \pm 0.0249$ & $0.0446 \pm 0.0747$  & $0.1758 \pm 0.0609$ & $0.0839 \pm 0.0137$ & $0.0701 \pm 0.0341$ & $0.5965 \pm 0.1531$ \\
+        FriedkinJohnsen             & $0.2387 \pm 0.0259$ & $0.0359 \pm 0.0678$  & $0.2243 \pm 0.0282$ & $0.0988 \pm 0.0211$ & $0.0713 \pm 0.0234$ & $0.5918 \pm 0.1450$ \\
+        CasFlow (Proxy)             & $0.2108 \pm 0.0347$ & $0.0725 \pm 0.0416$  & $0.2075 \pm 0.0374$ & $0.0839 \pm 0.0049$ & $0.0712 \pm 0.0327$ & $0.5869 \pm 0.1556$ \\
+        \textbf{SBiFAGAT}           & $0.2079 \pm 0.0144$ & $0.0595 \pm 0.0195$  & $0.2348 \pm 0.0214$ & $0.1017 \pm 0.0188$ & $0.0596 \pm 0.0208$ & $0.5946 \pm 0.1584$ \\
+        \textbf{SBiFAGAT + Tier2Prior} & $0.1833 \pm 0.0396$ & $0.0490 \pm 0.0328$ & $0.2471 \pm 0.0204$ & $0.0724 \pm 0.0237$ & $0.0612 \pm 0.0240$ & $\mathbf{0.6090 \pm 0.1533}$ \\
+        \bottomrule
+    \end{tabular}%
+    }
+\end{table}
+
+\textbf{Four-Regime Empirical Phase-Transition Analysis:} Framing all results strictly without cherry-picking reveals four distinct empirical regimes (visualized in Figure~\ref{fig:regime_comparison}):
+\begin{enumerate}[leftmargin=1.5em]
+    \item \emph{Shallow Tree Tabular Regime (VN Size \& Temporal Drift; PHEME $R^2_{\text{polar}}$):} Under extreme chronological or early structural sparsity ($11$--$21$ nodes), regularized linear/tabular models lead strongly (\texttt{Ridge} VN Canonical $R^2_{\text{size}} = 0.3115$, Temporal $R^2_{\text{size}} = 0.3051$, $R^2_{\text{polar}} = 0.1112$; \texttt{LightGBM} PHEME $R^2_{\text{polar}} = 0.1599$ and VN Cluster $0.3425 / 0.1086$). Because \texttt{Ridge} and \texttt{LightGBM} ignore \texttt{tier2\_user\_prior}, minor numerical differences between \texttt{tier1\_tabular\_canonical\_vn.json} (\texttt{Ridge} $R^2_{\text{polar}}=0.0609$) and \texttt{results\_main\_vn.json} ($0.0560$) reflect separate solver/environment runs rather than Tier~2 prior noise.
+    \item \emph{Discourse-Guided Discrete Veracity \& Polarization Gain Regime:} \texttt{SBiFAGAT} attains the overall \textbf{\#1 PHEME Inductive Rumor Accuracy} ($0.6341 \pm 0.0461$, $+17.0$~pp above the $0.4641$ non-rumor Test majority, beating \texttt{Ridge} $0.5629$ and \texttt{LightGBM} $0.5778$, whereas tabular \texttt{Ridge} and \texttt{LightGBM} achieve higher class-balanced Macro-F1 at $0.4148$ and $0.3912$ versus \texttt{SBiFAGAT}'s $0.3405$ under the $46.4\%$ non-rumor Test majority), leads all neural/GNN architectures on VN Embedding-Cluster polarization ($R^2_{\text{polar}} = 0.1017$, Pearson $r = 0.3547$), and outperforms \texttt{Ridge} on VN Canonical $R^2_{\text{polar}}$ ($0.0761$ vs.\ $0.0560$, paired-$t$ $p_{\text{adj}} = 0.0105$, bootstrap $p_{\text{adj}} = 1.0$) while matching \texttt{FriedkinJohnsen} ($0.0825$) within seed variance.
+    \item \emph{Cross-Tier Knowledge Coupling Regime (\texttt{SBiFAGAT + Tier2Prior}):} Injecting strictly causal prior user history boosts PHEME inductive polarization $R^2_{\text{polar}}$ by \textbf{$+29.6\%$ relative} (unrounded $0.08257 \to 0.10703$, lowering RMSE to $0.0465$, improving variance calibration while slightly lowering rank correlation, Spearman $\rho: 0.4485 \to 0.4168$, as well as size $R^2$ and veracity scores) and leads neural models on PHEME LOO accuracy ($0.6090$), whereas on VN it introduces variance ($0.0761 \to 0.0680$) due to sparser multi-topic cross-thread density.
+    \item \emph{Macro Signed Network Structure Regime (Tier 2):} As detailed in Section~\ref{sec:tier2_macro}, projecting interactions across all topics recovers pronounced global spectral and weak-balance structure invisible at $K \le 20$.
+\end{enumerate}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig_regime_comparison.pdf}
+    \caption{Multi-Regime Quantitative Overview Across Tier~1 Polarization ($R^2_{\text{polar}}$, Left) and Tier~2 Temporal Signed Link Prediction ($\text{ROC-AUC}$, Right).}
+    \label{fig:regime_comparison}
+\end{figure}
+
+\subsection{Component Ablations, K-Horizon Sensitivity \& Counterfactual Probes}
+\label{sec:ablations}
+
+Table~\ref{tab:ablations} reports 13 architectural ablations on both corpora (each variant compared directly against its matched \texttt{SBiFAGAT (Full)} baseline from \texttt{run\_ablation.py}: $0.2849 / 0.0721$ VN; $0.0613 / 0.0811 / 0.6120$ PHEME), paired with fixed-cohort early-$K$ curves (Figure~\ref{fig:k_curves}) and counterfactual interventions (Figure~\ref{fig:cf_pairs}). On VN, dropping temporal burst features (\texttt{w/o Burst Stats}) triggers the largest degradation ($R^2_{\text{size}}: 0.2849 \to 0.2166$, $R^2_{\text{polar}}: 0.0721 \to 0.0472$), followed by removing \texttt{Dir-GNN} directional mixing ($0.0526$), Attention Readout ($0.0602$), and \texttt{Camp Dipole} ($0.0643$). On PHEME, removing \texttt{Camp Dipole} collapses size prediction ($R^2_{\text{size}}: 0.0613 \to -0.0060$) and dropping \texttt{Burst Stats} sharply harms Rumor Accuracy ($0.6120 \to 0.5784$). Conversely---and reported transparently---ablating NLI edge inputs (\texttt{w/o Edge Signals}) or \texttt{Dir-GNN Mixing} on PHEME slightly raises point accuracy ($0.6461 / 0.6431$ vs.\ $0.6120$), and \texttt{BiEdgeGATv2} slightly edges Full on $R^2_{\text{polar}}$ ($0.0986$ vs.\ $0.0811$, $p_{\text{adj}} = 1.00$), demonstrating that noisy silver NLI labels can act as mild regularizer variance on short $K=10$ tweets. Counterfactual interventions (Figure~\ref{fig:cf_pairs}) further reveal that neutralizing opposition decreases predicted polarization monotonically by $-3.79\%$ to $-15.77\%$ ($\Delta y_{\text{polar}}$ SD units on VN), whereas cooling hostility reduces size slightly ($-2.33\%$ replies on PHEME vs.\ $-0.12\%$ on VN).
+
+\begin{table}[htbp]
+    \centering
+    \caption[Component Ablation Study Across VN and PHEME (5 Seeds)]{Component Ablation Study Across VN and PHEME (\nolinkurl{results_ablation_{vn,pheme}.json}, 5 Seeds)}
+    \label{tab:ablations}
+    \renewcommand{\arraystretch}{1.14}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{lccccc}
+        \toprule
+        \textbf{Variant} & \textbf{VN $R^2_{\text{size}}$} $\uparrow$ & \textbf{VN $R^2_{\text{polar}}$} $\uparrow$ & \textbf{PHEME $R^2_{\text{size}}$} $\uparrow$ & \textbf{PHEME $R^2_{\text{polar}}$} $\uparrow$ & \textbf{PHEME Acc.} $\uparrow$ \\
+        \midrule
+        \textbf{SBiFAGAT (Full)}            & $0.2849 \pm 0.0282$ & $0.0721 \pm 0.0199$ & $0.0613 \pm 0.0378$ & $0.0811 \pm 0.0245$ & $0.6120 \pm 0.0574$ \\
+        w/o Stance Score ($s_{uv}=0$)       & $0.2873 \pm 0.0286$ & $0.0712 \pm 0.0193$ & $0.0695 \pm 0.0430$ & $0.0821 \pm 0.0312$ & $0.6281 \pm 0.0623$ \\
+        w/o Hostility Score ($h_{uv}=0$)    & $0.2877 \pm 0.0284$ & $0.0731 \pm 0.0187$ & $0.0616 \pm 0.0397$ & $0.0817 \pm 0.0240$ & $0.6222 \pm 0.0565$ \\
+        w/o Edge Signals ($s=0, h=0$)       & $0.2878 \pm 0.0289$ & $0.0763 \pm 0.0223$ & $0.0802 \pm 0.0511$ & $0.0869 \pm 0.0253$ & $\mathbf{0.6461 \pm 0.0381}$ \\
+        w/o Conflict Gate (Sigmoid)         & $\mathbf{0.2919 \pm 0.0235}$ & $0.0662 \pm 0.0229$ & $0.0431 \pm 0.0450$ & $0.0885 \pm 0.0227$ & $0.6066 \pm 0.0613$ \\
+        w/o Bottom-Up                       & $0.2908 \pm 0.0401$ & $0.0653 \pm 0.0114$ & $0.0431 \pm 0.0852$ & $0.0947 \pm 0.0244$ & $0.6054 \pm 0.0671$ \\
+        w/o Attention Readout (Mean)        & $0.2837 \pm 0.0386$ & $0.0602 \pm 0.0172$ & $0.0324 \pm 0.0599$ & $0.1051 \pm 0.0176$ & $0.6263 \pm 0.0581$ \\
+        w/o Camp Dipole \& Moments          & $0.2815 \pm 0.0425$ & $0.0643 \pm 0.0124$ & $-0.0060 \pm 0.1461$ & $0.0658 \pm 0.0328$ & $0.6240 \pm 0.0719$ \\
+        w/o Dir-GNN Mixing                  & $0.2712 \pm 0.0251$ & $0.0526 \pm 0.0313$ & $\mathbf{0.0864 \pm 0.0219}$ & $\mathbf{0.1106 \pm 0.0245}$ & $0.6431 \pm 0.0563$ \\
+        w/o Dual-Channel Split              & $0.2840 \pm 0.0231$ & $\mathbf{0.0798 \pm 0.0173}$ & $0.0767 \pm 0.0254$ & $0.0799 \pm 0.0342$ & $0.6281 \pm 0.0563$ \\
+        w/o Persistence Anchor              & $0.2827 \pm 0.0236$ & $0.0769 \pm 0.0218$ & $0.0622 \pm 0.0402$ & $0.0576 \pm 0.0330$ & $0.6096 \pm 0.0578$ \\
+        BiEdgeGATv2 (Matched)               & $0.2883 \pm 0.0305$ & $0.0752 \pm 0.0364$ & $0.0160 \pm 0.1251$ & $0.0986 \pm 0.0364$ & $0.5994 \pm 0.1130$ \\
+        w/o Burst Stats                     & $0.2166 \pm 0.0510$ & $0.0472 \pm 0.0455$ & $0.0594 \pm 0.0462$ & $0.0841 \pm 0.0300$ & $0.5784 \pm 0.0852$ \\
+        \bottomrule
+    \end{tabular}%
+    }
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{figures/vn_fig2_kcurve.pdf}
+        \caption{VN Fixed-Future Horizon Curve ($K \in \{10,20,30,50\}$)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{figures/pheme_fig2_kcurve.pdf}
+        \caption{PHEME Early Horizon Sensitivity ($K \in \{10,20,30,50\}$, $n=10$ Test cascades with $N_{\text{reply}} \ge 55$)}
+    \end{subfigure}
+    \caption{Fixed-Future Early-$K$ Forecast Sensitivity Across Increasing Prefix Budgets.}
+    \label{fig:k_curves}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{figures/vn_fig4_counterfactual.pdf}
+        \caption{VN Edge-Perturbation Sensitivity}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{figures/pheme_fig4_counterfactual.pdf}
+        \caption{PHEME Edge-Perturbation Sensitivity}
+    \end{subfigure}
+    \caption{Counterfactual Sensitivity Probes: Hostility Cooling vs.\ Opposition Neutralization.}
+    \label{fig:cf_pairs}
+\end{figure}
+
+\subsection{Heteroscedastic \texorpdfstring{$\beta$-NLL}{beta-NLL} Selective Abstention}
+\label{sec:uncertainty_abstention}
+
+Training \texttt{SBiFAGAT(predict\_uncertainty=True)} under Seitzer et al.'s $\beta$-NLL ($\beta=0.5, \lambda_u=0.1$) across all five seeds yields a striking structural discovery separating cascade volume from future opinion polarization (Table~\ref{tab:uncertainty_abstention} and Figure~\ref{fig:uncertainty_rc}):
+
+\begin{table}[htbp]
+    \centering
+    \caption[$\beta$-NLL Heteroscedastic Uncertainty \& Selective Abstention]{$\beta$-NLL Heteroscedastic Uncertainty Calibration \& Selective Abstention (\nolinkurl{results_uncertainty_abstention.json}, 5 Seeds)}
+    \label{tab:uncertainty_abstention}
+    \renewcommand{\arraystretch}{1.22}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{llccccccc}
+        \toprule
+        \textbf{Corpus} & \textbf{Target} & \textbf{$\rho(\hat{\sigma}, |e|)$} $\uparrow$ & \textbf{PICP@90\%} & \textbf{Risk @ 100\%} $\downarrow$ & \textbf{Risk @ 80\%} $\downarrow$ & \textbf{Risk @ 70\%} $\downarrow$ & \textbf{$\Delta$ @ 70\%} & \textbf{E-AURC} $\downarrow$ \\
+        \midrule
+        VN ($K=20$)    & Size (MSLE)  & $0.328 \pm 0.034$ & $0.893 \pm 0.024$ & $0.1532$ & $0.1249$ & $0.1060$ & $\mathbf{-30.8\%}$ & $0.0563$ \\
+        VN ($K=20$)    & Polar (RMSE) & $0.201 \pm 0.050$ & $0.877 \pm 0.038$ & $0.0376$ & $0.0338$ & $0.0325$ & $\mathbf{-13.5\%}$ & $0.0111$ \\
+        PHEME ($K=10$) & Size (MSLE)  & $0.349 \pm 0.055$ & $0.944 \pm 0.018$ & $0.1014$ & $0.0776$ & $0.0744$ & $\mathbf{-26.6\%}$ & $0.0367$ \\
+        PHEME ($K=10$) & Polar (RMSE) & $0.021 \pm 0.026$ & $0.905 \pm 0.012$ & $0.0470$ & $0.0423$ & $0.0403$ & $\mathbf{-14.3\%}$ & $0.0173$ \\
+        \bottomrule
+    \end{tabular}%
+    }
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/vn_fig7_uncertainty.pdf}
+    \caption{Five-Seed $\beta$-NLL Selective Abstention Risk--Coverage Curves Across Cascade Size ($\text{MSLE}$, Top) and Future Polarization ($\text{RMSE}$, Bottom) vs.\ Random and Oracle Bounds on VN (Left) and PHEME (Right).}
+    \label{fig:uncertainty_rc}
+\end{figure}
+
+For \textbf{cascade size}, $\hat{\sigma}_{\text{size}}$ strongly ranks prediction errors across both languages ($\rho = 0.328 \pm 0.034$ on VN; $\rho = 0.349 \pm 0.055$ on PHEME), achieves near-nominal $90\%$ calibration ($\text{PICP@90\%} = 0.893$ and $0.944$), and reduces MSLE strictly monotonically down to $0.0882$ on VN ($-42.4\%$) and $0.0519$ on PHEME ($-48.8\%$) at $50\%$ coverage (VN point $R^2_{\text{size}} = 0.3141 \pm 0.0109$, PHEME $R^2_{\text{size}} = 0.0441 \pm 0.0166$). For \textbf{future polarization}, unclamping $\hat{\nu}_{\text{polar}} \in [-11.0, -2.0]$ eliminates legacy floor saturation ($\bar{\hat{\sigma}}_{\text{polar}} = 0.0329$ on VN and $0.0415$ on PHEME vs.\ prior uniform $0.0498$) and restores tight $90\%$ empirical coverage ($\text{PICP@90\%} = 0.877$ / $0.905$). On VN ($K=20$), genuine epistemic error ranking emerges ($\rho = 0.201 \pm 0.050$, reducing polarization RMSE by $-13.5\%$ at $70\%$ coverage and $-15.9\%$ at $50\%$ coverage, $\text{RMSE}=0.0316$); although \texttt{uncertainty\_head} detaches node embeddings and residuals, global gradient-norm clipping (\texttt{max\_norm} $= 5.0$ across all parameters) couples large $\beta$-NLL uncertainty gradient magnitudes to the shared optimization step scale, trading off point $R^2_{\text{polar}} = 0.0460 \pm 0.0375$. On rapid PHEME cascades ($K=10$, $R^2_{\text{polar}} = 0.0889 \pm 0.0209$), tail abstention still lowers RMSE by $-14.3\%$ at $70\%$ coverage ($0.0470 \to 0.0403$), yet rank correlation remains weak ($\rho = 0.021 \pm 0.026$) and risk plateaus flatly/non-monotonically below $70\%$ ($0.0403 \to 0.0407 \to 0.0403$ at $70/60/50\%$), underscoring higher unobservable late-arrival variance when observing only $10$ early replies.
+
+\subsection{Zero-Shot Event Topic Classification, Large-Post Dynamics \& \texorpdfstring{$K=20$}{K=20} Early Warning}
+\label{sec:topic_large_post}
+
+Extending beyond fixed $K \le 20$ truncation, Table~\ref{tab:large_post_topic} and Figure~\ref{fig:fig6_topic} evaluate zero-shot topic understanding and multi-milestone polarization dynamics on large discussions ($\ge 50$ and $\ge 100$ replies) using \texttt{results\_large\_post\_topic.json}:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{PHEME Nine-Event Zero-Shot Topic Classification ($N=2{,}664$ Cohort; $N=334$ Test):} After replacing verbose multi-clause hypotheses with concise Yin-style templates~\cite{yin2019benchmarking}, GPU FP16 \texttt{mDeBERTa-v3-XNLI} achieves \textbf{$58.00\%$ Top-1 Accuracy}, \textbf{$0.4424$ Macro-F1}, $0.6655$ Weighted-F1, and \textbf{$71.55\%$ Top-2 Accuracy} at $556.69$\,ms/post across the full 9-event cohort ($70.36\%$ Top-1 / $79.64\%$ Top-2 / $0.8208$ Weighted-F1 on Test-334, where \texttt{Macro-F1} $= 0.1802$ reflects scoring all 9 candidate labels against the disjoint subset of events in \texttt{topic\_splits.json} Test), sharply outperforming \texttt{Lexical N-gram} ($43.88\%$ / $0.2536$ Macro-F1 / $57.70\%$ Top-2; $62.57\%$ / $0.1028$ on Test-334) and frozen \texttt{RoBERTa Cosine} ($36.90\%$ / $0.1318$ Macro-F1) as well as our pre-fix prompt-collapse baseline ($18.21\%$ on a 100-post audit).
+    \item \textbf{VN 8-Category Topic Stratification ($N=1{,}500$):} Because Reddit VN lacks ground-truth news event tags, NLI categorization ($494.12$\,ms/post) exhibits low inter-backend agreement against lexical/cosine proxies ($\kappa = 0.1771 / 0.0403$). Across the 8 VN categories, \emph{Thời sự \& Tranh cãi} (\textit{News \& Controversy}, $n=98$, $y_{\text{polar}} = 0.1036$) and \emph{Kinh tế \& Tài chính} ($n=76$, $y_{\text{polar}} = 0.1034$, $18.42\%$ escalating) display the highest mean polarization, while Kruskal--Wallis tests indicate non-significant between-topic differences in static $y_{\text{polar}}$ ($H=2.71, p=0.9102$) and borderline drift separation in $\Delta y_{\text{polar}}$ ($H=12.37, p=0.0891$).
+    \item \textbf{Large-Post Trajectories \& $K=20$ Early Warning ($N_{\text{test}}=225$):} On PHEME, escalation rates nearly double from small cascades ($20.00\%$, $n=1{,}790$) to large $\ge 50$ threads ($37.96\%$, $n=216$; mega $\ge 100$: $34.00\%$, $n=50$). On VN, large $\ge 50$ threads ($n=608$, mean $89.62$ replies) rise sharply from $k=5 \to 20$ ($0.1081 \to 0.1307$), stabilize across $k=35\text{--}50$ ($0.1305\text{--}0.1317$), and peak at $0.1347$ at $k=100$ on the $n=164$ surviving $\ge 100$-reply subset before tapering slightly ($0.1329$, $n=54$ at $k=150$), with $20.07\%$ escalation (vs.\ $14.22\%$ in the overlapping medium tier $25\text{--}99$ replies, $n=1{,}336$). Crucially, from only $K=20$ replies using thresholds frozen strictly on the Validation split (zero Test threshold tuning), \textbf{\texttt{SBiFAGAT}} leads all baselines for \textbf{High Future Polarization ($\ge Q_{75}^{\text{train}}$)} across every metric (\textbf{$\text{ROC-AUC}=0.6600$}, \textbf{$\text{PR-AUC}=0.3928$}, \textbf{Val-selected $\text{F1}=0.4074$} vs.\ \texttt{Ridge} $0.6234 / 0.3607 / 0.4038$) and attains top PR-AUC and Val-selected F1 for \texttt{Large $\ge 50$} ($0.6769$ / $0.6477$ vs.\ \texttt{Ridge} $0.6483$ / $0.6353$; \texttt{Ridge} ROC-AUC $0.8083$ vs.\ $0.8040$) and \texttt{Viral $\ge 100$} ($0.3911$ / $0.4490$ vs.\ \texttt{Ridge} $0.3750$ / $0.4235$; \texttt{Ridge} ROC-AUC $0.9024$ vs.\ $0.8728$).
+\end{itemize}
+
+\begin{table}[htbp]
+    \centering
+    \caption{Zero-Shot Event Topic Classification ($N=2{,}664$) and $K=20$ Early-Warning Detection on VN Test ($N=225$)}
+    \label{tab:large_post_topic}
+    \renewcommand{\arraystretch}{1.15}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{lcccccc}
+        \toprule
+        \multicolumn{7}{l}{\textbf{Panel A: PHEME 9-Event Zero-Shot Topic Classification (Full Tier-2A Cohort, $N=2{,}664$)}} \\
+        \midrule
+        \textbf{Backend} & \textbf{Accuracy} $\uparrow$ & \textbf{Macro-F1} $\uparrow$ & \textbf{Weighted-F1} $\uparrow$ & \textbf{Top-2 Acc.} $\uparrow$ & \textbf{Latency (ms/post)} $\downarrow$ & \textbf{Notes} \\
+        \midrule
+        Lexical N-gram Fallback      & $0.4388$ & $0.2536$ & $0.4403$ & $0.5770$ & $2.98$   & Offline surface keywords \\
+        RoBERTa Cosine (Student)     & $0.3690$ & $0.1318$ & $0.2794$ & $0.4474$ & $73.54$  & Frozen 768-D cosine \\
+        \textbf{mDeBERTa-v3-XNLI}    & $\mathbf{0.5800}$ & $\mathbf{0.4424}$ & $\mathbf{0.6655}$ & $\mathbf{0.7155}$ & $556.69$ & GPU FP16 ($0.7036$ Acc / $0.1802$ F1 Test) \\
+        \midrule
+        \multicolumn{7}{l}{\textbf{Panel B: VN Test ($N=225$) $K=20$ Early-Warning Classification (High Polar.\ $\ge Q_{75}^{\text{train}}$, Large $\ge 50$, Viral $\ge 100$)}} \\
+        \midrule
+        \textbf{Model ($K=20$ Prefix)} & \textbf{Polar ROC} $\uparrow$ & \textbf{Polar PR} $\uparrow$ & \textbf{Large ROC} $\uparrow$ & \textbf{Large PR} $\uparrow$ & \textbf{Viral ROC} $\uparrow$ & \textbf{Viral PR} $\uparrow$ \\
+        \midrule
+        Early-K Persistence & $0.5490$ & $0.2435$ & $0.5000$ & $0.3422$ & $0.5000$ & $0.0844$ \\
+        Ridge               & $0.6234$ & $0.3607$ & $\mathbf{0.8083}$ & $0.6483$ & $\mathbf{0.9024}$ & $0.3750$ \\
+        \textbf{SBiFAGAT}   & $\mathbf{0.6600}$ & $\mathbf{0.3928}$ & $0.8040$ & $\mathbf{0.6769}$ & $0.8728$ & $\mathbf{0.3911}$ \\
+        \bottomrule
+    \end{tabular}%
+    }
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/vn_fig6_large_post_topic.pdf}
+    \caption{Zero-Shot NLI Event Topic Classification on PHEME (Left) and Multi-Milestone Large-Post Polarization Trajectories on VN (Right).}
+    \label{fig:fig6_topic}
+\end{figure}
+
+\subsection{Tier 2 Macro Signed Social Network \& Temporal Link Prediction}
+\label{sec:tier2_macro}
+
+Projecting valid cross-thread reply pairs onto $\mathcal{G}_{\text{macro}}$ reveals macro structural properties invisible at $K \le 20$ (Table~\ref{tab:macro_stats}, Figure~\ref{fig:macro_pairs}). Both graphs are strongly \emph{anti-balanced} under Heider's strict triadic balance ($z = -15.17$ on VN with $3{,}535/5{,}143$ all-negative $(---)$ triads; $z = -4.30$ on PHEME with $111/212$ $(---)$ triads) yet exhibit remarkably high \textbf{Davis Weak Balance} ($94.05\%$ on VN, $z=+4.21, p=0.0099$; $87.74\%$ on PHEME, $z=+9.70, p=0.0099$), confirming multi-faction ($k \ge 3$) chained disputes rather than clean two-party bipartitions. Equally crucial, G\'omez null-graph permutation testing prevents over-claiming modularity: VN's $Q_{\text{signed}} = 0.1988$ is statistically indistinguishable from a sign-permuted degree null ($0.1977, z = +0.28, p = 0.333$), whereas PHEME's $Q_{\text{signed}} = 0.4000$ trails its sparse-tree null ($0.4716, z = -39.72, p = 1.00$). Note that on both graphs the number of positive undirected edges inside the largest signed WCC is fewer than its vertex count ($|E^+_{\text{WCC}}| = 5{,}925 < |V_{\text{WCC}}| = 10{,}475$ on VN; $6{,}984 < 10{,}364$ on PHEME), so positive edges alone cannot span the full WCC, triggering \texttt{rwc\_used\_all\_adj\_fallback = true} so Garimella random walks traverse full unsigned adjacency over $V_{\text{WCC}}$; frequent cross-camp replies explain negative VN $\mathrm{RWC} = -0.0925$ (anti-echo-chamber mixing rather than isolated echo chambers), whereas event separation yields positive PHEME $\mathrm{RWC} = +0.3181$.
+
+\begin{table}[htbp]
+    \centering
+    \caption[Tier 2 Macro Signed Network Topology \& Null-Graph Validation]{Tier 2 Macro Signed Network Topology \& Null-Graph Validation (\nolinkurl{results_macro_network_{vn,pheme}.json})}
+    \label{tab:macro_stats}
+    \renewcommand{\arraystretch}{1.22}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{lcc}
+        \toprule
+        \textbf{Macro Signed Structural Metric} & \textbf{VN Reddit (\texttt{r/vozforums})} & \textbf{PHEME (Filtered)} \\
+        \midrule
+        Total Users / Active Graph Users & $13{,}718$ / $13{,}718$ & $50{,}062$ / $36{,}606$ ($24{,}354$ shallow posts dropped; $13{,}456$ singletons) \\
+        Multi-Thread Users / Interactions & $6{,}541$ / $85{,}398$ & $8{,}332$ / $72{,}858$ \\
+        Largest Signed WCC / Camp Sizes & $10{,}475$ ($76.36\%$) / $[4{,}807;\, 5{,}668]$ & $10{,}364$ ($28.31\%$) / $[6{,}639;\, 3{,}725]$ \\
+        G\'omez $Q_{\text{signed}}$ vs.\ Null (20 Perm.) & $0.1988$ vs.\ $0.1977$ ($z=+0.28, p=0.333$) & $0.4000$ vs.\ $0.4716$ ($z=-39.72, p=1.000$) \\
+        Random Walk Controversy ($\mathrm{RWC}$) & $-0.0925$ & $+0.3181$ \\
+        Cross-Camp vs.\ Within-Camp Negativity & $56.97\%$ vs.\ $37.89\%$ ($+19.1$~pp) & $60.55\%$ vs.\ $6.02\%$ ($+54.5$~pp) \\
+        Heider Balanced Ratio / $z$-score & $25.32\%$ ($z = -15.17$) & $35.38\%$ ($z = -4.30$) \\
+        Davis Weak Balance Ratio / $z$ / $p$ & $\mathbf{94.05\%}$ ($z=+4.21, p=0.0099$) & $\mathbf{87.74\%}$ ($z=+9.70, p=0.0099$) \\
+        \bottomrule
+    \end{tabular}%
+    }
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{figures/vn_fig5_macro.pdf}
+        \caption{VN Macro Signed User Network ($10{,}475$ WCC Nodes)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \includegraphics[width=\textwidth]{figures/pheme_fig5_macro.pdf}
+        \caption{PHEME Macro Signed Network ($10{,}364$ WCC Nodes)}
+    \end{subfigure}
+    \caption{Macro Cross-Thread Signed User-Interaction Graphs and Spectral Two-Camp Partitions.}
+    \label{fig:macro_pairs}
+\end{figure}
+
+Table~\ref{tab:signed_link} summarizes the 11-model temporal edge-sign prediction benchmark (\nolinkurl{results_signed_link_{vn,pheme}_tgn_v1.json}), now incorporating \texttt{CausalTGN-Link}~\cite{rossi2020tgn} across seen-pair transductive and cold-start unseen-user edges \measured. On VN ($7{,}455$ Test edges: $2{,}255$ transductive, $5{,}200$ unseen-user), \textbf{\texttt{CausalTGN-Link}} leads \textbf{Overall PR-AUC ($0.8488$)} and all three cold-start \textbf{Unseen-User metrics} ($\text{ROC-AUC}=0.5884$, $\text{PR-AUC}=0.8333$, $\text{Macro-F1}=0.5467$) with substantially lower seed variance ($\pm 0.0118$ vs.\ $\pm 0.1037$ for \texttt{SBiFAGAT-Link} Unseen Macro-F1), while \texttt{PriorPairSignPersistence} leads Overall ROC-AUC ($0.5907$), Overall Macro-F1 ($0.5534$), and Transductive AUC ($0.6296$). On PHEME ($4{,}278$ Test edges; caveat: $n=212$ transductive edges with $21.7\%$ repeating pairs), \texttt{BiEdgeGATv2-Link} leads Global/Unseen ROC-AUC ($0.7314 / 0.7196$), while \textbf{\texttt{CausalTGN-Link}} leads \textbf{Overall Macro-F1 ($0.6520$)}, \textbf{Transductive ROC-AUC ($0.9148$)}, and \textbf{Transductive PR-AUC ($0.7607$)}. We state honestly that $0/24$ pairwise comparisons between \texttt{SBiFAGAT-Link} and \texttt{CausalTGN-Link} clear Holm--Bonferroni significance on noisy V1 edge labels ($p_{\text{adj}} = 1.00$ on VN; $p_{\text{adj}} \ge 0.4374$ on PHEME), and note that \texttt{CausalTGNLink.stem} applies $\max(\text{dropout}, 0.25)$ on $768\text{D}$ user text features whereas the other neural baselines use $0.10$, requiring uniform dropout normalization under clean V2 labels.
+
+\begin{table}[htbp]
+    \centering
+    \caption[Tier 2 11-Model Temporal Signed Link Prediction (5 Seeds)]{Tier 2 11-Model Temporal Signed Link Prediction (5 Seeds, \nolinkurl{results_signed_link_{vn,pheme}_tgn_v1.json}) \measured}
+    \label{tab:signed_link}
+    \renewcommand{\arraystretch}{1.15}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{lcccccccc}
+        \toprule
+        \textbf{Model} & \textbf{VN Global AUC} $\uparrow$ & \textbf{VN PR-AUC} $\uparrow$ & \textbf{VN Macro-F1} $\uparrow$ & \textbf{VN Trans.\ AUC} $\uparrow$ & \textbf{VN Unseen AUC} $\uparrow$ & \textbf{PHEME Global} $\uparrow$ & \textbf{PHEME Macro-F1} $\uparrow$ & \textbf{PHEME Unseen} $\uparrow$ \\
+        \midrule
+        UserTextMLP              & $0.5906 \pm 0.0058$ & $0.8469 \pm 0.0031$ & $0.5362 \pm 0.0076$ & $0.6060 \pm 0.0196$ & $0.5774 \pm 0.0096$ & $0.7266 \pm 0.0180$ & $0.6204 \pm 0.0484$ & $0.7149 \pm 0.0205$ \\
+        PriorPairSignPersistence & $\mathbf{0.5907 \pm 0.0000}$ & $0.8472 \pm 0.0000$ & $\mathbf{0.5534 \pm 0.0000}$ & $\mathbf{0.6296 \pm 0.0000}$ & $0.5755 \pm 0.0000$ & $0.7178 \pm 0.0000$ & $0.6450 \pm 0.0000$ & $0.7041 \pm 0.0000$ \\
+        StandardGCN              & $0.5643 \pm 0.0234$ & $0.8390 \pm 0.0073$ & $0.5201 \pm 0.0184$ & $0.5780 \pm 0.0158$ & $0.5425 \pm 0.0435$ & $0.7245 \pm 0.0025$ & $0.5924 \pm 0.0800$ & $0.7143 \pm 0.0039$ \\
+        StandardGATv2            & $0.5584 \pm 0.0117$ & $0.8371 \pm 0.0035$ & $0.4770 \pm 0.0565$ & $0.5840 \pm 0.0064$ & $0.5324 \pm 0.0240$ & $0.7165 \pm 0.0137$ & $0.5669 \pm 0.0840$ & $0.7044 \pm 0.0154$ \\
+        SGCN                     & $0.5655 \pm 0.0077$ & $0.8380 \pm 0.0039$ & $0.5366 \pm 0.0078$ & $0.6165 \pm 0.0140$ & $0.5459 \pm 0.0097$ & $0.7209 \pm 0.0063$ & $0.6118 \pm 0.0597$ & $0.7094 \pm 0.0092$ \\
+        FAGCN                    & $0.5849 \pm 0.0107$ & $0.8463 \pm 0.0058$ & $0.5389 \pm 0.0072$ & $0.5837 \pm 0.0059$ & $0.5801 \pm 0.0116$ & $0.7035 \pm 0.0304$ & $0.6458 \pm 0.0101$ & $0.6889 \pm 0.0332$ \\
+        BiEdgeGATv2-Link         & $0.5710 \pm 0.0178$ & $0.8411 \pm 0.0060$ & $0.5230 \pm 0.0234$ & $0.5836 \pm 0.0054$ & $0.5550 \pm 0.0290$ & $\mathbf{0.7314 \pm 0.0073}$ & $0.6035 \pm 0.0706$ & $\mathbf{0.7196 \pm 0.0087}$ \\
+        SiGAT (Proxy)            & $0.5672 \pm 0.0200$ & $0.8378 \pm 0.0086$ & $0.5090 \pm 0.0481$ & $0.6011 \pm 0.0118$ & $0.5564 \pm 0.0197$ & $0.7218 \pm 0.0059$ & $0.5821 \pm 0.0981$ & $0.7105 \pm 0.0074$ \\
+        SDGNN (Proxy)            & $0.5821 \pm 0.0108$ & $0.8472 \pm 0.0044$ & $0.5362 \pm 0.0062$ & $0.5960 \pm 0.0047$ & $0.5762 \pm 0.0141$ & $0.7129 \pm 0.0110$ & $0.5818 \pm 0.0548$ & $0.6995 \pm 0.0136$ \\
+        SBiFAGAT-Link            & $0.5903 \pm 0.0103$ & $0.8480 \pm 0.0030$ & $0.5165 \pm 0.0474$ & $0.6041 \pm 0.0204$ & $0.5758 \pm 0.0217$ & $0.7117 \pm 0.0104$ & $0.6212 \pm 0.0684$ & $0.6973 \pm 0.0120$ \\
+        \textbf{CausalTGN-Link}  & $0.5884 \pm 0.0195$ & $\mathbf{0.8488 \pm 0.0064}$ & $0.5434 \pm 0.0114$ & $0.5979 \pm 0.0079$ & $\mathbf{0.5884 \pm 0.0175}$ & $0.7242 \pm 0.0049$ & $\mathbf{0.6520 \pm 0.0051}$ & $0.7106 \pm 0.0049$ \\
+        \bottomrule
+    \end{tabular}%
+    }
+\end{table}
+
+\subsection{External Transfer (UPFD) \& Human Label Validity Audits}
+\label{sec:transfer_human_audits}
+
+\textbf{Text-Free UPFD Transfer (PyG BERT 768-d):} Removing raw reply text~\cite{dou2021upfd} forces \texttt{SBiFAGAT (Latent)} and \texttt{EdgeGATv2 (Latent)} to rely on a learned pairwise edge MLP. On GossipCop, \texttt{StandardGATv2} ($0.9684 \pm 0.0032$ Acc.) and \texttt{EdgeGATv2 (Latent)} ($0.9682$) significantly outperform \texttt{SBiFAGAT (Latent)} ($0.9486 \pm 0.0077$, Holm--Bonferroni bootstrap $p_{\text{adj}} = 8.00\times 10^{-4}$), and on PolitiFact \texttt{EdgeGATv2 (Latent)} leads ($0.8253 \pm 0.0099$) ahead of \texttt{SBiFAGAT (Latent)} ($0.8090 \pm 0.0240$, $p_{\text{adj}} = 3.20\times 10^{-2}$), both with substantially tighter variance than \texttt{StandardGCN} ($\pm 0.1650$) and \texttt{StandardGATv2} ($\pm 0.1450$). This confirms that signed stance gating is specialized for conflict-rich textual threads rather than generic text-free propagation.
+
+\textbf{Silver-Label Construct Validity \& Dual-Human IAA Audits \measured:} Table~\ref{tab:human_audits} compiles blind Dual-Human Inter-Annotator Agreement (\nolinkurl{results_human_audit_*_dual_iaa.json}) across three VN cohorts and SemEval-2019 RumourEval SDQC ($N=1{,}675$)~\cite{gorrell2019semeval}. Blind annotation between two independent human labelers reaches $\kappa = 0.6850$ ($80.0\%$) for stance and $\kappa = 0.4595$ ($90.0\%$) for hostility on \texttt{pilot\_20}; $\kappa = 0.4621$ ($65.0\%$, quadratic $\kappa = 0.5583$) for stance and $\kappa = 0.7103$ ($94.2\%$) for hostility on \texttt{vi\_120}; and $\text{QWK} = 0.7283$ ($r = 0.7645, \rho = 0.7534$, $96.7\%$ within-1-grade) on \texttt{vn\_30\_trees}. Conversely, V1's zero-shot \texttt{mDeBERTa} stance scorer drops to $\kappa = 0.1000$ ($24.79\%$ weighted Acc.) on $120$ Test pairs and $r = 0.0284$ ($\rho = 0.0018$) against single-gold 30-tree polarization ($r = 0.1803, \rho = 0.1465$ on $29$ agreed trees), while routing $93.0\%$ of RumourEval replies to \texttt{neutral}. Crucially, $N=140$ VN pairs expose \textbf{Target-Misattributed Profanity}: in $4/7$ ($57.1\%$) supportive replies cursing a third party, V1 NLI flips polarity to opposition. Evaluating \texttt{HostilityGatedTargetRouter} ($\tau_h = 0.50$, $600$-char cap) in Table~\ref{tab:hostility_router_audit} reroutes only $1/53$ gated pairs (a false positive on a gold-\texttt{oppose} reply), lowering Test-120 $\kappa$ from $0.1000$ to $0.0975$ and leaving all $4/7$ \texttt{Sup+Unc} flips unresolved.
+
+\begin{table}[htbp]
+    \centering
+    \caption[Dual-Human IAA \& Silver-Label Validity Audits (VN Cohorts \& RumourEval SDQC)]{Dual-Human IAA \& Silver-Label Validity Audits (\nolinkurl{results_human_audit_*_dual_iaa.json}, \nolinkurl{human_audit_vi_summary.json}, \& RumourEval SDQC) \measured}
+    \label{tab:human_audits}
+    \renewcommand{\arraystretch}{1.18}
+    \footnotesize
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{@{}l c c c c >{\raggedright\arraybackslash}p{4.8cm}@{}}
+        \toprule
+        \textbf{Audit Cohort} & \textbf{$N$} & \textbf{Dual-Human IAA} & \textbf{V1 Acc.\ / AUC} & \textbf{V1 $\kappa$ / $\rho$} & \textbf{Diagnostic Finding} \\
+        \midrule
+        VN Pilot Stance (3-cls)      & $20$    & $\kappa=0.6850$ ($80.0\%$) & $70.00\%$ & $\kappa=0.5420$ / $\rho=0.5856$ & Calibration ceiling on clean sample \\
+        VN Test Stance (120 pairs)   & $120$   & $\kappa=0.4621$ (quad $0.5583$) & $40.00\%$ & $\kappa=0.1000$ / $\rho=0.2726$ & Weighted Acc.\ $24.79\%$; profanity flips $4/7$ \\
+        VN Test Hostility (2-cls)    & $120$   & $\kappa=0.7103$ ($94.2\%$) & AUC $0.9841$ & $\kappa=0.2475$ / Prec $21.3\%$ & Recall $=1.00$ ($10/10$); false alarms on $47/120$ \\
+        VN Tree-Level (0--4 Div.)    & $30$    & $\text{QWK}=0.7283$ ($r=0.7645$) & AUC $0.5402$ & $r=0.0284$ / $\rho=0.0018$ & $96.7\%$ ($\le 1$ grade) human agreement vs.\ NLI gap \\
+        RumourEval-2019 SDQC (Root)  & $1{,}675$ & Gold SDQC & $81.79\%$ & $\kappa=-0.0149$ / $\rho=0.0917$ & $93.0\%$ \texttt{neutral} collapse ($3.8\%$ sup.\ rec.) \\
+        \bottomrule
+    \end{tabular}%
+    }
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \caption[Diagnostic Audit of \texttt{HostilityGatedTargetRouter} on Audited VN Pairs]{Diagnostic Audit of \texttt{HostilityGatedTargetRouter} ($\tau_h = 0.50$) on Audited VN Pairs (\nolinkurl{results_hostility_router_audit.json}; $53/140$ \& $47/120$ Gated, $1$ False-Positive Reroute)}
+    \label{tab:hostility_router_audit}
+    \renewcommand{\arraystretch}{1.18}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{lccccccc}
+        \toprule
+        \textbf{Setting} & \textbf{\texttt{Sup+Unc} Acc ($n=7$)} & \textbf{\texttt{Sup+Unc} Opp.\ Flip} & \textbf{\texttt{Sup+Unc} $\bar{s}_{uv}$} & \textbf{\texttt{Opp+Unc} Acc ($n=4$)} & \textbf{Test-120 Acc.} & \textbf{Test-120 W-Acc.} & \textbf{Test-120 $\kappa$} \\
+        \midrule
+        Baseline (Raw NLI)        & $1/7$ ($14.3\%$) & $4/7$ ($57.1\%$) & $-0.2495$ & $2/4$ ($50.0\%$) & $40.00\%$ & $24.79\%$ & $0.1000$ \\
+        \texttt{+ HostilityTargetRouter} & $1/7$ ($14.3\%$) & $4/7$ ($57.1\%$) & $-0.2495$ & $2/4$ ($50.0\%$) & $40.00\%$ & $24.79\%$ & $0.0975$ \\
+        \bottomrule
+    \end{tabular}%
+    }
+\end{table}
+
+\subsection{V2 Teacher Model Gate~2 Diagnostics \measured \& Post-Gate Targets \projected}
+\label{sec:v2_gate2_results}
+
+To replace noisy V1 edge labels systematically, we tested small-student distillation ($1\text{k}$--$3\text{k}$ pairs, $\kappa = 0.0998$--$0.1716$), ViANLI+ViFactCheck Stage~1 transfer ($\kappa = -0.0361$, $116/140$ collapsed to opposition), and full FP32 fine-tuning of \texttt{mDeBERTa-v3} ($279\text{M}$) on $6{,}000$ clean pairs---which failed the VN Gate~2 checkpoint ($\text{Test120 } \kappa = 0.1354$, $30$-tree $r = -0.0325$, third-party profanity inversion rising to $6/7 = 85.7\%$). Switching to Single-Token \texttt{[A, B, C]} LoRA on \texttt{Qwen2.5-3B-Instruct} resolves third-party target attribution (Figure~\ref{fig:v1_vs_v2_targets} and Table~\ref{tab:v2_gate2_summary}):
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{EN Gate~2 (\texttt{Qwen2.5-3B} LoRA on RumourEval Test, $N=1{,}675$) \measured:} Achieves $\kappa = \mathbf{0.3253}$, Macro-$F_1 = \mathbf{0.5313}$, and Acc.\ $= \mathbf{86.45\%}$, passing the EN Gate ($\kappa \ge 0.30, F_1 \ge 0.50$) and outperforming V1 ($\kappa = -0.0149$) and \texttt{RoBERTa-large-mnli} ($\kappa = 0.1686$).
+    \item \textbf{VN Gate~2 (\texttt{Qwen2.5-3B} FP16 LoRA, $6\text{k}$ Train, Held-out Cell~4) \measured:} Validation reaches $\kappa = 0.5440$ (Macro-$F_1 = 0.6959$). On held-out \texttt{Test120}, $\kappa = \mathbf{0.3640}$ (Macro-$F_1 = \mathbf{0.5691}$, Acc.\ $= \mathbf{60.0\%}$---reaching $78.8\%$ of the human IAA ceiling $\kappa = 0.4621$) and \texttt{Support+Uncivil} flips drop from $57.1\%$ ($4/7$) to $\mathbf{14.3\%}$ ($1/7$). On the $30$ Test trees ($1{,}895$ edges), tree polarization rises $12.3\times$ to $r = \mathbf{0.3500}$ ($\rho = 0.3283, \tau_b = 0.2526$), exceeding the $0.25$ tree gate and outperforming the Frontier Pilot ($0.3348$). Because pairwise $\kappa = 0.3640$ stops $0.036$ short of the strict $0.40$ threshold, the automated Gate~2 controller halted corpus rescoring while saving the $1.91$\,GB LoRA adapter for post-defense adjudication / 7B scaling.
+\end{itemize}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig_v1_vs_v2_targets.pdf}
+    \caption[V2 Teacher Gate~2 Measured Benchmarks vs.\ Post-Gate Projected Targets]{V2 Teacher Gate~2 Empirical Benchmarks \measured vs.\ Post-Gate Projected Targets \projected across Pairwise Stance Alignment and 30-Tree Polarization Correlation.}
+    \label{fig:v1_vs_v2_targets}
+\end{figure}
+
+\begin{table}[htbp]
+    \centering
+    \caption[V1 Baseline vs.\ V2 Teacher Gate~2 Results and Post-Gate Targets]{Summary of Measured V2 Teacher Results \measured vs.\ Post-Gate Projected Targets \projected}
+    \label{tab:v2_gate2_summary}
+    \renewcommand{\arraystretch}{1.22}
+    \footnotesize
+    \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{4.1cm} c >{\raggedright\arraybackslash}X @{}}
+        \toprule
+        \textbf{Track / Experiment} & \textbf{Observed Metrics / Gate} & \textbf{Tag} & \textbf{Technical Status \& Basis} \\
+        \midrule
+        VN \texttt{mDeBERTa-v3} 6k Control & Test120 $\kappa=0.1354$, 30-tree $r=-0.0325$, flip $85.7\%$ & \measured & Hard \textbf{FAIL}; confirms 279M encoder structural limit \\
+        VN Frontier Pilot (140 pairs) & $\kappa: 0.1629 \to 0.5627$, flip $57.1\% \to 0\%$, $r=0.3348$ & \measured & Confirms target-aware prompting resolves profanity flips \\
+        EN \texttt{Qwen2.5-3B} LoRA (1,675) & $\kappa=0.3253$, Macro-$F_1=0.5313$, Acc $=86.45\%$ & \measured & \textbf{PASS} EN Go/No-Go ($\ge 0.30 / \ge 0.50$) \\
+        VN \texttt{Qwen2.5-3B} LoRA (6k) & Test120 $\kappa=0.3640$, 30-tree $r=0.3500$, flip $14.3\%$ & \measured & Beats tree gate ($\ge 0.25$) \& Frontier ($0.3348$); paused at pair gate $0.40$ \\
+        Disjoint Corpus Rescore + \texttt{PPI++} & Tighter CIs on $11{,}974$ unlabeled pairs / $195$ trees; Pair $\kappa \ge 0.55$, Tree $\rho \ge 0.45$ & \projected & Basis: Dual-Human IAA $0.4621$ / $0.7645$ + LoRA $r=0.3500$; avoids $140=140$ overlap \\
+        V2 Retrained Tier~1 \& Tier~2 & Full \texttt{SBi-FAGAT} $>$ \texttt{w/o Edge}; significant \texttt{CausalTGN-Link} & \projected & Basis: clean target-aware edges + Neutral Bridge ($10\text{k}$ scanner ready) \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{User Interface: 7-Layer Single-Article Audit \& 10k Scanner}
+\label{sec:user_interface}
+
+To make both frozen V1 inference and V2 flow diagnostics inspectable without external dependencies, we redesigned the offline-first local application into a \textbf{3-tab Web Demo} served at \texttt{http://127.0.0.1:8765/} (\texttt{scripts/demo\_web\_app.py}, \texttt{web\_demo/}, launched via \texttt{scripts/launch\_demo\_gpu.ps1}) that explicitly labels \emph{Real AI (V1 + $\beta$-NLL)} versus \emph{V2 Flow Simulation}. Figure~\ref{fig:demo_ui} shows the live interface:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Tab~1 --- Real 7-Layer Article Diagnostics \& 10,000-Comment Scanner:} Loads real checkpoints \texttt{best\_sbifagat\_vn.pt} and \texttt{best\_sbifagat\_vn\_unc.pt} ($\beta$-NLL) on 10 VN Test threads (defaulting to high-confidence inline sample \texttt{vn\_1mll5hs}: $\hat{N} \approx 37.8$ vs.\ $34$ actual replies, beside difficult viral threads such as \texttt{vn\_1nkddei}: $\hat{N} \approx 62.7$ vs.\ $307$). Also fetches live URLs from \textbf{VnExpress}, \textbf{Dân Trí}, \textbf{Tuổi Trẻ}, \textbf{VnExpress EN}, \textbf{The Guardian}, \textbf{Hacker News}, and \textbf{Reddit} with SSRF/CSRF guards (\texttt{HTTP 422} metadata prefill for manual paste portals), applies comparative-debate entity splitting, renders Two-Pass Path Contraction logs, and runs the asynchronous \textbf{Mega-Thread 10,000-Comment Scanner} (\texttt{/api/tier1/scan\_jobs}, $39.05$\,s and $809.79$\,MB VRAM on GTX~1660~SUPER for $600/9{,}656$ 10-decile stratified edges, bootstrap 95\% CI $[0.1349, 0.1493]$).
+    \item \textbf{Tab~2 --- Macro Signed Community Map (\texttt{CausalTGN-Link} \& Author Bridge):} Links individual commenters from Tab~1 directly into the $13{,}718$-user VN and $36{,}606$-active-user PHEME signed networks, displaying Davis Weak Balance ($94.05\%$), RWC ($-0.0925$ vs.\ $+0.3181$), Gómez null checks, and the full 11-model benchmark table with honest statistical caveats.
+    \item \textbf{Tab~3 --- Mechanism Walkthrough, V1--V2 Failures \& Disjoint \texttt{PPI++} Lab:} Visualizes camp separation (\texttt{SBi-FAGAT} $1.782$ vs.\ \texttt{StandardGCN} $0.262$), compares V1 vs.\ V2 Teacher benchmarks (\texttt{EN Qwen3B PASS}, \texttt{VN Qwen3B 6k}, \texttt{mDeBERTa 6k FAIL}), and calls \texttt{ppi\_mean\_ci} interactively over two independent synthetic streams (\texttt{seed} vs.\ \texttt{seed + 100003}).
+\end{itemize}
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[b]{0.51\textwidth}
+        \includegraphics[width=\textwidth]{figures/demo_live_preview.png}
+        \caption{Redesigned 3-Tab Web Demo (\texttt{vn\_1mll5hs}: $37.8$ vs.\ $34$)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.47\textwidth}
+        \includegraphics[width=\textwidth]{figures/demo_tab2_macro.png}
+        \caption{Tab~2: Macro Signed Network (\texttt{r/vozforums})}
+    \end{subfigure}
+    \caption{Offline-First Local Web Demonstration (\texttt{scripts/demo\_web\_app.py}, Real Browser Captures): Tab~1 Real V1+$\beta$-NLL Checkpoint Forecast, Domain Guards \& 10k Scanner Controls (Left), and Tab~2 Macro Two-Camp Network Map with Davis Balance \& 11-Model Table (Right).}
+    \label{fig:demo_ui}
+\end{figure}
+
+\section{Testing and Improvements}
+\label{sec:testing_improvements}
+
+\textbf{Computational Efficiency \& End-to-End CUDA Latency:} Table~\ref{tab:efficiency_models} benchmarks all nine core Tier~1 neural models on NVIDIA GeForce GTX~1660~SUPER (CUDA, matched $d=64$), alongside paired full end-to-end raw-text profiling of the core Tier~1 forecasting pipeline ($21$ nodes / $20$ edges, $K=20$, excluding optional on-demand Zero-Shot Topic NLI classification at $494.12$--$556.69$\,ms/post in Table~\ref{tab:large_post_topic}) across both Kaggle Tesla~T4 (FP16 Tensor Core, \nolinkurl{results_efficiency_vn.json}) and local GTX~1660~SUPER (FP32, \nolinkurl{efficiency_e2e.json}) in Table~\ref{tab:efficiency_e2e}. On pre-extracted graph tensors, \texttt{SBiFAGAT} uses $137{,}086$ parameters and runs at \textbf{$0.4449$\,ms per cascade} ($34.69$\,ms/batch, $34.58$\,MB VRAM) on Tesla~T4 versus $1.1208$\,ms ($86.58$\,ms/batch, $33.58$\,MB VRAM) on GTX~1660~SUPER (where \texttt{\_should\_use\_fp16\_amp} disables FP16 emulation on Turing GTX~16xx). When processing raw uncached social threads end-to-end with both real Transformer encoders active (\texttt{cross\_encoder\_loaded = true}, \texttt{is\_partial\_without\_dual\_ce = false}), total inference latency is only \textbf{$146.04$\,ms} ($\approx 6.85$\,threads/s, $862.41$\,MB peak VRAM, $2{,}060.93$\,MB RSS) on Tesla~T4 and $2{,}206.36$\,ms ($860.25$\,MB peak VRAM, $748.67$\,MB model weights, $2{,}282.91$\,MB RSS) on GTX~1660~SUPER. Over $87\%$--$98\%$ of E2E runtime resides in the two Transformer encoders (\texttt{DualHeadCrossEncoder}: $67.21$\,ms on T4 / $1{,}292.78$\,ms on GTX~1660S; \texttt{SpanPool}: $60.67$\,ms on T4 / $871.57$\,ms on GTX~1660S), whereas \texttt{SBiFAGAT} executes in $15.01$\,ms (T4) / $38.38$\,ms (GTX~1660S). Decoupling offline NLP extraction from five-seed GNN experimentation therefore yields \textbf{$328\times$} inference speedup on Tesla~T4 FP16 ($0.44$\,ms vs.\ $146.04$\,ms) and \textbf{$>1{,}900\times$} on GTX~1660~SUPER FP32 ($1.12$\,ms vs.\ $2{,}206.36$\,ms) while enabling near-real-time live deployment under $1$\,GB VRAM.
+
+\begin{table}[htbp]
+    \centering
+    \caption[Tier~1 Neural Complexity \& Pre-Extracted CUDA Efficiency]{Tier~1 Neural Complexity \& Pre-Extracted CUDA Efficiency (GTX~1660~SUPER, \nolinkurl{efficiency_e2e.json}; Tesla~T4 \texttt{SBiFAGAT} = $0.4449$\,ms)}
+    \label{tab:efficiency_models}
+    \renewcommand{\arraystretch}{1.15}
+    \footnotesize\setlength{\tabcolsep}{4pt}
+    \begin{tabularx}{\textwidth}{l c c c c}
+        \toprule
+        \textbf{Model} & \textbf{Parameters} & \textbf{Infer (ms/cascade)} $\downarrow$ & \textbf{Train (ms/batch)} $\downarrow$ & \textbf{Peak VRAM (MB)} $\downarrow$ \\
+        \midrule
+        TextMLP           & $71{,}110$  & $0.0991$ & $10.22$ & $22.66$ \\
+        TemporalStanceMLP & $88{,}903$  & $0.1735$ & $13.72$ & $22.91$ \\
+        StandardGCN       & $75{,}398$  & $0.2249$ & $15.70$ & $23.59$ \\
+        StandardGATv2     & $83{,}974$  & $0.2733$ & $21.36$ & $27.17$ \\
+        EdgeGATv2         & $84{,}231$  & $0.3167$ & $23.05$ & $27.35$ \\
+        BiEdgeGATv2       & $114{,}247$ & $0.5520$ & $42.73$ & $30.30$ \\
+        FAGCN             & $67{,}334$  & $0.2541$ & $18.57$ & $25.07$ \\
+        BiGCN             & $116{,}998$ & $0.3467$ & $26.05$ & $26.23$ \\
+        \textbf{SBiFAGAT} & $137{,}086$ & $1.1208$ ($0.4449$ T4) & $86.58$ ($34.69$ T4) & $33.58$ ($34.58$ T4) \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \caption{Core Tier~1 End-to-End Raw-Text CUDA Latency Breakdown ($21$ Nodes, $20$ Edges, $K=20$, T4 FP16 vs.\ GTX~1660~SUPER FP32; Excludes Optional Zero-Shot Topic NLI)}
+    \label{tab:efficiency_e2e}
+    \renewcommand{\arraystretch}{1.18}
+    \small
+    \begin{tabularx}{\textwidth}{l c c X}
+        \toprule
+        \textbf{Pipeline Stage} & \textbf{T4 FP16 (ms)} & \textbf{GTX~1660S FP32 (ms)} & \textbf{Runtime Status} \\
+        \midrule
+        Graph \& Causal Stats Extraction & $3.16$ ($2.16\%$)  & $3.64$ ($0.16\%$)      & Path-contracted $K=20$ topology \\
+        Ancestor-Conditioned SpanPool    & $60.67$ ($41.54\%$) & $871.57$ ($39.50\%$)   & \nolinkurl{real_local_transformer_spanpool} \\
+        DualHeadCrossEncoder Edge Scorer & $67.21$ ($46.02\%$) & $1{,}292.78$ ($58.59\%$) & \nolinkurl{real_dual_head_cross_encoder} (\texttt{loaded=true}) \\
+        \texttt{SBiFAGAT} Forward Pass   & $15.01$ ($10.28\%$) & $38.38$ ($1.74\%$)     & \texttt{gnn\_hidden\_dim = 64} \\
+        \midrule
+        \textbf{End-to-End Total}        & $\mathbf{146.04}$ ($\approx 6.85$/s) & $\mathbf{2{,}206.36}$ & $748.67$\,MB weights; $862.41$/$860.25$\,MB peak VRAM \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\textbf{Iterative Engineering Improvements \& Test-Gated Verification:} Three major engineering refinements resolved structural bottlenecks uncovered during validation:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \emph{Zero-Shot NLI Prompt Reformulation \& Offline Cache Resolution:} Replacing verbose conjunctive hypotheses with concise Yin-style templates (\texttt{"This text is about \{label\}."}), adding word-boundary keyword guards (\texttt{\textbackslash bAI\textbackslash b}), and prioritizing local \texttt{HF\_HOME} caches eliminated the zero-shot classification collapse observed in Section~\ref{sec:topic_large_post} while adding thread-safe Cross-Encoder locking in the live web server.
+    \item \emph{Length-Sorted Dynamic Batching:} Sorting variable-length $(text, hypothesis)$ sequence pairs by character length inside \texttt{\_score\_batch\_mdeberta\_nli} and trimming per-batch padding tensors cut wasted Transformer self-attention computation during large-scale GPU scoring without altering output ordering.
+    \item \emph{Software, Bounds \& Router Integrity Gating:} Unclamping $\hat{\nu}_{\text{polar}} \in [-11.0, -2.0]$ prevented variance floor saturation in $\beta$-NLL, and capping both parent and reply lengths at $600$ characters inside \texttt{HostilityGatedTargetRouter} prevented long-post truncation from hiding reply stances. The codebase passes a $394$-test \texttt{pytest} suite covering causal chronological cutoffs, salted SHA-256 pseudonymization, Path Contraction invariants, Cross-Encoder segment isolation, $\beta$-NLL selective risk monotonicity, router premise preservation, bounded async 10k stratified scanning, and thread-safe Demo API routing, alongside automated validation across $31$ published JSON artifacts.
+\end{enumerate}

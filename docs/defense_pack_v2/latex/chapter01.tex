@@ -1,0 +1,79 @@
+\chapter{Introduction}
+\label{chap:introduction}
+
+\section{Background Information}
+\label{sec:background}
+
+Public discourse on social media increasingly concentrates around rapid-response comment cascades where users react not only to an original post but also to prior replies in multi-level discussion trees~\cite{zubiaga2016analysing,garimella2018quantifying}. Within minutes or hours of publication, such threads can diverge into sustained bipolar conflict or scale into high-volume viral controversies. Simultaneously, repeated cross-thread interactions among the same participants weave a global signed social network characterized by ideological clustering, reciprocal antagonism, and selective reinforcement~\cite{kunegis2010spectral,derr2018signed}. Modeling both the \emph{early micro-cascade trajectory} and the \emph{macro signed social structure} within a unified computational pipeline poses tightly coupled challenges spanning Natural Language Processing (NLP) and Graph Neural Networks (GNNs).
+
+Classical GNN architectures such as GCN~\cite{kipf2017semisupervised} and GATv2~\cite{brody2022how} were largely designed under homophily assumptions, aggregating neighbor embeddings with strictly positive attention weights $\alpha_{uv} > 0$. On conversational reply graphs characterized by ideological heterophily~\cite{platonov2023critical}---where adjacent nodes frequently express rebuttal or sarcasm---unipolar low-pass smoothing attenuates the boundary between supporting and opposing camps. While bidirectional rumor detectors such as BiGCN~\cite{bian2020rumor}, frequency-adaptive filters such as FAGCN~\cite{bo2021beyond}, and cascade diffusion predictors such as CasCN~\cite{chen2019cascn} and CasFlow~\cite{xu2023casflow} advance structural modeling, they either assume purely unsigned edges or optimize single-task objectives. Signed graph architectures including SGCN~\cite{derr2018signed}, SiGAT~\cite{huang2019sigat}, and SDGNN~\cite{huang2021sdgnn} address balance-theoretic link prediction on global graphs, yet remain decoupled from causal discourse extraction on early discussion trees.
+
+On the NLP front, pre-trained transformers including RoBERTa~\cite{liu2019roberta}, DeBERTaV3~\cite{he2023debertav3}, PhoBERT~\cite{nguyen2020phobert}, and ViSoBERT~\cite{nguyen2023visobert} offer strong contextual encoders for English and Vietnamese social text. However, applying them directly to conversational threads incurs two critical failure modes: (1) parent-to-reply hostility spillover when jointly encoding a toxic parent alongside a civil reply, and (2) zero-shot Natural Language Inference (NLI) label collapse on informal slang or verbose topic hypotheses~\cite{yin2019benchmarking,laurer2024less}. Furthermore, operational deployment requires recognizing \emph{when not to trust an uncertain forecast}, motivating calibrated heteroscedastic uncertainty estimation via Seitzer et al.'s $\beta$-NLL formulation~\cite{seitzer2022pitfalls}.
+
+\section{Motivation and Objective}
+\label{sec:motivation_objective}
+
+Despite substantial academic interest, real-world social polarization systems remain fragmented across micro-level thread heuristics and macro-level offline network audits, often compromised by temporal or topic leakage during train--test partitioning. This capstone project addresses three core technical gaps observed in existing pipelines:
+
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Early Structural Sparsity and Heterophilic Smoothing:} Within an early observation horizon ($K=20$ comments on Vietnamese Reddit; $K=10$ on English PHEME), reply trees have at most $1+K$ nodes and zero cycles, invalidating global topology metrics such as Random Walk Controversy (RWC)~\cite{garimella2018quantifying} and classical signed modularity $Q_{\text{signed}}$~\cite{gomez2009analysis} at the single-thread level while causing unipolar GNNs to over-smooth disagreeing replies.
+    \item \textbf{Context Entanglement and Silver-Label Fragility:} Simply concatenating thread context causes toxicity from an aggressive parent comment to leak into a benign reply, while multi-hop sign propagation amplifies discourse errors along deep branches. Rigorous verification requires auditing NLP-derived silver constructs against blind human benchmarks, SemEval-2019 RumourEval SDQC~\cite{gorrell2019semeval}, and construct-validity statistics~\cite{pfister2013good}.
+    \item \textbf{Absence of Calibrated Abstention and Leakage-Free Multi-Tier Evaluation:} Deterministic point predictors lack an actionable confidence gate to abstain on unpredictable cascades, and many published baselines overlook topic/event leakage, duplicate recurring pairs in macro link splits, or non-trivial linear/tabular comparators (Ridge, LightGBM~\cite{ke2017lightgbm}, Friedkin--Johnsen opinion dynamics~\cite{friedkin1990social}).
+\end{enumerate}
+
+To close these gaps under a single reproducible engineering pipeline, the group defined five measurable project objectives under strict reporting rules (\emph{Zero Synthetic Data in Reports}, \emph{Zero Data Leakage}, \emph{Verified Citations Only}, \emph{5-Seed Statistical Controls}, and \emph{Test-Gated Delivery}). Throughout this report, all empirical metrics are separated explicitly into \measured (frozen 5-seed V1 benchmarks in \texttt{results/*.json}, blind Dual-Human IAA, V1 error diagnostics, and completed V2 Teacher LoRA checkpoints) versus \projected (post-gate V2 corpus rescoring, disjoint \texttt{PPI++} calibration, and retrained Tier~1/2 expectations grounded in pilot evidence).
+
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Objective 1 (Causal Two-Dimensional NLP \& V2 Teacher Attribution):} Design an Ancestor-Conditioned SpanPool node encoder and segment-isolated 2D \texttt{DualHeadCrossEncoder} producing $[s_{uv}, h_{uv}]^\top$, and upgrade the stance Teacher in V2 via Single-Token \texttt{[A, B, C]} LoRA on \texttt{Qwen2.5-3B-Instruct}~\cite{qwen2024qwen25,hu2022lora} with \emph{Neutral Bridge} handling for \texttt{[deleted]} nodes.
+    \item \textbf{Objective 2 (Unified Two-Tier Signed Graph Modeling):} Develop \textbf{SBi-FAGAT} for Tier~1 early cascade size ($y_{\text{size}}$), future polarization ($y_{\text{polar}}$), and rumor veracity classification, coupled with Tier~2 cross-thread Macro Signed Social Network analysis ($Q_{\text{signed}}$, Heider Strong Balance~\cite{cartwright1956structural}, Davis Weak Balance~\cite{davis1967clustering}, RWC, and 11 signed link predictors including \texttt{SBiFAGAT-Link} and \texttt{CausalTGN-Link}~\cite{rossi2020tgn}).
+    \item \textbf{Objective 3 (Risk-Aware Uncertainty, 7-Layer Article Diagnostics \& 10k Scanner):} Integrate heteroscedastic $\beta$-NLL selective abstention ($\beta=0.5$), concise Yin-style Zero-Shot NLI topic classification, comparative-debate entity splitting, multi-milestone trajectories ($N_{\text{reply}} \ge 50, 100$), and an asynchronous time-stratified scanner scaling to $10{,}000$ comments per article.
+    \item \textbf{Objective 4 (Rigorous Non-Cherry-Picked Empirical Auditing):} Benchmark 17 Tier~1 models and 11 Tier~2 models across five split protocols and five seeds (\texttt{[42, 100, 2024, 777, 999]}), pair machine labels with blind Dual-Human IAA and \texttt{PPI++}~\cite{angelopoulos2023ppipp}, and report both strong regimes and negative/null findings honestly.
+    \item \textbf{Objective 5 (Offline-First Transparent 3-Tab Web Application):} Deliver an end-to-end local web system with Path Contraction / Neutral Bridge topology repair, salted SHA-256 pseudonymization, 7-layer live article analysis, Tier~1-to-2 author linking, and explicit visual separation between real V1 AI inference and V2 flow simulation.
+\end{itemize}
+
+\section{Members and Role Assignments}
+\label{sec:members_roles}
+
+This capstone project was executed jointly by two equal co-researchers in Class \className{} under the supervision of \instructorName{}. Both members collaborated continuously across problem formulation, dataset curation, model implementation, multi-seed experimentation, and verification without hierarchical team leads.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Team Members and Equal Co-Researcher Role Assignments (\className{})}
+    \label{tab:team_roles}
+    \renewcommand{\arraystretch}{1.35}
+    \begin{tabularx}{\textwidth}{c >{\raggedright\arraybackslash}p{4.6cm} X}
+        \toprule
+        \textbf{No.} & \textbf{Member Name \& ID} & \textbf{Joint Responsibilities and Technical Focus} \\
+        \midrule
+        1 & \memberOne &
+        Overall Two-Tier system architecture and math specification; causal \texttt{EarlyCascadeDataset} zero-leakage partitioning; \texttt{SBi-FAGAT} PyTorch Geometric implementation and $\beta$-NLL uncertainty calibration; automated \texttt{pytest} suite, CI governance, and offline-first Web Demo backend. \\
+        2 & \memberTwo &
+        Bilingual dataset acquisition (Vietnamese Reddit Arctic Shift and PHEME curation) and UIT-ViHSD hostility teacher fine-tuning; Dual-Teacher distillation, RumourEval SDQC and VN human validity audits; Kaggle/Colab multi-seed GPU benchmarking, macro signed network evaluation, and visualization. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Schedule and Milestones}
+\label{sec:schedule_milestones}
+
+Table~\ref{tab:milestones} summarizes the six-phase execution schedule from initial problem framing through full verification and final submission packaging.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Project Execution Schedule and Verified Milestones}
+    \label{tab:milestones}
+    \renewcommand{\arraystretch}{1.28}
+    \begin{tabularx}{\textwidth}{c l X c}
+        \toprule
+        \textbf{Phase} & \textbf{Timeline} & \textbf{Key Deliverables / Experimental Milestones} & \textbf{Status} \\
+        \midrule
+        1 & Weeks 1--2 & Literature survey, math formulation, bilingual VN/PHEME ingestion, SHA-256 pseudonymization, and canonical topic splits & Completed \\
+        2 & Weeks 3--4 & Dual-Teacher NLI + Hostility scoring, segment-isolated Student \texttt{DualHeadCrossEncoder} distillation, and SpanPool node caching & Completed \\
+        3 & Weeks 5--6 & Tier 1 \texttt{SBi-FAGAT} implementation, 17-baseline 5-seed benchmarks (VN Canonical/Temporal/Cluster; PHEME Inductive/LOO) & Completed \\
+        4 & Weeks 7--8 & Tier 2 Macro Signed Network ($Q_{\text{signed}}$, Davis Weak Balance, RWC), signed link GNNs, UPFD transfer, and single-gold audits & Completed \\
+        5 & Week 9     & ReZero anchor overhaul, $\beta$-NLL Selective Abstention, Zero-Shot Topic/Large-Post extension, NLI prompt fix, and V1 Web Demo MVP & Completed \\
+        6 & Week 10    & Full pytest gate, live E2E profiling, Mega-Thread 10k async scanner, Program Source packaging, and frozen V1 R4 archive & Completed \\
+        7 & V2 Gate~2/3 & Dual-Human IAA, Single-Token \texttt{[A,B,C]} LoRA Teacher (\texttt{EN PASS}, \texttt{VN Cell~4}), \texttt{CausalTGN-Link} (11 models), Neutral Bridge, \texttt{PPI++}, and 3-tab transparent Web Demo & Completed (EN) / Active (VN Rescore) \\
+        \bottomrule
+    \end{tabularx}
+\end{table}

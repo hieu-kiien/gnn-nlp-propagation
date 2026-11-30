@@ -1,0 +1,50 @@
+\chapter{Team Member Review and Comment}
+\label{chap:team_review}
+
+% ------------------------------------------------------------------------------
+% CO-RESEARCH TEAM PHOTOGRAPH
+% ------------------------------------------------------------------------------
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.78\textwidth]{figures/team_members_photo.jpg}
+    \caption{Group 11 Equal Co-Researchers: Vũ Hiếu Kiên (\texttt{DTC245200244}) and Vũ Ngọc Anh Thuyên (\texttt{DTC245200428}), Class \className{}.}
+    \label{fig:team_members_photo}
+\end{figure}
+
+% ------------------------------------------------------------------------------
+% CO-RESEARCH WORKFLOW & RESPONSIBILITY OVERVIEW
+% ------------------------------------------------------------------------------
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/fig_team_collaboration.pdf}
+    \caption{Group 11 Equal Co-Research Collaboration Workflow and System Ownership Matrix (\className{})}
+    \label{fig:team_collaboration}
+\end{figure}
+
+\vspace{0.3cm}
+
+% ------------------------------------------------------------------------------
+% TEAM MEMBERS REVIEW AND COMMENT TABLE
+% Exact palette preserved (#DEE5FA fill, #BFBFBF borders)
+% ------------------------------------------------------------------------------
+\noindent
+\begin{table}[htbp]
+    \centering
+    \caption{Individual Team Member Reviews and Comments}
+    \label{tab:team_member_comments}
+    \renewcommand{\arraystretch}{1.45}
+    \arrayrulecolor{SamsungGray}
+    \begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash\sffamily}p{4.3cm}|>{\raggedright\arraybackslash}X|}
+        \hline
+        \rowcolor{SamsungLightBlue}
+        \multicolumn{1}{|c|}{\sffamily\bfseries\color{SamsungDarkGray}NAME} & 
+        \multicolumn{1}{c|}{\sffamily\bfseries\color{SamsungDarkGray}REVIEW and COMMENT} \\
+        \hline
+        \textbf{\memberOne} &
+        Designing the two-tier architecture showed that strict anti-leakage engineering matters as much as GNN architecture choice. Isolating Ancestor SpanPool and edge features onto disk kept 5-seed iteration fast, while $\beta$-NLL abstention, 10k stratified scanning, and explicit \texttt{[MEASURED]} vs.\ V2 separation made the live 3-tab Web Demo transparent before examiners. Accepting negative V1 results honestly---especially how V1 NLI noise and third-party profanity masked the edge gates---directly drove our V2 Single-Token \texttt{[A, B, C]} LoRA Teacher and Neutral Bridge redesign. \\
+        \hline
+        \textbf{\memberTwo} &
+        Curating and auditing bilingual threads across \texttt{r/vozforums}, PHEME, \texttt{vn\_v2}, and \texttt{en\_debate} highlighted sharp structural and linguistic differences across platforms. Running blind Dual-Human IAA ($QWK=0.7283$ across $30$ VN trees), RumourEval validation ($\kappa=0.3253$ PASS), VN LoRA Teacher training ($30$-tree $r=0.3500$), and 11-model signed link benchmarks confirmed that clean target-aware stance supervision and causal user priors are essential before full V2 graph retraining. \\
+        \hline
+    \end{tabularx}
+\end{table}

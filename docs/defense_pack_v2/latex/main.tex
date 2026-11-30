@@ -1,594 +1,102 @@
-\documentclass[11pt,a4paper]{article}
-
 % ==============================================================================
-% Packages (100% standard TeX Live / Overleaf pdfLaTeX compatible for Vietnamese)
+% SAMSUNG INNOVATION CAMPUS - AI COURSE
+% CAPSTONE PROJECT FINAL REPORT
+% Compiler: XeLaTeX | Bibliography: Biber (IEEE style)
 % ==============================================================================
-\usepackage{iftex}
-\ifPDFTeX
-  \usepackage[utf8]{inputenc}
-  \usepackage[T5]{fontenc}
-  \usepackage[vietnamese]{babel}
-\else
-  \usepackage{fontspec}
-  \setmainfont{Cambria}
-  \setsansfont{Segoe UI}
-  \setmonofont{Consolas}[Scale=0.92]
-  \renewcommand{\contentsname}{Mục lục}
-  \renewcommand{\listfigurename}{Danh mục Hình}
-  \renewcommand{\listtablename}{Danh mục Bảng}
-  \renewcommand{\figurename}{Hình}
-  \renewcommand{\tablename}{Bảng}
-  \renewcommand{\refname}{Tài liệu tham khảo}
-  \renewcommand{\appendixname}{Phụ lục}
-  \renewcommand{\abstractname}{Tóm tắt}
-\fi
-\usepackage{amsmath,amssymb,amsfonts}
-\usepackage{graphicx}
-\usepackage{booktabs}
-\usepackage{multirow}
-\usepackage{tabularx}
-\usepackage{array}
-\usepackage{float}
-\usepackage[table,dvipsnames]{xcolor}
-\usepackage[colorlinks=true,linkcolor=NavyBlue,citecolor=NavyBlue,urlcolor=NavyBlue]{hyperref}
-\usepackage{geometry}
-\usepackage{enumitem}
-\usepackage{tcolorbox}
-\usepackage{fancyhdr}
-\usepackage{caption}
-\usepackage{xspace}
 
-\geometry{top=2.3cm, bottom=2.3cm, left=2.2cm, right=2.2cm}
-\captionsetup{font=small, labelfont=bf}
-\setlength{\parindent}{0pt}
-\setlength{\parskip}{5pt}
-\emergencystretch 3em
+\documentclass{sicaireport}
 
-% Header & Footer
-\pagestyle{fancy}
-\fancyhf{}
-\fancyhead[L]{\small\textit{Báo cáo Kỹ thuật Nghiên cứu Khoa học -- Nhóm 11 (SIC-AI-N05, ICTU)}}
-\fancyhead[R]{\small\textit{SBi-FAGAT \& Mạng Xã hội Có dấu Vĩ mô}}
-\fancyfoot[C]{\thepage}
-\renewcommand{\headrulewidth}{0.4pt}
-
-% Custom Visual Badges for Absolute Separation of Measured vs Projected Metrics
-\newcommand{\measured}{\textcolor{NavyBlue}{\textbf{[ĐÃ ĐO ĐẠC THẬT]}}\xspace}
-\newcommand{\projected}{\textcolor{BurntOrange}{\textbf{[MỤC TIÊU DỰ KIẾN V2 + CĂN CỨ]}}\xspace}
-\newcommand{\measuredshort}{\textcolor{NavyBlue}{\textbf{[ĐO THẬT]}}\xspace}
-\newcommand{\projectedshort}{\textcolor{BurntOrange}{\textbf{[MỤC TIÊU V2]}}\xspace}
-
-% Callout box styling
-\tcbset{
-  colback=gray!5,
-  colframe=NavyBlue!75!black,
-  boxrule=0.8pt,
-  arc=3pt,
-  left=6pt, right=6pt, top=5pt, bottom=5pt
-}
+\input{metadata}
+\input{preamble}
 
 \begin{document}
 
-% ==============================================================================
-% TITLE PAGE / HEADER BLOCK
-% ==============================================================================
-\begin{titlepage}
-\centering
-{\large \textbf{ĐẠI HỌC THÁI NGUYÊN}}\\[2pt]
-{\large \textbf{TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN VÀ TRUYỀN THÔNG (ICTU)}}\\[2pt]
-{\normalsize \textbf{KHOA CÔNG NGHỆ THÔNG TIN}}\\[10pt]
-\rule{\textwidth}{1.2pt}\\[18pt]
+% ------------------------------------------------------------------------------
+% 1. COVER PAGE & TITLE PAGE
+% ------------------------------------------------------------------------------
+\makecoverpage
+\maketitledetailpage
 
-{\normalsize \textbf{BÁO CÁO KỸ THUẬT ĐỀ TÀI NGHIÊN CỨU KHOA HỌC}}\\[14pt]
+% ------------------------------------------------------------------------------
+% 2. FRONT MATTER
+% ------------------------------------------------------------------------------
+\pagenumbering{roman}
+\setcounter{page}{1}
 
-{\LARGE \textbf{Mạng Nơ-ron Đồ thị và Xử lý Ngôn ngữ Tự nhiên trong Mô hình hóa Sự Phân cực Quan điểm và Lan truyền Thông tin trên Mạng Xã hội}}\\[10pt]
-{\large \textit{Kiến trúc Đề xuất: Khung Mô hình Hai tầng \texttt{SBi-FAGAT} và Mạng Xã hội Có dấu Vĩ mô}}\\[22pt]
-
-\begin{tcolorbox}[colback=NavyBlue!4, colframe=NavyBlue!65!black, width=0.96\textwidth]
-\centering
-\renewcommand{\arraystretch}{1.15}
-\begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}X@{}}
-\textbf{Nhóm thực hiện:} & \textbf{Nhóm 11} (Mã lớp/đề tài: \texttt{SIC-AI-N05}) \\
-\textbf{Thành viên (Đồng tác giả):} & \textbf{Vũ Hiếu Kiên} (\texttt{DTC245200244}) \\
-                                    & \textbf{Vũ Ngọc Anh Thuyên} (\texttt{DTC245200428}) \\
-\textbf{Giảng viên hướng dẫn / Hội đồng:} & \textbf{TS. Trần Quang Quý} \\
-\textbf{Đơn vị:} & Trường Đại học CNTT \& Truyền thông (ICTU) \\
-\textbf{Trạng thái hồ sơ:} & Bản tổng hợp Kỹ thuật V1 (Chuẩn hóa) \& Lộ trình V2 \\
-\end{tabularx}
-\end{tcolorbox}
-
-\vspace{16pt}
-
-\begin{tcolorbox}[colback=BurntOrange!7, colframe=BurntOrange!80!black, width=0.96\textwidth, title={\textbf{Quy ước Minh bạch \& Tách bạch Số liệu trong Báo cáo}}]
-\small
-Để đảm bảo tính trung thực khoa học tuyệt đối trước Hội đồng, mọi con số trong báo cáo này đều được phân tách tường minh bằng hai nhãn trực quan:
-\begin{itemize}[leftmargin=14pt, itemsep=2pt]
-  \item \measured: Toàn bộ số liệu từ thực nghiệm 5 hạt giống ngẫu nhiên đã chốt trong \texttt{results/*.json}, kết quả kiểm toán độc lập 2 người (\texttt{Dual-Human IAA}), kết quả lỗi gốc V1 và các kết quả thí điểm V2 đã hoàn tất (\texttt{EN Qwen2.5-3B LoRA} đạt chuẩn trên RumourEval Test và \texttt{VN Qwen2.5-3B LoRA} trên tập kiểm định Kaggle).
-  \item \projected: Các ngưỡng kiểm soát chất lượng (\textit{Go/No-Go}), kỳ vọng hiệu năng sau khi hoàn tất chấm lại toàn tập dữ liệu bằng mô hình V2, hiệu chuẩn thống kê \texttt{PPI++} trên tập chưa gán nhãn độc lập và tái huấn luyện Tầng 1--2, luôn đi kèm căn cứ lý thuyết và kết quả thí điểm chứng minh.
-\end{itemize}
-\end{tcolorbox}
-
-\vfill
-{\normalsize Thái Nguyên, tháng 11 năm 2026}
-\end{titlepage}
-
-% ==============================================================================
-% ABSTRACT (VIETNAMESE + ENGLISH) & TOC
-% ==============================================================================
-\begin{abstract}
-\noindent
-Dự báo sớm quy mô lan truyền và mức độ chia rẽ quan điểm của các cuộc thảo luận trực tuyến, đồng thời lập bản đồ phân cực cộng đồng ở quy mô vĩ mô, đối mặt với bốn trở ngại cốt lõi: (i) cấu trúc cây thảo luận giai đoạn đầu cực kỳ thưa thớt; (ii) các cạnh phản biện dị biệt (\textit{heterophily}) làm suy thoái bộ lọc thông thấp của mạng nơ-ron đồ thị truyền thống; (iii) hiện tượng văng tục chửi bên thứ 3 nhưng lại ủng hộ bài gốc khiến bộ suy luận ngôn ngữ tự nhiên (NLI) gán nhầm dấu lập trường; và (iv) nguy cơ rò rỉ dữ liệu theo thời gian hoặc chủ đề.
-
-Nghiên cứu này đề xuất khung mô hình đồ thị có dấu \textbf{hai tầng} kết hợp Xử lý ngôn ngữ tự nhiên (NLP) và Mạng nơ-ron đồ thị (GNN):
-\textbf{Tầng 1 (\texttt{SBi-FAGAT})} dự báo quy mô bình luận cuối kỳ, chỉ số phân cực tương lai và xác thực tin đồn 4 lớp chỉ từ bài gốc và tối đa $K$ bình luận sớm nhất ($K=20$ trên Reddit Việt Nam; $K=10$ trên Twitter PHEME), dựa trên truyền tin hai chiều tách riêng hai kênh \textit{cổng lập trường có dấu} và \textit{cổng kích thích hăng hái}.
-\textbf{Tầng 2 (Mạng Người dùng Có dấu Vĩ mô)} chiếu toàn bộ tương tác trả lời xuyên chủ đề lên đồ thị xã hội có dấu toàn cục ($13{,}718$ người dùng trên VN; $36{,}606$ người dùng hoạt động trên PHEME) để đo lường cấu trúc phe phái và dự báo liên kết đối đầu theo thời gian (\texttt{CausalTGN-Link}).
-
-Thực nghiệm kiểm soát 5 hạt giống trên nhánh chuẩn hóa V1 cho thấy sự phân hóa rõ rệt giữa hai quy mô \measured: ở Tầng 1 trên chuỗi đơn nông, \texttt{SBi-FAGAT} vượt xa đường cơ sở giữ nguyên \texttt{Early-K Persistence} ($R^2_{\text{polar}} = 0.0761$ so với $-3.1986$), dẫn đầu nhóm GNN về phân cực trên cụm ngữ nghĩa ViSoBERT ($R^2_{\text{polar}} = 0.1017$, $r = 0.3547$), đạt độ chính xác cao nhất trên phân loại tin đồn PHEME ($63.41\%$, $+17.0$~điểm phần trăm trên lớp đa số), dẫn $3/3$ chỉ số cảnh báo sớm PR-AUC tại $K=20$, và giảm $-30.8\%$ sai số quy mô nhờ từ chối $30\%$ ca bất định cao qua $\beta$-NLL. Tuy nhiên, kiểm toán độc lập 2 người (\texttt{Dual-Human IAA}, cây đạt $\text{QWK} = 0.7283$) phơi bày nhiễu nặng của bộ chấm lập trường NLI V1 ($\kappa = 0.1000$ trên 120 cặp Test; $57.1\%$ bình luận ủng hộ có văng tục bị đảo dấu), lý giải vì sao nhánh bỏ tín hiệu cạnh đạt điểm ngang bằng bản đầy đủ trong V1. Trên Tầng 2, mạng người dùng phơi bày rõ sự phân tách hình học giữa cộng đồng đa phe mở trên Reddit VN (cân bằng yếu Davis $94.05\%$, $\text{RWC} = -0.0925$) và cộng đồng phân cực rõ trên PHEME ($\text{RWC} = +0.3181$, đối đầu liên phe tăng $+54.5$~điểm phần trăm). Để giải quyết triệt để lỗi gốc ở nhánh \textbf{V2}, nhóm chuyển sang tinh chỉnh đơn token \texttt{[A, B, C]} bằng LoRA trên \texttt{Qwen2.5-3B-Instruct}: kết quả đã đo thật trên \texttt{RumourEval-2019 Test} ($1{,}675$ cặp) vượt cổng \textit{Go/No-Go} ($\kappa = 0.3253$, Macro-F1 $= 0.5313$, độ chính xác $86.45\%$), còn trên tiếng Việt đạt $\text{val\_}\kappa = 0.5357$, $\text{val\_F1} = 0.6895$ (hoàn tất Epoch 2.0 với 0 lỗi) làm nền tảng vững chắc cho bước chấm lại toàn tập và hiệu chuẩn \texttt{PPI++}.
-\end{abstract}
-
+\renewcommand{\contentsname}{Content}
 \tableofcontents
-\newpage
+\clearpage
 
-% ==============================================================================
-% CHAPTER 1
-% ==============================================================================
-\section{Đặt vấn đề, Bối cảnh và Tổng quan Nghiên cứu}
+\listoffigures
+\clearpage
 
-\subsection{Động lực và Bốn Trở ngại Kỹ thuật Cốt lõi}
-Trong kỷ nguyên truyền thông số, một bài đăng trên diễn đàn hoặc mạng xã hội có thể nhanh chóng bùng phát thành một ``cơn bão'' thông tin với hàng trăm đến hàng nghìn lượt bình luận chỉ trong vài giờ, đồng thời chia tách cộng đồng thành các phe quan điểm đối lập. Khả năng \textbf{dự báo sớm} ngay khi cuộc thảo luận mới chỉ có $K$ bình luận đầu tiên ($K=10$ đến $20$) rằng liệu chủ đề đó sẽ lan rộng tới đâu và có bị phân cực gay gắt hay không mang lại giá trị trực tiếp cho kiểm duyệt nội dung sớm, cảnh báo tin giả và phân tích dư luận. Song song đó, ở cấp độ vĩ mô, việc tổng hợp lịch sử tương tác của hàng chục nghìn tài khoản xuyên suốt nhiều chủ đề giúp nhận diện các liên minh, phe phái đối đầu bền vững mà từng luồng thảo luận rời rạc không thể bộc lộ.
+\listoftables
+\clearpage
 
-Tuy nhiên, việc kết hợp Xử lý ngôn ngữ tự nhiên (NLP) và Mạng nơ-ron đồ thị (GNN) cho bài toán này vấp phải bốn rào cản thực tế sau:
-\begin{enumerate}[leftmargin=18pt]
-  \item \textbf{Độ thưa thớt cấu trúc giai đoạn đầu:} Trong cửa sổ quan sát sớm ($K=20$ bình luận trên Reddit hoặc $K=10$ trên Twitter), đồ thị hội thoại chỉ là một cây nhỏ và rất nông. Các phương pháp dựa trên bước đi ngẫu nhiên (\textit{random walk}) như chỉ số RWC truyền thống không thể đo lường chia rẽ trên một cây dưới $21$ nút \cite{garimella2018quantifying}.
-  \item \textbf{Dị biệt quan điểm (\textit{Heterophily}) làm mờ tín hiệu:} Các kiến trúc GNN phổ biến như GCN \cite{kipf2017semisupervised} hay GATv2 \cite{brody2022how} hoạt động như bộ lọc thông thấp (\textit{low-pass filter}), mặc định làm trơn đặc trưng giữa các nút láng giềng. Khi hai người dùng tranh luận gay gắt (cạnh phản đối), phép lấy trung bình láng giềng vô tình triệt tiêu sự khác biệt quan điểm giữa hai phe \cite{bo2021beyond,platonov2023critical}. Hơn nữa, chiều lan truyền từ bài gốc xuống bình luận (\textit{Top-Down}) khác hẳn chiều tổng hợp phản hồi từ các nhánh bình luận dội ngược về gốc (\textit{Bottom-Up}) \cite{bian2020rumor,rossi2023edge}.
-  \item \textbf{Hiện tượng văng tục không đúng mục tiêu (\textit{Target-Misattributed Profanity}):} Trong thảo luận tự nhiên (đặc biệt trên mạng xã hội Việt Nam), người bình luận thường dùng ngôn từ gay gắt hoặc chửi bới một \textit{bên thứ ba} nhằm mục đích \textit{bảo vệ và đồng tình} với tác giả bài gốc. Các bộ suy luận ngôn ngữ tự nhiên (NLI) thông thường rất dễ nhầm lẫn sự thô lỗ bề mặt thành sự phản đối lập trường, gây đảo dấu cạnh đồ thị hàng loạt.
-  \item \textbf{Rò rỉ dữ liệu thời gian và chủ đề:} Nếu một mô hình sử dụng đặc trưng bậc nút cuối kỳ, thời gian kết thúc của cây, hoặc chia tập Huấn luyện/Kiểm định ngẫu nhiên theo từng bình luận thay vì cô lập theo cây và sự kiện/chủ đề, hiệu năng đo được sẽ bị thổi phồng giả tạo và sụp đổ hoàn toàn khi triển khai thực tế.
-\end{enumerate}
-
-\subsection{Tổng quan Các Hướng Nghiên cứu Liên quan}
-\textbf{Mạng nơ-ron đồ thị cho cây lan truyền, dị biệt và đồ thị có dấu.}
-Các mô hình dự báo lan truyền kinh điển như DeepCas \cite{li2017deepcas}, CasCN \cite{chen2019cascn} và CasFlow \cite{zhou2023casflow} khai thác chuỗi bước đi ngẫu nhiên, tích chập đồ thị hồi quy hoặc luồng chuẩn hóa phân tầng để dự báo quy mô lan truyền, nhưng chủ yếu xem các cạnh tương tác là không dấu. Ở bài toán phát hiện tin đồn, Bi-GCN \cite{bian2020rumor} chứng minh hiệu quả của hai luồng truyền tin xuôi--ngược kết hợp tăng cường đặc trưng nút gốc. Để xử lý đồ thị dị biệt, Dir-GNN \cite{rossi2023edge} tách biệt phép biến đổi cạnh vào và cạnh ra, còn FAGCN \cite{bo2021beyond} học hệ số chú ý có dấu để pha trộn tín hiệu tần số thấp (đồng thuận) và tần số cao (xung đột). Trên đồ thị xã hội có dấu, Lý thuyết Cân bằng Cấu trúc của Cartwright--Harary \cite{cartwright1956structural} và phiên bản Cân bằng Yếu đa phe của Davis \cite{davis1967clustering} là nền tảng cho các mô hình SGCN \cite{derr2018signed}, SiGAT \cite{huang2019sigat}, SDGNN \cite{huang2021sdgnn}, phân đôi phổ Signed Laplacian \cite{kunegis2010spectral}, mô-đun có dấu $Q_{\text{signed}}$ \cite{gomez2009analysis}, và mạng động liên tục TGN \cite{rossi2020tgn}. Kiến trúc \texttt{SBi-FAGAT} kế thừa trực tiếp hai dòng nghiên cứu này bằng cách đưa vector diễn ngôn 2 chiều liên tục (lập trường và độ công kích) vào hệ thống truyền tin hai chiều tách kênh.
-
-\textbf{Xử lý ngôn ngữ tự nhiên cho lập trường, bất định và suy luận hiệu chuẩn.}
-Tại Việt Nam, các mô hình tiền huấn luyện như PhoBERT \cite{nguyen2020phobert} và ViSoBERT \cite{nguyen2023visobert} cùng bộ dữ liệu ngôn từ thù ghét UIT-ViHSD \cite{luu2021vihsd} tạo điều kiện thuận lợi cho bài toán phân tích bình luận mạng xã hội. Trên tiếng Anh, RoBERTa \cite{liu2019roberta}, TweetEval \cite{barbieri2020tweeteval}, PHEME \cite{zubiaga2016analysing,kochkina2018pheme}, SemEval-2019 RumourEval \cite{gorrell2019semeval} và DEBAGREEMENT \cite{pouguebiyong2021debagreement} cung cấp chuẩn đánh giá lập trường hội thoại. Phương pháp chuyển giao NLI zero-shot \cite{yin2019benchmarking,laurer2024less} dựa trên DeBERTaV3 \cite{he2023debertav3} cho phép gán nhãn không cần dữ liệu huấn luyện lớn, nhưng gặp giới hạn trước tiếng lóng và đối tượng mục tiêu phức tạp -- đây chính là động lực để nhánh V2 áp dụng tinh chỉnh hiệu quả tham số LoRA \cite{hu2022lora} trên mô hình ngôn ngữ lớn Qwen2.5 \cite{qwen2024qwen25}. Về mặt tin cậy dự báo và suy luận thống kê, nghiên cứu tích hợp hàm mất mát $\beta$-NLL \cite{seitzer2022pitfalls} để định lượng bất định dị phương sai và khung suy luận dựa trên dự đoán \texttt{PPI / PPI++} \cite{angelopoulos2023ppi,angelopoulos2023ppipp} nhằm loại bỏ thiên lệch khi kết hợp lượng lớn nhãn máy với một mẫu kiểm định nhỏ từ con người.
-
-\subsection{Các Đóng góp Chính của Nghiên cứu}
-Nghiên cứu đóng góp bốn giá trị kỹ thuật và thực chứng trung thực:
-\begin{enumerate}[leftmargin=18pt]
-  \item \textbf{Khung Hai tầng Liên kết Vi mô -- Vĩ mô Chống Rò rỉ:} Thiết lập giao thức hợp đồng không rò rỉ nghiêm ngặt ($t \le t_K$, phân hoạch theo cụm chủ đề/sự kiện \texttt{topic\_splits.json}, cô lập cạnh Teacher trong LOO và Temporal Holdout, giả danh hóa SHA-256 có muối bí mật), nối liền bài toán dự báo cây sớm (Tầng 1) với đồ thị người dùng vĩ mô (Tầng 2).
-  \item \textbf{Kiến trúc \texttt{SBi-FAGAT} Tách kênh Lập trường -- Kích thích:} Thiết kế tầng \texttt{StanceGuidedFAConv} tách riêng \textit{cổng lập trường có dấu} $\gamma_{uv} \in (-1, 1)$ và \textit{cổng kích thích} $\alpha_{uv}^{\text{exc}} \in (0, 1)$, kết hợp truyền tin hai chiều TD/BU, trộn chéo Dir-GNN, mô-đun lưỡng cực hai phe (\textit{Camp Dipole}) và neo \textit{Persistence-Residual}.
-  \item \textbf{Kiểm định Trung thực Đa khía cạnh \& Phát hiện Lỗi gốc Nhãn bạc:} Đối sánh công bằng 17 mô hình $\times$ 5 hạt giống ở Tầng 1 và 11 mô hình $\times$ 5 hạt giống ở Tầng 2; bổ sung kiểm toán 2 người độc lập (\texttt{Dual-Human IAA}); báo cáo thẳng thắn cả điểm mạnh (cảnh báo sớm, phân loại tin đồn PHEME, $\beta$-NLL, cấu trúc vĩ mô Tầng 2) lẫn điểm hòa/thua và nguyên nhân gốc rễ từ nhiễu NLI V1.
-  \item \textbf{Nâng cấp Nhánh V2 Có Kiểm soát Ngưỡng \textit{Go/No-Go}:} Đề xuất và chứng minh bằng thực nghiệm việc thay thế tầng trích xuất cạnh bằng \texttt{Qwen2.5-3B-Instruct} đơn token \texttt{[A, B, C]} LoRA, bổ sung bộ chuẩn tranh luận sâu (\texttt{vn\_v2}, \texttt{en\_debate}) với nút cầu nối trung tính cho nút \texttt{[deleted]}, kết hợp hiệu chuẩn \texttt{PPI++}.
-\end{enumerate}
-
-% ==============================================================================
-% CHAPTER 2
-% ==============================================================================
-\section{Dữ liệu, Kiểm toán Độc lập và Bảo vệ Chống rò rỉ}
-
-\subsection{Các Bộ Dữ liệu Chính thức và Tập Mở rộng V2}
-Nghiên cứu sử dụng hai bộ dữ liệu chính thức song ngữ ở V1 cùng bốn bộ dữ liệu bổ trợ/mở rộng cho huấn luyện và nâng cấp V2 (Bảng~\ref{tab:datasets}):
-\begin{itemize}[leftmargin=16pt]
-  \item \textbf{Reddit Tiếng Việt (\texttt{VN Reddit}):} Thu thập từ thảo luận công khai (chiếm $99.96\%$ từ \texttt{r/vozforums} với $87{,}788$ nút và $32$ nút từ \texttt{r/VietNam}), gồm đúng \textbf{$1{,}500$ chuỗi} đủ chuẩn ($K=20, N_{\text{reply}} \ge 25$), tổng cộng \textbf{$87{,}820$ nút} và \textbf{$86{,}320$ cạnh}. Mỗi chuỗi có trung vị \textbf{$44$} bình luận (trung bình $57.5$) và thời gian sống trung vị \textbf{$95.22$ giờ}. Tập được chia theo phân hoạch \textbf{$1{,}050 / 225 / 225$} (Train/Val/Test) dựa trên gom cụm heuristic cửa sổ thời gian 30 ngày và độ tương đồng TF-IDF cosine $\ge 0.30$ ($1{,}496$ cụm), đồng thời có một lát cắt kiểm chứng theo trình tự thời gian (\textit{Temporal Holdout}) độc lập và một lát cắt gom cụm ngữ nghĩa ($39$ cụm ViSoBERT).
-  \item \textbf{Twitter PHEME (\texttt{PHEME}):} Từ $6{,}425$ chuỗi thô ($101{,}342$ nút, $94{,}917$ cạnh thuộc $9$ sự kiện tin tức nóng), áp dụng ngưỡng tinh lọc rút gọn ($K=10, N_{\text{reply}} \ge 15$) thu được \textbf{$2{,}664$ chuỗi đủ chuẩn} ($414$ thật, $270$ chưa xác minh, $162$ giả, $1{,}818$ phi tin đồn), trung vị \textbf{$20$} bình luận/chuỗi và thời gian sống trung vị \textbf{$5.09$ giờ} (so với $2.53$ giờ ở tập thô). Tập được chia tách bạch hoàn toàn theo sự kiện thành \textbf{$1{,}786 / 544 / 334$} (tập Test-$334$ gồm $46.41\%$ phi tin đồn từ \texttt{ottawashooting} và \texttt{prince-toronto}), song song với kiểm định chéo \textit{Leave-One-Event-Out} (5-fold LOO) trên 5 sự kiện lớn.
-  \item \textbf{Tập Bổ trợ và Mở rộng V2:} Huấn luyện bộ phân loại công kích bằng \texttt{UIT-ViHSD} \cite{luu2021vihsd}; đánh giá lập trường chuẩn tiếng Anh trên \texttt{SemEval-2019 RumourEval} ($1{,}440$ cặp Dev / $1{,}675$ cặp Test) \cite{gorrell2019semeval}; huấn luyện lập trường tranh luận bằng \texttt{DEBAGREEMENT} ($42{,}894$ cặp Reddit) \cite{pouguebiyong2021debagreement}; kiểm tra chuyển giao cấu trúc không văn bản trên \texttt{UPFD} (\texttt{GossipCop} và \texttt{PolitiFact}) \cite{dou2021upfd}. Cho giai đoạn V2, nhóm thu thập thêm hai tập tranh luận mật độ cao: \textbf{\texttt{vn\_v2}} ($200$ chuỗi, $11{,}522$ nút, $3{,}259$ tác giả) và \textbf{\texttt{en\_debate}} ($200$ chuỗi tranh luận sâu với độ sâu trung bình \textbf{$11.02$ tầng}, trung bình \textbf{$113.9$ bình luận/chuỗi}, \textbf{$8{,}153$ tác giả}).
-\end{itemize}
-
-\begin{table}[H]
-\centering
-\caption{Tổng hợp Quy mô Các Bộ Dữ liệu Chính thức (V1) và Mở rộng (V2) \measured}
-\label{tab:datasets}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{lccccccc}
-\toprule
-\textbf{Bộ dữ liệu} & \textbf{Cửa sổ} & \textbf{Chuỗi chuẩn / Thô} & \textbf{Tổng nút / Cạnh} & \textbf{Trung vị BL} & \textbf{Sống trung vị} & \textbf{Phân hoạch (Tr/Va/Te)} & \textbf{Ghi chú nguồn} \\
-\midrule
-VN Reddit (V1) & $K=20, N\ge 25$ & $1{,}500$ / $1{,}500$ & $87{,}820$ / $86{,}320$ & $44$ (TB $57.5$) & $95.22\text{ h}$ & $1{,}050$ / $225$ / $225$ & $99.96\%$ \texttt{r/vozforums} \\
-Twitter PHEME (V1) & $K=10, N\ge 15$ & $2{,}664$ / $6{,}425$ & $101{,}342$ / $94{,}917$ & $20$ (TB $27.9$) & $5.09\text{ h}$ & $1{,}786$ / $544$ / $334$ & $9$ sự kiện tin tức \\
-\midrule
-\texttt{vn\_v2} (Mở rộng V2) & $K=20, N\ge 25$ & $200$ / $437$ & $11{,}522$ / $11{,}322$ & TB $56.61$ & -- & Chuẩn bị V2 & Jaccard $98.96\%$ \\
-\texttt{en\_debate} (Mở rộng V2) & $K=20, N\ge 25$ & $200$ / $208$ & $22{,}979$ / $22{,}779$ & TB $113.9$ & -- & Chuẩn bị V2 & Sâu TB $11.02$ tầng \\
-\bottomrule
-\end{tabular}%
-}
+\chapter*{List of Abbreviations}
+\addcontentsline{toc}{chapter}{List of Abbreviations}
+\begin{table}[htbp]
+    \renewcommand{\arraystretch}{1.28}
+    \small
+    \begin{tabularx}{\textwidth}{p{3.4cm} X}
+        \toprule
+        \textbf{Abbreviation} & \textbf{Full Definition / Description} \\
+        \midrule
+        \textbf{AI / ML / DL}  & Artificial Intelligence / Machine Learning / Deep Learning \\
+        \textbf{AURC / E-AURC} & Area Under Risk--Coverage Curve / Excess AURC \\
+        \textbf{BFS / DAG}     & Breadth-First Search / Directed Acyclic Graph \\
+        \textbf{BCE / KL}      & Binary Cross-Entropy / Kullback--Leibler Divergence \\
+        \textbf{CE}            & Cross-Encoder (\texttt{DualHeadCrossEncoder}) \\
+        \textbf{EDA}           & Exploratory Data Analysis \\
+        \textbf{E2E}           & End-to-End Inference Pipeline \\
+        \textbf{FAGCN}         & Frequency-Adaptive Graph Convolutional Network \\
+        \textbf{GATv2 / GCN}   & Graph Attention Network v2 / Graph Convolutional Network \\
+        \textbf{GNN / Dir-GNN} & Graph Neural Network / Directed Graph Neural Network \\
+        \textbf{IAA}           & Inter-Annotator Agreement \\
+        \textbf{LOO}           & Leave-One-Event-Out Cross-Validation \\
+        \textbf{MSLE / RMSE}   & Mean Squared Logarithmic Error / Root Mean Squared Error \\
+        \textbf{MVP}           & Minimum Viable Product (Offline-First Web Demo) \\
+        \textbf{NLI / NLP}     & Natural Language Inference / Natural Language Processing \\
+        \textbf{NLL / $\beta$-NLL} & Negative Log-Likelihood / Beta-Weighted Heteroscedastic NLL \\
+        \textbf{PICP@90\%}     & Prediction Interval Coverage Probability at 90\% Nominal Level \\
+        \textbf{ROC-AUC / PR-AUC} & Area Under Receiver Operating Characteristic / Precision--Recall Curve \\
+        \textbf{RWC}           & Random Walk Controversy \\
+        \textbf{SBi-FAGAT}     & Stance-Guided Bidirectional Frequency-Adaptive Graph Attention Network \\
+        \textbf{SDGNN / SGCN / SiGAT} & Signed Directed GNN / Signed GCN / Signed Graph Attention Network \\
+        \textbf{SHA-256}       & Secure Hash Algorithm 256-bit (Salted Pseudonymization) \\
+        \textbf{SIC}           & Samsung Innovation Campus \\
+        \textbf{UMAP}          & Uniform Manifold Approximation and Projection \\
+        \textbf{UPFD}          & User Preference-aware Fake News Detection Benchmark \\
+        \textbf{VRAM}          & Video Random Access Memory \\
+        \textbf{WCC}           & Weakly Connected Component \\
+        \bottomrule
+    \end{tabularx}
 \end{table}
+\clearpage
 
-\subsection{Rủi ro Nối tắt Nút \texttt{[deleted]} và Giải pháp Nút Cầu nối Trung tính}
-Khi xây dựng bộ dữ liệu mở rộng cho V2, nhóm tiến hành kiểm toán tác động của việc xử lý các bình luận đã bị xóa (\texttt{[deleted]}/\texttt{[removed]}) theo chế độ \textit{Path Contraction} (nối tắt con của nút bị xóa trực tiếp lên ông nội) so với cắt bỏ nhánh (\textit{Prune}). Trên \texttt{vn\_v2}, phương pháp nối tắt bảo toàn được \textbf{$98.96\%$ độ trùng lặp nút Jaccard} trên cửa sổ sớm $K=20$. Trên \texttt{en\_debate}, việc nối tắt giúp \textbf{cứu $6$ chuỗi} thoát khỏi bị loại và giữ lại \textbf{$160$ nhánh bình luận mồ côi}. Tuy nhiên, phân tích sâu phát hiện một lỗ hổng nghiêm trọng: \textbf{$99.82\%$ ($555/556$) cạnh nối lại trên \texttt{en\_debate}} (và $66.67\%$ trên \texttt{vn\_v2}) đi qua các nút \texttt{[deleted]} hoàn toàn mất văn bản, làm phát sinh rủi ro \textbf{đảo dấu lập trường} khi gán trực tiếp bình luận cháu (ví dụ: phản đối nút cha đã xóa) vào nút ông nội (có khi cùng phe với nút cháu!). Do đó, trong kiến trúc V2, thay vì nối tắt mù quáng, các nút bị xóa có vai trò cấu trúc được giữ lại làm \textbf{nút cầu nối trung tính} (\textit{neutral bridge node}) có vector văn bản che mờ, giúp bảo toàn cấu trúc cây mà không làm sai lệch dấu lập trường giữa hai thế hệ bình luận.
+% ------------------------------------------------------------------------------
+% 3. MAIN MATTER
+% ------------------------------------------------------------------------------
+\pagenumbering{arabic}
+\setcounter{page}{1}
 
-\subsection{Hợp đồng Chống rò rỉ Dữ liệu và Giả danh hóa}
-Mọi thử nghiệm tuân thủ tuyệt đối bốn nguyên tắc chống rò rỉ:
-\begin{enumerate}[leftmargin=18pt]
-  \item \textbf{Cắt cứng nhân quả theo thời gian ($t \le t_K$):} Tầng 1 chỉ nhìn thấy bài gốc và đúng $K$ bình luận sớm nhất. Toàn bộ số lượng phản hồi tương lai, độ sâu tối đa cuối kỳ và điểm phân cực tương lai chỉ dùng làm nhãn mục tiêu tính hàm mất mát, tuyệt đối không xuất hiện trong đặc trưng đầu vào.
-  \item \textbf{Phân hoạch đồng nhất và cô lập kiểm định chéo:} Một tệp \texttt{topic\_splits.json} duy nhất khóa chặt danh sách ID chuỗi cho Train/Val/Test xuyên suốt quá trình chưng cất Cross-Encoder và huấn luyện GNN. Trong giao thức LOO (PHEME) và Temporal Holdout (VN), dữ liệu đánh giá sử dụng cạnh từ Teacher cô lập để tránh rò rỉ từ sinh viên đã thấy cấu trúc phân phối khác.
-  \item \textbf{Giả danh hóa (\textit{Pseudonymization}):} Định danh tác giả được băm một chiều bằng SHA-256 kèm muối bí mật (\texttt{SBIF\_HASH\_SALT}), giúp ghép nối chính xác người dùng xuyên chủ đề ở Tầng 2 mà không lưu trữ danh tính gốc.
-  \item \textbf{Bảo vệ suy luận trực tiếp:} Công cụ suy luận thực tế (\texttt{predict\_live\_thread.py}) khóa cứng không cho phép chạy trên bài đăng thật nếu thiếu tệp trọng số đã huấn luyện.
-\end{enumerate}
+\input{chapter01}
+\input{chapter02}
+\input{chapter03}
+\input{chapter04}
+\input{chapter05}
+\input{chapter06}
 
-\subsection{Kiểm toán Độc lập Hai Người (Dual-Human IAA)}
-Vì nhãn phân cực $y_{\text{polar}}$ của V1 là \textit{nhãn bạc} do mô hình tạo ra (\textit{silver-standard model-derived}), việc đo độ đồng thuận giữa con người với nhau và giữa máy với con người là bắt buộc. Nhóm thực hiện chấm mù độc lập bởi \textbf{2 người gán nhãn} trên ba lát cắt đại diện của tập kiểm định tiếng Việt \measured (Bảng~\ref{tab:dual_iaa}):
-\begin{itemize}[leftmargin=16pt]
-  \item \textbf{Lát cắt thăm dò \texttt{pilot\_20} ($20$ cặp):} Đồng thuận giữa 2 người đạt $\kappa = 0.6850$ ($80.0\%$) về lập trường 3 lớp và $\kappa = 0.4595$ ($90.0\%$) về độ công kích nhị phân (\texttt{clean} vs \texttt{uncivil}).
-  \item \textbf{Lát cắt kiểm định \texttt{vi\_120} ($120$ cặp Test VN):} Đồng thuận 2 người đạt $\kappa = 0.4621$ ($65.0\%$, $\kappa$ bậc hai $= 0.5583$) cho lập trường và $\kappa = 0.7103$ ($94.2\%$, mức \textit{Substantial}) cho công kích. Trong khi bộ phân loại công kích của máy đạt hiệu năng phân biệt rất cao (\texttt{ROC-AUC} $= 0.9869$), bộ chấm lập trường NLI V1 chỉ đạt $\kappa = 0.1410$ trên $78$ cặp đồng thuận tuyệt đối ($\kappa = 0.1000$ trên $120$ cặp).
-  \item \textbf{Lát cắt cấp cây \texttt{vn\_30\_trees} ($30$ chuỗi Test VN):} Chấm mức độ phân cực tổng thể của cả cây thảo luận theo thang bậc đạt độ đồng thuận cao giữa 2 người: \textbf{Quadratic Weighted Kappa $\text{QWK} = 0.7283$} (\textit{Substantial}), \textbf{Spearman $\rho = 0.7534$}, \textbf{Pearson $r = 0.7645$}, và tỷ lệ lệch $\le 1$ bậc đạt \textbf{$96.7\%$ ($29/30$ cây)}. Ngược lại, thước đo phân cực cấp cây từ NLI V1 chỉ đạt tương quan \textbf{$r = 0.1803, \rho = 0.1465$} trên $29$ cây đồng thuận. Khoảng cách khổng lồ này ($0.7645$ so với $0.1803$) chứng minh rằng con người đánh giá rất nhất quán mức độ chia rẽ của một cuộc tranh luận, và nút thắt thực sự của V1 nằm ở bộ gán nhãn cạnh NLI.
-\end{itemize}
+% ------------------------------------------------------------------------------
+% 4. BIBLIOGRAPHY (IEEE Reference Style via BibLaTeX/Biber)
+% ------------------------------------------------------------------------------
+\clearpage
+\printbibliography[heading=bibintoc,title={References}]
 
-\begin{table}[H]
-\centering
-\caption{Kết quả Kiểm toán Độc lập Hai Người (\texttt{Dual-Human IAA}) và Đối chiếu Máy V1 trên Dữ liệu VN \measured}
-\label{tab:dual_iaa}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{llcccc}
-\toprule
-\textbf{Lát cắt kiểm toán} & \textbf{Nhiệm vụ} & \textbf{Đồng thuận 2 người ($\kappa$ / QWK)} & \textbf{Tỷ lệ khớp} & \textbf{Mức Landis--Koch} & \textbf{Máy V1 vs Người} \\
-\midrule
-\texttt{pilot\_20} ($20$ cặp) & Lập trường 3 lớp & $\kappa = 0.6850$ (quad $0.6047$) & $80.0\%$ & Substantial & $\kappa = 0.7000$ ($n=16$) \\
-\texttt{pilot\_20} ($20$ cặp) & Công kích nhị phân & $\kappa = 0.4595$ & $90.0\%$ & Moderate & $\text{ROC-AUC} = 1.000$ \\
-\midrule
-\texttt{vi\_120} ($120$ cặp Test) & Lập trường 3 lớp & $\kappa = 0.4621$ (quad $0.5583$) & $65.0\%$ & Moderate & $\kappa = 0.1410$ ($n=78$) / $0.1000$ ($n=120$) \\
-\texttt{vi\_120} ($120$ cặp Test) & Công kích nhị phân & $\kappa = 0.7103$ & $94.2\%$ & Substantial & $\text{ROC-AUC} = 0.9869$ \\
-\midrule
-\texttt{vn\_30\_trees} ($30$ cây Test) & Phân cực cấp cây & $\text{QWK} = 0.7283$ ($r=0.7645, \rho=0.7534$) & $96.7\%$ ($\le 1$ bậc) & Substantial & $r = 0.1803, \rho = 0.1465$ ($n=29$) \\
-\bottomrule
-\end{tabular}%
-}
-\end{table}
-
-% ==============================================================================
-% CHAPTER 3
-% ==============================================================================
-\section{Kiến trúc Đề xuất và Hành trình Quyết định Kỹ thuật}
-
-\subsection{Luồng Hoạt động Tổng thể (Input $\to$ Process $\to$ Output)}
-Hình~\ref{fig:pipeline_e2e} minh họa toàn bộ luồng dữ liệu từ đầu vào thô đến các đầu ra phân tích ở hai tầng. Thay vì đưa văn bản thô trực tiếp vào quá trình huấn luyện đồ thị nhiều hạt giống, hệ thống tách làm bốn pha rõ ràng:
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figures/fig_pipeline_e2e.pdf}
-\caption{Kiến trúc tổng thể hai tầng (\textit{Input $\to$ Process $\to$ Output}): từ cây thảo luận cắt sớm $t \le t_K$, qua đường ống NLP trích xuất đặc trưng nút và cạnh 2 chiều, đến Tầng 1 (\texttt{SBi-FAGAT}) và Tầng 2 (Mạng người dùng vĩ mô).}
-\label{fig:pipeline_e2e}
-\end{figure}
-
-\begin{enumerate}[leftmargin=18pt]
-  \item \textbf{Bước 1 -- Đầu vào \& Khóa rò rỉ:} Nhận bài đăng gốc và tối đa $K$ bình luận đầu tiên sắp theo dấu thời gian. Tách sẵn $10$ đặc trưng cấu trúc nút (độ trễ so với gốc, độ trễ so với cha, thứ hạng thời gian, độ sâu chuẩn hóa, chỉ báo nút gốc/lá sớm, số lần tác giả quay lại bình luận) và $8$ đặc trưng nhịp độ lan truyền của cây (tốc độ tăng tốc bùng phát giữa nửa đầu và nửa sau cửa sổ $K$, tỷ lệ trả lời trực tiếp bài gốc, tỷ lệ tác giả duy nhất, chỉ số công kích một chiều).
-  \item \textbf{Bước 2 -- Trích xuất Ngữ nghĩa Nút (\textit{Ancestor-Conditioned SpanPool}):} Thay vì mã hóa từng bình luận rời rạc mất ngữ cảnh, mỗi bình luận được đặt vào đường dẫn nhân quả \texttt{[Bài gốc $\to$ Bình luận cha $\to$ Bình luận hiện tại]} qua mô hình ngôn ngữ đóng băng (\texttt{ViSoBERT} cho tiếng Việt; \texttt{Twitter-RoBERTa} cho tiếng Anh), nhưng chỉ gộp trung bình (\textit{mean-pool}) đúng các token thuộc bình luận hiện tại để tạo vector $768$ chiều. Cách làm này giúp bình luận ngắn như \textit{``Chuẩn không cần chỉnh!''} mang theo đầy đủ ngữ nghĩa của đối tượng mà nó đang đồng tình.
-  \item \textbf{Bước 3 -- Trích xuất Cạnh Diễn ngôn 2D $e_{uv} = [s_{uv}, h_{uv}]^\top$:} Mỗi cạnh trả lời giữa cha $u$ và con $v$ được gán hai thuộc tính: điểm lập trường $s_{uv} \in [-1, 1]$ (từ phản đối đến ủng hộ) và xác suất công kích/gay gắt $h_{uv} \in [0, 1]$. Ở nhánh V1, $s_{uv}$ dùng NLI đa ngữ đối xứng \texttt{mDeBERTa-v3-xnli} và $h_{uv}$ dùng \texttt{ViSoBERT} tinh chỉnh trên \texttt{UIT-ViHSD}, sau đó chưng cất về \texttt{DualHeadCrossEncoder} trên tập Train. Ở nhánh V2, tầng chấm $s_{uv}$ được nâng cấp lên \texttt{Qwen2.5-3B-Instruct} tinh chỉnh đơn token \texttt{[A, B, C]} bằng LoRA để hiểu đúng tiếng lóng và xác định đúng đối tượng bị công kích.
-  \item \textbf{Bước 4 -- Suy luận Hai tầng:} Tầng 1 (\texttt{SBi-FAGAT}) đọc cây $\mathcal{G}_K$ để dự báo quy mô cuối kỳ, phân cực tương lai và xác thực tin đồn. Tầng 2 tổng hợp toàn bộ các cặp tương tác người dùng xuyên chủ đề để đo hình học phe phái cộng đồng và dự báo liên kết đối đầu tương lai.
-\end{enumerate}
-
-\subsection{Trực giác Kiến trúc Tầng 1 (\texttt{SBi-FAGAT}) và Tầng 2 Vĩ mô}
-\textbf{Tại sao cần hai luồng truyền tin Xuôi--Ngược và hai kênh tách biệt?}
-Hãy hình dung một cuộc tranh luận trên mạng xã hội: luồng \textbf{Xuôi (Top-Down, TD)} đưa thông điệp từ bài gốc tỏa xuống các bình luận con để mỗi nút hiểu mình đang đứng ở nhánh nào của cuộc tranh luận; trong khi luồng \textbf{Ngược (Bottom-Up, BU)} gom ngược những tranh cãi ở các nhánh lá sâu dội về bài gốc để đánh giá tổng thể mức độ ``nóng'' của chủ đề. Tại mỗi lớp \texttt{StanceGuidedFAConv} ($L=2$ lớp, kích thước ẩn $d=64$), vector trạng thái của nút được chia đôi thành hai kênh độc lập:
-\begin{itemize}[leftmargin=16pt]
-  \item \textbf{Kênh 1 -- Cổng phân cực có dấu ($\gamma_{uv} \in (-1, 1)$):} Khi hai người đồng tình ($s_{uv} > 0$, cổng dương), thông tin được truyền cùng pha để củng cố tâm cụm phe đó; khi hai người phản bác ($s_{uv} < 0$, cổng âm), đặc trưng của nút gửi bị đảo dấu trước khi cộng vào nút nhận, ngăn chặn hiện tượng làm trơn xóa nhòa ranh giới đối lập.
-  \item \textbf{Kênh 2 -- Cổng kích thích hăng hái ($\alpha_{uv}^{\text{exc}} \in (0, 1)$):} Dù hai bình luận ủng hộ hay phản đối, một cuộc tranh luận có nhiều cảm xúc mạnh ($|s_{uv}|$ cao) hoặc ngôn từ gay gắt ($h_{uv}$ cao) đều thúc đẩy người xem tương tác tiếp và làm tăng quy mô cuối kỳ. Tách riêng kênh kích thích không dấu giúp mô hình dự báo chính xác quy mô lan truyền mà không làm nhiễu dấu lập trường ở Kênh 1.
-\end{itemize}
-Cuối cùng, mô-đun \textbf{Lưỡng cực Hai phe (\textit{Camp Dipole})} thực hiện lan truyền dấu theo bề rộng (BFS $64$ bước) quy chiếu lập trường mọi nút về bài gốc để tính chênh lệch tâm cụm giữa phe ủng hộ và phe phản đối, kết hợp \textbf{Neo Persistence-Residual} để ổn định điểm dự báo phân cực và \textbf{Dir-GNN Cross-Mixing} trộn chéo thông tin giữa hai chiều TD/BU.
-
-\textbf{Tại sao cần Tầng 2 (Mạng Người dùng Có dấu Vĩ mô)?}
-Một cây đơn lẻ giai đoạn đầu chỉ có vài chục nút nên rất khó khẳng định liệu những người bình luận có thực sự chia thành hai ``phòng vang'' cố định hay không. Khi chiếu hàng chục nghìn lượt trả lời xuyên suốt $1{,}500$ chuỗi VN (hay $2{,}664$ chuỗi PHEME) lên đồ thị người dùng toàn cục, mô hình sử dụng phân đôi phổ \textit{Signed Normalized Laplacian} \cite{kunegis2010spectral} để tự động chia cộng đồng thành hai phe cực đại hóa sự đồng thuận nội bộ và đối đầu liên phe, sau đó kiểm chứng bằng ba thước đo chuẩn: Tỷ lệ cân bằng yếu Davis \cite{davis1967clustering}, Mô-đun có dấu $Q_{\text{signed}}$ \cite{gomez2009analysis}, và Chỉ số tranh cãi bước đi ngẫu nhiên RWC \cite{garimella2018quantifying}. Để dự báo liên kết tương lai (bình luận tiếp theo giữa hai người dùng sẽ đồng thuận hay đối đầu), mô hình \texttt{CausalTGN-Link} duy trì bộ nhớ trạng thái động theo thời gian thực cho từng người dùng, cập nhật mỗi khi có tương tác mới trước mốc thời gian cắt.
-
-\subsection{Minh họa Trực giác qua Bình luận Thật từ Dữ liệu}
-Hai trường hợp thực tế từ dữ liệu Việt Nam minh họa rõ cách hệ thống vận hành và lý do phải nâng cấp từ V1 sang V2:
-\begin{itemize}[leftmargin=16pt]
-  \item \textbf{Ví dụ 1 -- Nhận diện bình luận kích hoạt tranh luận (\texttt{vn\_1lg7ayf}):} Trong một chủ đề thảo luận về việc sống chung trước hôn nhân trên \texttt{r/vozforums}, hệ thống đo độ lớn cổng phân cực $|\gamma_{uv}|$ để xếp hạng các bình luận kích hoạt. Bình luận đứng hạng \#1 (\texttt{vn\_1lg7ayf\_t1\_mywdzu7}, trích nguyên văn: \textit{``Không nên. Gì nhiều quá cũng dễ chán... Mà, mả mịa nó, người trong hôn nhân muốn chui ra mà người chưa lại muốn đun vào. Điên hả''}) đạt $|\gamma_{\text{mean}}| = 0.1296$ (cao gấp hơn $2.5$ lần mức nền $0.0507$), $s_{uv} = -0.2348$ và $h_{uv} = 0.5083$, phản ánh đúng vai trò một nút phản biện gay gắt kích thích tranh cãi dây chuyền.
-  \item \textbf{Ví dụ 2 -- Hiện tượng đảo dấu vì chửi bên thứ 3 và so sánh hai thực thể (VnExpress):} Khi người dùng viết một bình luận kiểu \textit{``Đúng rồi thớt ơi, bọn [bên thứ ba] đúng là lũ ngu dốt, làm ăn kiểu này thì chịu rồi''}, bình luận hoàn toàn \textbf{ủng hộ} bài gốc nhưng chứa từ ngữ thô tục nhắm vào bên thứ ba. Mô hình NLI V1 không phân biệt được mục tiêu công kích nên đẩy $4/7$ ($57.1\%$) ca dạng này sang nhãn \textit{phản đối}. Tương tự, trên bài báo VnExpress \textit{``VinFast Kinet và Dat Bike Quantum S1 -- cuộc chiến xe máy điện 50 triệu đồng''} ($143$ bình luận), mô hình V1 quy toàn bộ về phản hồi trung tính vào bài gốc khiến điểm phân cực sụp xuống chỉ còn \textbf{$0.0897$}, trong khi tách hai phe so sánh trực tiếp theo thực thể ($46$ bình luận nghiêng về VinFast Kinet đối đầu $38$ bình luận nghiêng về Dat Bike Quantum S1) trả lại đúng bản chất chia rẽ là \textbf{$0.6769$} \measured.
-\end{itemize}
-
-\subsection{Quy trình Huấn luyện, Chọn Điểm dừng \& Hành trình Quyết định Kỹ thuật (ADRs)}
-Hình~\ref{fig:training_selection} tóm tắt quy trình hai nhánh song song của dự án: nhánh V1 (đã đóng băng theo quy chuẩn tái lập R4) thực hiện huấn luyện 17 mô hình $\times$ 5 hạt giống (\texttt{[42, 100, 2024, 777, 999]}) với cơ chế dừng sớm (\textit{Early Stopping}) tuyệt đối theo \texttt{task\_loss} trên tập Validation; nhánh V2 áp dụng cổng kiểm định \textit{Go/No-Go} bắt buộc trước khi cấp phép chấm lại toàn bộ tập dữ liệu và hiệu chuẩn thống kê \texttt{PPI++}. Bảng~\ref{tab:adrs} tổng hợp các quyết định kỹ thuật then chốt (\textit{Architecture Decision Records -- ADRs}) xuyên suốt hành trình phát triển từ V1 sang V2.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figures/fig_training_selection.pdf}
-\caption{Quy trình huấn luyện, chống rò rỉ, chọn lọc điểm dừng theo \texttt{task\_loss} (nhánh V1) và cổng kiểm định \textit{Go/No-Go} trước khi chấm lại toàn tập và hiệu chuẩn \texttt{PPI++} (nhánh V2).}
-\label{fig:training_selection}
-\end{figure}
-
-\begin{table}[H]
-\centering
-\caption{Hành trình Các Quyết định Kỹ thuật Cốt lõi (ADRs) từ V1 đến V2}
-\label{tab:adrs}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{p{2.2cm}p{4.3cm}p{5.2cm}p{4.3cm}}
-\toprule
-\textbf{Mã ADR} & \textbf{Vấn đề / Bối cảnh} & \textbf{Quyết định Kỹ thuật} & \textbf{Bằng chứng / Trạng thái} \\
-\midrule
-\textbf{ADR-01..03}\newline(Khóa rò rỉ \& SpanPool) & Nguy cơ rò rỉ tương lai, mất ngữ cảnh bình luận ngắn và lộ danh tính tác giả. & Cắt cứng $t \le t_K$; \textit{Ancestor-Conditioned SpanPool} đóng băng; băm SHA-256 có muối bí mật (\textit{Pseudonymization}). & Áp dụng xuyên suốt V1 và V2; chặn chạy live khi thiếu checkpoint. \\
-\textbf{ADR-04..06}\newline(Kiến trúc Hai kênh \& $\beta$-NLL) & Đồng nhất dấu lập trường và công kích làm nhiễu GNN; cận log-var bị kẹp làm mất khả năng phân biệt bất định phân cực. & Tách 2 kênh $\gamma_{uv}$ và $\alpha_{uv}^{\text{exc}}$ + Camp Dipole; mở khóa cận dưới \texttt{polar\_logvar} $\in [-11, -2]$ cho $\beta$-NLL. & Từ chối $30\%$ ca bất định giảm $-30.8\%$ MSLE VN, $-13.5\%$ RMSE phân cực \measuredshort. \\
-\textbf{ADR-11}\newline(Nâng cấp Teacher V2) & NLI V1 nhiễu nặng trên tiếng lóng ($\kappa=0.10$), $57.1\%$ ca văng tục bị đảo dấu; chưng cất nhỏ ($1\text{k}$--$3\text{k}$) sụp trên Test ($\kappa=0.10\text{--}0.17$); ViANLI bị \textit{negative transfer} ($\kappa=-0.0361$). & Bỏ chưng cất nhỏ và ViANLI; chuyển sang \textbf{Single-Token \texttt{[A, B, C]} LoRA} trên \texttt{Qwen2.5-3B-Instruct} (VN \& EN) có cổng \textit{Go/No-Go}. & EN V2 PASS RumourEval Test ($\kappa=0.3253, \text{F1}=0.5313$); VN ep2.0 đạt $\text{val\_}\kappa=0.5357$ \measuredshort. \\
-\textbf{ADR-12}\newline(PPI++ \& Dual-Human) & Nhãn bạc tự chấm gây thiên lệch thống kê khi suy rộng quy mô cộng đồng. & Dùng hiệu chuẩn \texttt{PPI++} trên tập chưa gán nhãn độc lập ($11{,}974$ cặp / $195$ cây Test); kiểm toán 2 người độc lập. & Đã hoàn tất Dual-Human IAA trên \texttt{pilot\_20}, \texttt{vi\_120}, \texttt{vn\_30\_trees} \measuredshort. \\
-\textbf{ADR-13}\newline(Mở rộng Corpus \& Link T2) & \texttt{r/vozforums} phân cực vĩ mô yếu; nối tắt nút \texttt{[deleted]} gây $99.8\%$ rủi ro đảo dấu trên \texttt{en\_debate}. & Thu thập \texttt{vn\_v2} + \texttt{en\_debate} với \textbf{nút cầu nối trung tính}; thêm \texttt{CausalTGN-Link} vào bảng 11 mô hình; giữ \texttt{use\_tabular\_anchor} ở chế độ opt-in công bằng. & Đã đo 11 mô hình Tầng 2 V1; sẵn sàng tái chạy trên nhãn sạch V2 \projectedshort. \\
-\bottomrule
-\end{tabular}%
-}
-\end{table}
-
-% ==============================================================================
-% CHAPTER 4
-% ==============================================================================
-\section{Kết quả Thực nghiệm Chuẩn hóa V1 và Phân tích Chẩn đoán}
-
-Toàn bộ kết quả trong chương này thuộc nhóm \measured, được trích xuất trực tiếp từ các tệp kết quả chuẩn hóa trong \texttt{results/*.json} trên đúng 5 hạt giống ngẫu nhiên.
-
-\subsection{Tầng 1: Dự báo Lan truyền Sớm và Phân cực (17 Mô hình $\times$ 5 Hạt giống)}
-Bảng~\ref{tab:tier1_main} tổng hợp hiệu năng của các mô hình tiêu biểu trong tổng số $17$ mô hình đối chứng trên hai bộ dữ liệu chính thức và các giao thức kiểm chứng chéo:
-\begin{itemize}[leftmargin=16pt]
-  \item \textbf{Trên \texttt{VN Reddit} (Giao thức Inductive chuẩn hóa, $K=20, N=225$ Test):} \texttt{SBi-FAGAT} đạt $R^2_{\text{size}} = \mathbf{0.3090}$ ($\text{MSLE} = 0.1543$), bám sát mô hình tuyến tính mạnh nhất \texttt{Ridge} ($0.3115$, không khác biệt thống kê sau hiệu chỉnh Holm--Bonferroni $p_{\text{adj}} = 1.00$), đồng thời đạt $R^2_{\text{polar}} = \mathbf{0.0761}$ ($r = 0.2924$), vượt rõ \texttt{Ridge} ($0.0560$), vượt xa đường cơ sở giữ nguyên \texttt{Early-K Persistence} ($-3.1986$) và đứng sát ngay sau mô hình truyền bá ý kiến cổ điển \texttt{FriedkinJohnsen} ($0.0825$) \cite{friedkin1990social}.
-  \item \textbf{Trên \texttt{VN Embedding-Cluster} ($39$ cụm ViSoBERT độc lập ngữ nghĩa):} Khi loại trừ hoàn toàn rò rỉ ngữ nghĩa giữa các chuỗi có văn phong/chủ đề gần nhau, \texttt{SBi-FAGAT} vươn lên \textbf{hạng \#1 trong toàn bộ các mô hình GNN} về dự báo phân cực với $R^2_{\text{polar}} = \mathbf{0.1017}$ và \textbf{hạng \#1 toàn bảng về tương quan tuyến tính Pearson $r = \mathbf{0.3547}$}, chỉ xếp sau \texttt{LightGBM} về $R^2_{\text{polar}}$ ($0.1086$) \cite{ke2017lightgbm}.
-  \item \textbf{Trên \texttt{VN Temporal Holdout} (Kiểm chứng dịch chuyển thời gian):} Khi đánh giá trên các bài đăng xuất hiện muộn hơn hoàn toàn trong tương lai, \texttt{Ridge} ($R^2_{\text{size}} = 0.3051$, $R^2_{\text{polar}} = 0.1112$) vượt trội \texttt{SBi-FAGAT} ($0.2079 / 0.0595$). Kết quả trung thực này cho thấy mô hình đồ thị sâu nhạy hơn với sự dịch chuyển từ vựng theo thời gian và cấu trúc cây giai đoạn đầu quá nông.
-  \item \textbf{Trên \texttt{Twitter PHEME} (Inductive $K=10, N=334$ Test \& 5-fold LOO):} \texttt{SBi-FAGAT} đạt \textbf{hạng \#1 toàn bảng về Độ chính xác phân loại tin đồn (\texttt{Acc} $= \mathbf{0.6341}$)}, cao hơn $+17.0$~điểm phần trăm so với mức đoán đa số \texttt{non-rumor} ($46.41\%$), đạt $\text{Macro-F1} = 0.3405$ (thấp hơn \texttt{Ridge} $0.4148$). Đáng chú ý, việc tích hợp thông tin cộng đồng vĩ mô từ Tầng 2 (\texttt{SBiFAGAT + Tier2Prior}) giúp nâng $R^2_{\text{polar}}$ trên PHEME tăng \textbf{$+29.6\%$} (từ $0.0826$ lên $\mathbf{0.1070}$). Dưới giao thức khắc nghiệt 5-fold LOO (đoán trên sự kiện tin tức chưa từng thấy), các mô hình bảng đơn giản như \texttt{Ridge} ($R^2_{\text{polar}} = 0.0978$) và \texttt{BiEdgeGATv2} ($0.0701$) ổn định hơn \texttt{SBi-FAGAT} ($0.0596$).
-\end{itemize}
-
-\begin{table}[H]
-\centering
-\caption{Tổng hợp Kết quả Tầng 1 (17 Mô hình $\times$ 5 Hạt giống, Mean $\pm$ Std) \measured}
-\label{tab:tier1_main}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{llccccccc}
-\toprule
-\textbf{Kịch bản} & \textbf{Mô hình tiêu biểu} & \textbf{MSLE} $\downarrow$ & \textbf{$R^2_{\text{size}}$} $\uparrow$ & \textbf{RMSE} $\downarrow$ & \textbf{$R^2_{\text{polar}}$} $\uparrow$ & \textbf{Pearson $r$} $\uparrow$ & \textbf{Macro-F1 / Acc} $\uparrow$ \\
-\midrule
-\multirow{5}{*}{VN Canonical ($K=20$)} & Early-$K$ Persistence & $0.2285$ & $-0.0232$ & $0.0788$ & $-3.1986$ & $0.0217$ & -- \\
- & Ridge & $\mathbf{0.1538}$ & $\mathbf{0.3115}$ & $0.0374$ & $0.0560$ & $0.2523$ & -- \\
- & FriedkinJohnsen & $0.1563 \pm 0.0079$ & $0.3004 \pm 0.0355$ & $\mathbf{0.0368 \pm 0.0002}$ & $\mathbf{0.0825 \pm 0.0105}$ & $\mathbf{0.3039 \pm 0.0191}$ & -- \\
- & BiEdgeGATv2 & $0.1590 \pm 0.0068$ & $0.2884 \pm 0.0307$ & $0.0370 \pm 0.0007$ & $0.0752 \pm 0.0364$ & $0.2931 \pm 0.0389$ & -- \\
- & \textbf{SBiFAGAT} & $0.1543 \pm 0.0040$ & $0.3090 \pm 0.0177$ & $0.0370 \pm 0.0001$ & $0.0761 \pm 0.0060$ & $0.2924 \pm 0.0116$ & -- \\
-\midrule
-\multirow{3}{*}{VN Cluster (39 cụm)} & LightGBM & $\mathbf{0.1434 \pm 0.0035}$ & $\mathbf{0.3425 \pm 0.0162}$ & $\mathbf{0.0343 \pm 0.0005}$ & $\mathbf{0.1086 \pm 0.0239}$ & $0.3373 \pm 0.0281$ & -- \\
- & Ridge & $0.1510$ & $0.3074$ & $0.0351$ & $0.0675$ & $0.2946$ & -- \\
- & \textbf{SBiFAGAT (\#1 GNN polar)} & $0.1669 \pm 0.0047$ & $0.2348 \pm 0.0214$ & $0.0344 \pm 0.0004$ & $0.1017 \pm 0.0188$ & $\mathbf{0.3547 \pm 0.0209}$ & -- \\
-\midrule
-\multirow{2}{*}{VN Temporal Holdout} & Ridge & $\mathbf{0.1763}$ & $\mathbf{0.3051}$ & $\mathbf{0.0325}$ & $\mathbf{0.1112}$ & $\mathbf{0.3862}$ & -- \\
- & \textbf{SBiFAGAT} & $0.2010 \pm 0.0036$ & $0.2079 \pm 0.0144$ & $0.0334 \pm 0.0003$ & $0.0595 \pm 0.0195$ & $0.3362 \pm 0.0089$ & -- \\
-\midrule
-\multirow{5}{*}{PHEME Inductive ($K=10$)} & TextMLP & $\mathbf{0.0970 \pm 0.0034}$ & $\mathbf{0.0853 \pm 0.0323}$ & $0.0472 \pm 0.0004$ & $0.0788 \pm 0.0140$ & $0.3544 \pm 0.0317$ & $0.3347$ / $0.5731$ \\
- & Ridge & $0.0985$ & $0.0714$ & $0.0452$ & $0.1570$ & $\mathbf{0.4366}$ & $\mathbf{0.4148}$ / $0.5629$ \\
- & LightGBM & $0.0999 \pm 0.0028$ & $0.0575 \pm 0.0261$ & $\mathbf{0.0451 \pm 0.0001}$ & $\mathbf{0.1599 \pm 0.0055}$ & $0.4141 \pm 0.0078$ & $0.3912$ / $0.5778$ \\
- & \textbf{SBiFAGAT} & $0.0987 \pm 0.0053$ & $0.0693 \pm 0.0502$ & $0.0471 \pm 0.0007$ & $0.0826 \pm 0.0259$ & $0.4058 \pm 0.0499$ & $0.3405$ / $\mathbf{0.6341}$ \\
- & \textbf{SBiFAGAT + Tier2Prior} & $0.1015 \pm 0.0059$ & $0.0427 \pm 0.0554$ & $0.0465 \pm 0.0004$ & $0.1070 \pm 0.0168$ & $0.3872 \pm 0.0450$ & $0.3253$ / $0.6269$ \\
-\bottomrule
-\end{tabular}%
-}
-\end{table}
-
-\subsection{Nghiên cứu Cắt bỏ Thành phần (Ablation) và Phản chứng Cơ chế}
-Thí nghiệm cắt bỏ từng mô-đun của \texttt{SBi-FAGAT} trên V1 (Bảng~\ref{tab:ablation_summary}) phơi bày một kết quả tưởng chừng nghịch lý nhưng hoàn toàn nhất quán với kết quả kiểm toán IAA: khi tắt bỏ hoàn toàn tín hiệu cạnh (\texttt{w/o Edge Signals: $s_{uv}=0, h_{uv}=0$}), điểm $R^2_{\text{polar}}$ đạt $0.0763$ (VN) và $0.0869$ (PHEME), nhỉnh hơn một chút so với bản đầy đủ (\texttt{Full}: $0.0721$ trên VN và $0.0811$ trên PHEME), trong khi cắt bỏ vector nhịp độ lan truyền \texttt{w/o Burst Stats} làm $R^2_{\text{size}}$ trên VN tụt mạnh từ $0.2849$ xuống $0.2166$ và cắt \texttt{w/o Dir-GNN Mixing} làm $R^2_{\text{polar}}$ trên VN giảm xuống $0.0526$.
-
-Để kiểm tra xem mô hình \texttt{SBi-FAGAT} có thực sự sử dụng cơ chế lập trường của các cạnh hay không (hay chỉ ngẫu nhiên bỏ qua cạnh), nhóm thực hiện phép thử \textbf{phản chứng giữ nguyên trọng số mô hình} (\textit{observational edge-feature perturbation}): giữ nguyên toàn bộ tham số mạng đã học và chỉ trung hòa dần các cạnh phản đối trong đầu vào. Kết quả \measured cho thấy điểm dự báo phân cực $\hat{y}_{\text{polar}}$ \textbf{giảm đơn điệu một cách có hệ thống}: $-3.79\%$ độ lệch chuẩn ($\text{SD}$) khi trung hòa $3$ cạnh kích hoạt cao nhất và \textbf{$-14.37\%$ đến $-15.77\%\text{ SD}$} khi trung hòa toàn bộ cạnh phản đối trên nhóm chuỗi phân cực cao ($\ge Q_{75}$). Đồng thời, độ lớn cổng phân cực học được $|\gamma|$ trên các bình luận kích hoạt Top-3 tập trung cao hơn gấp \textbf{$1.72\times$} (trên VN: $0.0871$ so với $0.0507$) và \textbf{$2.07\times$} (trên PHEME: $0.0592$ so với $0.0286$) so với các cạnh thường. Điều này khẳng định: \textbf{cơ chế kiến trúc của \texttt{SBi-FAGAT} hoạt động đúng thiết kế, nhưng chất lượng nhãn cạnh NLI V1 quá nhiễu khiến tín hiệu cạnh trong bản Full không thắng được biến thể bỏ cạnh}.
-
-\begin{table}[H]
-\centering
-\caption{Tóm tắt Nghiên cứu Cắt bỏ (\textit{Ablation}) V1 và Độ nhạy Phản chứng Cơ chế (5 Hạt giống) \measured}
-\label{tab:ablation_summary}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{lcccccc}
-\toprule
-\textbf{Biến thể / Phép thử} & \textbf{VN $R^2_{\text{size}}$} & \textbf{VN $R^2_{\text{polar}}$} & \textbf{PHEME $R^2_{\text{size}}$} & \textbf{PHEME $R^2_{\text{polar}}$} & \textbf{PHEME Acc} & \textbf{Diễn giải cơ chế} \\
-\midrule
-\texttt{SBiFAGAT (Full)} & $0.2849$ & $0.0721$ & $0.0613$ & $0.0811$ & $0.6120$ & Nhãn cạnh NLI V1 nhiễu ($\kappa=0.10$) \\
-\texttt{w/o Edge Signals ($s_{uv}=h_{uv}=0$)} & $0.2878$ & $0.0763$ & $0.0802$ & $0.0869$ & $\mathbf{0.6461}$ & Bỏ nhiễu NLI V1 giúp cải thiện nhẹ \\
-\texttt{w/o Dir-GNN Mixing} & $0.2712$ & $0.0526$ & $\mathbf{0.0864}$ & $\mathbf{0.1106}$ & $0.6431$ & VN cần trộn hai chiều; PHEME nông hơn \\
-\texttt{w/o Burst Stats ($c_{\mathcal{G}}$)} & $0.2166$ & $0.0472$ & $0.0594$ & $0.0841$ & $0.5784$ & Nhịp độ sớm quyết định quy mô VN \\
-\texttt{BiEdgeGATv2 (Matched)} & $0.2883$ & $0.0752$ & $0.0160$ & $0.0986$ & $0.5994$ & Hòa thống kê với Full ($p_{\text{adj}}=1.00$) \\
-\midrule
-\multicolumn{7}{l}{\textbf{Kiểm chứng Phản chứng Giữ nguyên Trọng số (VN Test $N=225$, Q75+ $N=57$):}} \\
-\multicolumn{7}{l}{• Trung hòa Top-3 cạnh kích hoạt: $\Delta \hat{y}_{\text{polar}} = -3.79\%\text{ SD}$ (toàn Test), $-4.21\%\text{ SD}$ (Q75+); độ tập trung cổng $|\gamma| = \mathbf{1.72\times}$ (VN) / $\mathbf{2.07\times}$ (PHEME).} \\
-\multicolumn{7}{l}{• Trung hòa toàn bộ cạnh phản đối: $\Delta \hat{y}_{\text{polar}} = -14.37\%\text{ SD}$ (toàn Test), \textbf{$-15.77\%\text{ SD}$} (Q75+).} \\
-\bottomrule
-\end{tabular}%
-}
-\end{table}
-
-\subsection{Ứng dụng Thực tiễn: Cảnh báo sớm, Phân loại Chủ đề và Bất định $\beta$-NLL}
-\begin{enumerate}[leftmargin=18pt]
-  \item \textbf{Cảnh báo sớm ngay tại mốc $K=20$ (VN Test $N=225$):} Khi chuyển hóa bài toán hồi quy sang cảnh báo sớm ba kịch bản rủi ro (ngưỡng chọn nghiêm ngặt trên tập Validation), \texttt{SBi-FAGAT} \textbf{dẫn đầu toàn bộ $3/3$ tác vụ về cả \texttt{PR-AUC} lẫn \texttt{Val-F1}} \measured (Bảng~\ref{tab:early_warning}):
-  \textit{Phân cực cao ($\ge Q_{75}^{\text{train}}$)} đạt $\text{ROC-AUC} = 0.6600$, $\text{PR-AUC} = 0.3928$, $\text{F1} = 0.4074$;
-  \textit{Thảo luận lớn ($\ge 50$ bình luận)} đạt $\text{PR-AUC} = 0.6769$, $\text{F1} = 0.6477$;
-  và \textit{Lan truyền bùng nổ ($\ge 100$ bình luận)} đạt $\text{PR-AUC} = 0.3911$, $\text{F1} = 0.4490$.
-  Bên cạnh đó, Hình~\ref{fig:large_post_topic} cho thấy quỹ đạo phân cực của các chuỗi siêu lớn ($\ge 100$ bình luận, $N=50$ chuỗi toàn tập VN) tiếp tục leo thang đến mốc $K=35$ ($34\%$ chuỗi leo thang) và phân loại chủ đề không giám sát (\textit{Zero-Shot Topic}) trên 9 sự kiện PHEME bằng \texttt{mDeBERTa-v3-XNLI} đạt độ chính xác $58.00\%$ trên toàn bộ $2{,}664$ chuỗi và $70.36\%$ trên Test-$334$ ($\text{Top-2 Acc} = 79.64\%$).
-  \item \textbf{Hiệu chỉnh Bất định $\beta$-NLL và Cơ chế Từ chối có Chọn lọc (\textit{Abstention}):} Bằng cách mở khóa biên dưới phương sai dự báo phân cực (\texttt{polar\_logvar} $\in [-11, -2]$) và huấn luyện với $\beta$-NLL ($\beta=0.5, \lambda_u = 0.1$) \cite{seitzer2022pitfalls}, mô hình học được cách tự nhận diện những chuỗi thảo luận sớm quá mơ hồ. Như minh họa ở Hình~\ref{fig:uncertainty}, khi cho phép hệ thống từ chối $30\%$ ca bất định cao nhất (giữ độ phủ $70\%$), sai số \textbf{MSLE quy mô giảm $-30.8\%$ trên VN} (từ $0.1532$ xuống $0.1060$) và \textbf{$-26.6\%$ trên PHEME}, đồng thời sai số \textbf{RMSE phân cực giảm $-13.5\%$ trên VN} (và $-14.3\%$ trên PHEME), với độ phủ khoảng tin cậy $90\%$ (\texttt{PICP@90\%}) đạt chuẩn \textbf{$87.7\%$--$94.4\%$} (đổi lại mức $R^2_{\text{polar}}$ toàn tập giảm nhẹ từ $0.0761$ xuống $0.0460$ trên VN) \measured.
-\end{enumerate}
-
-\begin{table}[H]
-\centering
-\caption{Hiệu năng Cảnh báo Sớm tại $K=20$ (VN Test $N=225$) và Hiệu chỉnh Bất định $\beta$-NLL \measured}
-\label{tab:early_warning}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{lcccccc}
-\toprule
-\multicolumn{7}{l}{\textbf{Bảng A: Cảnh báo sớm $K=20$ trên VN Test ($N=225$, ngưỡng chọn trên tập Validation)}} \\
-\midrule
-\textbf{Mô hình} & \textbf{High Polar ($\ge Q_{75}$)} (ROC / PR / F1) & \textbf{Large ($\ge 50$ BL)} (ROC / PR / F1) & \textbf{Viral ($\ge 100$ BL)} (ROC / PR / F1) \\
-\midrule
-Early-$K$ Persistence & $0.5490$ / $0.2435$ / $0.3558$ & $0.5000$ / $0.3422$ / $0.5099$ & $0.5000$ / $0.0844$ / $0.1557$ \\
-Ridge & $0.6234$ / $0.3607$ / $0.4038$ & $\mathbf{0.8083}$ / $0.6483$ / $0.6353$ & $\mathbf{0.9024}$ / $0.3750$ / $0.4235$ \\
-\textbf{SBiFAGAT} & $\mathbf{0.6600}$ / $\mathbf{0.3928}$ / $\mathbf{0.4074}$ & $0.8040$ / $\mathbf{0.6769}$ / $\mathbf{0.6477}$ & $0.8728$ / $\mathbf{0.3911}$ / $\mathbf{0.4490}$ \\
-\midrule
-\multicolumn{7}{l}{\textbf{Bảng B: Từ chối có Chọn lọc bằng Bất định $\beta$-NLL (5 Hạt giống, mở khóa \texttt{polar\_logvar} $\in [-11, -2]$)}} \\
-\midrule
-\textbf{Bộ dữ liệu -- Mục tiêu} & \textbf{PICP@90\%} & \textbf{Rủi ro @ 100\%} & \textbf{Rủi ro @ 80\%} & \textbf{Rủi ro @ 70\%} & \textbf{Mức giảm @ 70\%} & \textbf{Spearman $\rho(\hat{\sigma}, |e|)$} \\
-\midrule
-VN -- Quy mô (MSLE) & $0.893 \pm 0.024$ & $0.1532$ & $0.1249$ & $0.1060$ & \textbf{$-30.8\%$} & $0.328 \pm 0.034$ \\
-VN -- Phân cực (RMSE) & $0.877 \pm 0.038$ & $0.0376$ & $0.0338$ & $0.0325$ & \textbf{$-13.5\%$} & $0.201 \pm 0.050$ \\
-PHEME -- Quy mô (MSLE) & $0.944 \pm 0.018$ & $0.1014$ & $0.0776$ & $0.0744$ & \textbf{$-26.6\%$} & $0.349 \pm 0.055$ \\
-PHEME -- Phân cực (RMSE) & $0.905 \pm 0.012$ & $0.0470$ & $0.0423$ & $0.0403$ & \textbf{$-14.3\%$} & $0.021 \pm 0.026$ \\
-\bottomrule
-\end{tabular}%
-}
-\end{table}
-
-\begin{figure}[H]
-\centering
-\begin{minipage}[t]{0.49\textwidth}
-  \centering
-  \includegraphics[width=\textwidth]{figures/fig6_large_post_topic_trajectory.pdf}
-  \caption{Quỹ đạo phân cực các chuỗi siêu lớn và phân tầng theo chủ đề trên VN \measured.}
-  \label{fig:large_post_topic}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
-  \centering
-  \includegraphics[width=\textwidth]{figures/fig7_uncertainty_risk_coverage.pdf}
-  \caption{Đường cong Rủi ro -- Độ phủ $\beta$-NLL khi từ chối các ca bất định cao \measured.}
-  \label{fig:uncertainty}
-\end{minipage}
-\end{figure}
-
-\subsection{Tầng 2: Hình học Mạng Vĩ mô và Dự báo Liên kết (11 Mô hình)}
-Khi nâng toàn bộ tương tác lên mạng người dùng có dấu Tầng 2 (Hình~\ref{fig:macro_network} và Bảng~\ref{tab:tier2_macro}), sự khác biệt bản chất xã hội học giữa hai cộng đồng được phơi bày định lượng rõ nét \measured:
-\begin{itemize}[leftmargin=16pt]
-  \item \textbf{Reddit VN (\texttt{r/vozforums}, $13{,}718$ người dùng, $85{,}398$ tương tác, WCC $= 10{,}475$ nút):} Cộng đồng thể hiện rõ đặc trưng \textbf{đa phe mở}, không phải phòng vang khép kín: chỉ số mô-đun có dấu $Q_{\text{signed}} = \mathbf{0.1988}$ hầu như không khác phân phối ngẫu nhiên ($0.1977$, $p = 0.333$), chỉ số $\text{RWC} = \mathbf{-0.0925}$ (âm, tức người dùng thường xuyên tương tác chéo giữa các nhóm thay vì tự cô lập), nhưng tỷ lệ cân bằng yếu Davis đạt rất cao \textbf{$94.05\%$} ($z = +4.21, p = 0.0099$) và tỷ lệ đối đầu liên phe ($56.97\%$) cao hơn nội phe ($37.89\%$) là $+19.1$~điểm phần trăm.
-  \item \textbf{Twitter PHEME ($36{,}606$ người dùng hoạt động trên tổng $50{,}062$ người dùng, WCC $= 10{,}364$ nút):} Trái ngược với diễn đàn VN, mạng tin đồn PHEME phân cực phe phái rõ nét với $\text{RWC} = \mathbf{+0.3181}$, $Q_{\text{signed}} = \mathbf{0.4000}$, tỷ lệ cân bằng yếu Davis đạt \textbf{$87.74\%$} ($z = +9.70$), và khoảng cách đối đầu liên phe ($60.55\%$) so với nội phe ($6.02\%$) vọt lên \textbf{$+54.5$~điểm phần trăm}.
-  \item \textbf{Đối sánh 11 Mô hình Dự báo Liên kết Có dấu:} Trên bảng chuẩn mới bổ sung mô hình bộ nhớ động liên tục \texttt{CausalTGN-Link} và đường cơ sở \texttt{PriorPairSignPersistence}, \texttt{CausalTGN-Link} dẫn đầu điểm thô ở \textbf{VN Overall PR-AUC ($0.8488$)}, dẫn đầu toàn bộ \textbf{3/3 chỉ số Unseen-User trên VN} ($\text{ROC} = 0.5884 / \text{PR} = 0.8333 / \text{F1} = 0.5467$), và dẫn đầu \textbf{PHEME Overall Macro-F1 ($0.6520 \pm 0.0051$)} cùng \textbf{Transductive ROC-AUC ($0.9148$)}. Tuy nhiên, báo cáo trung thực ghi nhận rằng \textbf{$0/24$ cặp so sánh đạt ngưỡng ý nghĩa Holm--Bonferroni} do nhiễu từ nhãn cạnh NLI V1 truyền sang đồ thị Tầng 2 (và lưu ý thiết lập mặc định \texttt{dropout} $= 0.25$ ở một số cấu hình so với $0.10$).
-\end{itemize}
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.92\textwidth]{figures/fig5_macro_signed_network.pdf}
-\caption{Phân tách cấu trúc mạng người dùng có dấu vĩ mô Tầng 2 trên VN và PHEME \measured.}
-\label{fig:macro_network}
-\end{figure}
-
-\begin{table}[H]
-\centering
-\caption{Kết quả Tầng 2 Vĩ mô và Bảng đối sánh Dự báo Liên kết Có dấu (11 Mô hình $\times$ 5 Hạt giống) \measured}
-\label{tab:tier2_macro}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}lcccccc@{}}
-\toprule
-\multicolumn{7}{@{}l}{\textbf{Bảng A: Thước đo Phân cực Cộng đồng Vĩ mô Tầng 2 (Giá trị Chuẩn hóa \texttt{results/})}} \\
-\midrule
-\textbf{Bộ dữ liệu} & \textbf{Users (Act/Tot) / WCC} & \textbf{Davis Weak Bal. ($z$)} & \textbf{$Q_{\text{signed}}$ (vs Null, $p$)} & \textbf{RWC} & \textbf{Đối đầu Nội / Liên phe} & \textbf{Chênh lệch} \\
-\midrule
-VN Reddit & $13{,}718$ / $13{,}718$ ($10{,}475$) & $\mathbf{94.05\%}$ ($+4.21$, $p=0.0099$) & $0.1988$ ($0.1977$, $p=0.333$) & $-0.0925$ & $37.89\%$ / $56.97\%$ & $+19.1\text{ pp}$ \\
-PHEME & $36{,}606$ / $50{,}062$ ($10{,}364$) & $\mathbf{87.74\%}$ ($+9.70$, $p=0.0099$) & $0.4000$ ($0.4716$, $p=1.0$) & $\mathbf{+0.3181}$ & $6.02\%$ / $60.55\%$ & $\mathbf{+54.5\text{ pp}}$ \\
-\bottomrule
-\end{tabular}%
-}
-
-\vspace{8pt}
-
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}lcccc@{}}
-\toprule
-\multicolumn{5}{@{}l}{\textbf{Bảng B: Trích dẫn Kết quả Tiêu biểu Dự báo Liên kết Tương lai (tổng $11$ mô hình, $0/24$ vượt Holm--Bonf trên nhãn V1)}} \\
-\midrule
-\textbf{Mô hình} & \textbf{VN Overall} (ROC / PR / F1) & \textbf{VN Unseen-User} (ROC / PR / F1) & \textbf{PHEME Overall} (ROC / PR / F1) & \textbf{PHEME Trans.} (ROC / PR / F1) \\
-\midrule
-PriorPairSignPersistence & $\mathbf{0.5907}$ / $0.8472$ / $\mathbf{0.5534}$ & $0.5755$ / $0.8291$ / $0.5437$ & $0.7178$ / $0.5909$ / $0.6450$ & $0.8880$ / $0.7543$ / $0.7886$ \\
-BiEdgeGATv2-Link & $0.5710$ / $0.8411$ / $0.5230$ & $0.5550$ / $0.8152$ / $0.5029$ & $\mathbf{0.7314}$ / $\mathbf{0.5991}$ / $0.6035$ & $0.9104$ / $0.7283$ / $\mathbf{0.8101}$ \\
-SBiFAGAT-Link & $0.5903$ / $0.8480$ / $0.5165$ & $0.5758$ / $0.8228$ / $0.4807$ & $0.7117$ / $0.5778$ / $0.6212$ & $0.9138$ / $0.7543$ / $0.8059$ \\
-\textbf{CausalTGN-Link} & $0.5884$ / $\mathbf{0.8488}$ / $0.5434$ & $\mathbf{0.5884}$ / $\mathbf{0.8333}$ / $\mathbf{0.5467}$ & $0.7242$ / $0.5944$ / $\mathbf{0.6520}$ & $\mathbf{0.9148}$ / $\mathbf{0.7607}$ / $0.7887$ \\
-\bottomrule
-\end{tabular}%
-}
-\end{table}
-
-% ==============================================================================
-% CHAPTER 5
-% ==============================================================================
-\section{Phân tích Lỗi gốc Nhãn bạc, Tiến trình V2 Đã đo và Mục tiêu Dự kiến}
-
-\subsection{Truy vết Lỗi gốc NLI V1 và Những Thí điểm Thất bại}
-Quá trình chẩn đoán sâu giải thích rõ toàn bộ nguyên nhân khiến tín hiệu cạnh V1 chưa phát huy hết sức mạnh:
-\begin{enumerate}[leftmargin=18pt]
-  \item \textbf{Hiện tượng \textit{Target-Misattributed Profanity}:} Trên lát cắt các bình luận \textit{ủng hộ bài gốc nhưng có ngôn từ gay gắt}, bộ NLI V1 đẩy tới \textbf{$4/7$ ($57.1\%$) ca sang nhãn phản đối}. Trên quy mô toàn tập dữ liệu, trong số các cạnh có độ công kích cao $h \ge 0.5$, có tới \textbf{$62.97\%$} bị kéo sang vùng phản đối ($s < -0.15$).
-  \item \textbf{Thất bại của bộ định tuyến hậu xử lý (\texttt{HostilityGatedTargetRouter}):} Nhóm từng thử nghiệm một bộ định tuyến chuyển mục tiêu khi $h \ge 0.50$, nhưng trên $53$ cặp có $h \ge 0.50$ trong tập $140$ cặp kiểm định, bộ định tuyến chỉ kích hoạt chuyển được \textbf{$1/53$ ca} và làm $\kappa$ trên $120$ cặp Test giảm nhẹ từ $0.1000$ xuống $0.0975$ \measured. Lỗi này nằm ở \textit{năng lực hiểu ngữ nghĩa của mô hình}, không thể vá bằng luật hậu xử lý.
-  \item \textbf{Thất bại của chưng cất mô hình nhỏ, chuyển giao \texttt{ViANLI} và đối chứng \texttt{mDeBERTa-v3} $6\text{k}$:} Khi cố gắng chưng cất tín hiệu tốt vào các Cross-Encoder nhỏ ($1\text{k}$--$3\text{k}$ cặp), $\kappa$ trên Test-$120$ vẫn sụp xuống mức $0.0998\text{--}0.1716$ (\texttt{mDeBERTa} $3\text{k}$ đạt $\kappa = 0.1244$, $30$ cây $r = 0.1454$). Thử nghiệm tinh chỉnh ViSoBERT trên bộ dữ liệu NLI tiếng Việt tổng quát (\texttt{ViANLI + ViFactCheck}) cũng gây \textit{negative transfer} nặng ($\kappa = -0.0361$, đẩy $116/140$ cặp sang phản đối). Đặc biệt, ngay cả khi tinh chỉnh toàn phần \texttt{mDeBERTa-v3} ($279\text{M}$ tham số, FP32) trên đủ $6{,}000$ cặp sạch V2 ở Kaggle Cell 4, mô hình vẫn \textbf{FAIL} cứng ngưỡng \textit{Go/No-Go} ($\text{Test120 } \kappa = 0.1354$, $30$ cây $r = -0.0325$, lỗi đảo cực khi chửi bên thứ ba tăng lên \textbf{$6/7 = 85.7\%$}) \measured, chứng tỏ encoder $279\text{M}$ bất lực về cấu trúc trước ngữ dụng mỉa mai/chửi bên thứ 3 của tiếng Việt.
-\end{enumerate}
-
-\subsection{Kết quả V2 Đã đo thật và Mục tiêu Dự kiến sau Cổng Go/No-Go}
-Từ các bài học thất bại trên, nhánh V2 chuyển hẳn sang tinh chỉnh đơn token \texttt{[A, B, C]} bằng LoRA trên các mô hình ngôn ngữ lớn/mạnh (\texttt{Qwen2.5-3B-Instruct} và \texttt{RoBERTa-large-mnli}), ngăn chặn triệt để lỗi tạo sinh văn bản dài và học đúng đối tượng công kích. Hình~\ref{fig:v1_vs_v2_targets} và Bảng~\ref{tab:v1_vs_v2} đối chiếu tách bạch giữa các kết quả V2 \measured và \projected:
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figures/fig_v1_vs_v2_targets.pdf}
-\caption{Đối chiếu tách bạch kết quả đã đo thật (V1, thí điểm thất bại, Frontier Pilot, EN V2 PASS và VN Qwen3B LoRA Val) so với mục tiêu dự kiến V2 sau khi hoàn tất chấm lại toàn tập và hiệu chuẩn \texttt{PPI++}.}
-\label{fig:v1_vs_v2_targets}
-\end{figure}
-
-\begin{table}[H]
-\centering
-\caption{Bảng Đối chiếu Tách bạch: Thành tựu V2 Đã đo Đạc vs Mục tiêu Dự kiến V2}
-\label{tab:v1_vs_v2}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{p{4.3cm}p{4.2cm}p{2.3cm}p{5.5cm}}
-\toprule
-\textbf{Hạng mục / Mô hình} & \textbf{Số liệu / Ngưỡng} & \textbf{Phân loại Nhãn} & \textbf{Ý nghĩa / Căn cứ Kỹ thuật} \\
-\midrule
-VN Pilot Frontier Target-Aware ($140$ cặp / $30$ cây) & $\kappa: 0.1629 \to \mathbf{0.5627}$; flip $57.1\% \to \mathbf{0\%}$; 30 cây $r: 0.0284 \to \mathbf{0.3348}$ & \measuredshort & Chứng minh chỉ cần nhận diện đúng đối tượng công kích, lỗi đảo dấu $57.1\%$ biến mất hoàn toàn. \\
-\midrule
-\textbf{EN V2 \texttt{Qwen2.5-3B} LoRA} (RumourEval Test $1{,}675$ cặp) & $\kappa = \mathbf{0.3253}$, $\text{Macro-F1} = \mathbf{0.5313}$, $\text{Acc} = \mathbf{86.45\%}$ & \measuredshort & \textbf{PASS cổng Go/No-Go} ($\ge 0.30$ / $\ge 0.50$), thắng áp đảo \texttt{RoBERTa-large-mnli} ($\kappa=0.1686, \text{F1}=0.4278$) và V1 ($\kappa=-0.0149$). \\
-\midrule
-\textbf{VN \texttt{Qwen2.5-3B} LoRA} (Kaggle ep2.0 Validation) & $\text{val\_}\kappa = \mathbf{0.5357}$, $\text{val\_F1} = \mathbf{0.6895}$ & \measuredshort & Hoàn tất $337/337$ bước Epoch 2.0 (0 lỗi); đối chứng \texttt{mDeBERTa-v3} 6k FAIL ở Cell 4 ($\text{Test120 } \kappa = 0.1354$, $r = -0.0325$, đảo cực $6/7 = 85.7\%$). \\
-\midrule
-VN V2 Cloud Evaluation \& Chấm lại Toàn tập & Ngưỡng Go/No-Go: $\kappa \ge 0.40$, 30 cây $r \ge 0.25$. Mục tiêu kỳ vọng: $\kappa \ge 0.55$, $\rho \ge 0.45$. & \projectedshort & \textbf{Căn cứ:} Kết quả \texttt{val\_}$\kappa = 0.5357$ (ep2.0) của Qwen3B và mốc $0.5627$ từ Pilot Target-Aware; chỉ chấm lại toàn bộ \texttt{vn\_v1/v2} khi Test-120/30-cây vượt cổng. \\
-\midrule
-Hiệu chuẩn \texttt{PPI++} trên tập chưa gán nhãn độc lập & Thu hẹp khoảng tin cậy ước lượng phân cực và tỷ lệ lập trường (mẫu độc lập $11{,}974$ cặp / $195$ cây Test) & \projectedshort & \textbf{Căn cứ:} Loại bỏ hoàn toàn mẫu trùng $140$ cặp ở pilot; độ chính xác tỷ lệ nghịch phương sai phụ thuộc vào tương quan $r$ của Teacher Qwen3B sạch. \\
-\midrule
-Tái kiểm định Tầng 1 Ablation \& Tầng 2 \texttt{CausalTGN-Link} & \texttt{SBiFAGAT (Full)} vượt \texttt{w/o Edge}; tăng $R^2_{\text{polar}}$ và ý nghĩa thống kê Link Tầng 2 & \projectedshort & \textbf{Căn cứ:} Trong V1 bản Full chỉ thua nhẹ do $62.97\%$ cạnh công kích bị đảo dấu; khi sạch nhiễu cạnh trên \texttt{vn\_v2}/\texttt{en\_debate}, cổng có dấu sẽ phát huy đúng ưu thế. \\
-\bottomrule
-\end{tabular}%
-}
-\end{table}
-
-\subsection{Hệ thống Demo Web 3 Tab Minh bạch AI Thật và Mô phỏng V2}
-Để kiểm chứng khả năng ứng dụng thực tiễn và trình bày trực quan trước hội đồng, nhóm thiết kế lại ứng dụng Demo Web cục bộ 3 Tab (\texttt{scripts/demo\_web\_app.py}, \texttt{web\_demo/}) với cơ chế gắn nhãn rạch ròi giữa \textbf{AI chạy thật (V1 + $\beta$-NLL)} và \textbf{Mô phỏng luồng V2}.
-\begin{itemize}[leftmargin=16pt]
-  \item \textbf{Tab 1 (Phân tích Bài viết -- AI chạy thật):} Nạp song hành hai trọng số thật \texttt{best\_sbifagat\_vn.pt} và \texttt{best\_sbifagat\_vn\_unc.pt} ($\beta$-NLL) trên $10$ mẫu Test VN thật (mặc định mở ca dự báo sát \texttt{vn\_1mll5hs}: AI dự báo $37.8$ vs thực tế $34$ bình luận, độ tự tin cao) hoặc kéo bình luận trực tiếp từ VnExpress, Dân Trí, Tuổi Trẻ, VnExpress EN, The Guardian, Hacker News và Reddit kèm cơ chế bảo vệ SSRF/CSRF và bộ quét \textbf{Mega-Thread 10k}.
-  \item \textbf{Tab 2 (Bản đồ Cộng đồng -- Dữ liệu thật \& CausalTGN-Link):} Trực quan hóa mạng xã hội Tầng 2 ($13{,}718$ người dùng VN / PHEME), cầu nối tác giả từ Tab 1 sang Tab 2, và bảng đối sánh đầy đủ \textbf{11 mô hình} (gồm \texttt{CausalTGN-Link}).
-  \item \textbf{Tab 3 (Cơ chế Hoạt động \& Mô phỏng V2):} Minh họa sống động cơ chế ``van đổi dấu'' giữ tách biệt 2 phe của \texttt{SBi-FAGAT} so với \texttt{StandardGCN} ($1.78$ so với $0.26$), đối chứng 3 ca lỗi điển hình V1--V2, và phòng thí nghiệm \texttt{PPI++} tương tác gọi trực tiếp hàm \texttt{ppi\_mean\_ci} trên hai mẫu giả lập độc lập \projected.
-\end{itemize}
-
-% ==============================================================================
-% CHAPTER 6
-% ==============================================================================
-\section{Kết luận và Hướng phát triển}
-
-Nghiên cứu đã xây dựng thành công một khung mô hình đồ thị có dấu \textbf{hai tầng} kết hợp NLP và GNN hoàn chỉnh, minh bạch từ khâu bảo vệ dữ liệu chống rò rỉ đến ứng dụng thực tế. Những kết quả \measured khẳng định giá trị thực tiễn của thiết kế tách kênh lập trường--kích thích trong \texttt{SBi-FAGAT} (cảnh báo sớm $K=20$ dẫn $3/3$ PR-AUC, phân loại tin đồn PHEME đạt $63.41\%$, giảm $-30.8\%$ rủi ro qua $\beta$-NLL) và sức mạnh bóc tách hình học cộng đồng ở Tầng 2 (phân định rõ mạng đa phe mở trên Reddit VN với $\text{RWC} = -0.0925$ và cộng đồng phân cực trên PHEME với $\text{RWC} = +0.3181$, trong khi \texttt{CausalTGN-Link} dẫn đầu bài toán dự báo liên kết người dùng mới).
-
-Quan trọng hơn, việc kiểm toán độc lập 2 người (\texttt{Dual-Human IAA}) đã giúp chỉ mặt đặt tên đúng nút thắt cốt lõi ở bộ gán nhãn NLI V1 và loại bỏ các hướng đi kém hiệu quả. Bước chuyển sang \texttt{Qwen2.5-3B-Instruct} đơn token \texttt{[A, B, C]} LoRA ở nhánh V2 đã chính thức vượt cổng kiểm định \textit{Go/No-Go} trên tiếng Anh ($\kappa = 0.3253$, $\text{Macro-F1} = 0.5313$) và hoàn tất Epoch 2.0 trên tiếng Việt với $\text{val\_}\kappa = 0.5357$, $\text{val\_F1} = 0.6895$. Trong giai đoạn tiếp theo, nhóm sẽ hoàn tất đánh giá Test tiếng Việt qua cổng \textit{Go/No-Go}, chạy chấm lại toàn bộ tập dữ liệu (\texttt{vn\_v1}, \texttt{vn\_v2}, \texttt{PHEME}, \texttt{en\_debate}) với nút cầu nối trung tính, hiệu chuẩn \texttt{PPI++} trên tập độc lập và tái công bố bảng chuẩn Tầng 1--2 V2 hoàn chỉnh.
-
-% ==============================================================================
-% APPENDIX A: EXACTLY 4 CORE EQUATIONS
-% ==============================================================================
-\appendix
-\section{Phụ lục A: Bốn Công thức Toán học Cốt lõi}
-\label{app:core_math}
-
-\subsection*{Công thức 1: Chỉ tiêu Phân cực Tương lai Chuẩn hóa ($y_{\text{polar}}$)}
-Trên tập $n \ge 2$ bình luận tương lai ($t > t_K$), gọi $\tilde{s}_v \in [-1, 1]$ là lập trường của bình luận $v$ đã quy chiếu về bài gốc ($\tilde{s}_{\text{root}} = +1$), $m_+ = \frac{1}{n}\sum_v \max(\tilde{s}_v, 0)$ và $m_- = \frac{1}{n}\sum_v \max(-\tilde{s}_v, 0)$ là cường độ trung bình của hai phe ủng hộ--phản đối, $s_{\tilde{s}}$ là độ lệch chuẩn mẫu (chia $n-1$). Chỉ số phân cực tương lai thang biên độ tuyến tính (với $\lambda_p = 0.5$ và hệ số hiệu chỉnh Bessel $\frac{n}{n-1}$) được định nghĩa là:
-\begin{equation}
-y_{\text{polar}} = \operatorname{clip}\!\left(\lambda_p \min\!\bigl(1,\, s_{\tilde{s}}\bigr) + (1 - \lambda_p)\min\!\left(1,\, 2\sqrt{\frac{n}{n-1}\, m_+\, m_-}\right),\, 0,\, 1\right).
-\end{equation}
-
-\subsection*{Công thức 2: Cổng Chú ý Hai kênh trong \texttt{StanceGuidedFAConv}}
-Tại lớp $l$ trên luồng hướng $\xi \in \{\text{TD}, \text{BU}\}$, trạng thái chuẩn hóa $\mathbf{z}_u^{\xi,\text{norm},(l)}$ và vector cạnh $e_{uv} = [s_{uv}, h_{uv}]^\top$ điều khiển đồng thời cổng phân cực có dấu $\gamma_{uv}^{\xi,(l)} \in (-1, 1)$ (tạo cơ chế phản biện cho Kênh 1) và cổng kích thích không dấu $\alpha_{uv}^{\text{exc},(l)} \in (0, 1)$ (đo mức độ khuấy động tương tác cho Kênh 2):
-\begin{equation}
-\begin{aligned}
-\gamma_{uv}^{\xi,(l)} &= \tanh\!\Biggl(\frac{(\mathbf{a}_{\text{node}}^{\xi,(l)})^\top [\mathbf{z}_u^{\xi,\text{norm},(l)} \Vert \mathbf{z}_v^{\xi,\text{norm},(l)}]}{\sqrt{2d}} \\
-&\qquad + \omega^{\xi,(l)} \cos(\mathbf{z}_u^{\xi,\text{norm},(l)}, \mathbf{z}_v^{\xi,\text{norm},(l)}) + (\mathbf{a}_{\text{edge}}^{\xi,(l)})^\top e_{uv} + \delta_{\gamma}^{\xi,(l)}(e_{uv})\Biggr), \\
-\alpha_{uv}^{\text{exc},(l)} &= \sigma\bigl(0.8|s_{uv}| + 0.8 h_{uv} + \delta_{\alpha}^{\xi,(l)}(e_{uv})\bigr), \qquad
-\phi_{uv}^{\xi,(l)}(\mathbf{z}_u^{\xi,(l)}) = \begin{bmatrix} \gamma_{uv}^{\xi,(l)}\, \mathbf{z}_u^{\xi,\text{pol},(l)} \\ \alpha_{uv}^{\text{exc},(l)}\, \mathbf{z}_u^{\xi,\text{exc},(l)} \end{bmatrix}.
-\end{aligned}
-\end{equation}
-
-\subsection*{Công thức 3: Hàm Mất mát Bất định $\beta$-NLL}
-Để ngăn hiện tượng mạng nơ-ron thổi phồng phương sai $\hat{\sigma}_i^2$ nhằm lẩn tránh sai số dự báo trung bình $\hat{\mu}_i$ \cite{seitzer2022pitfalls}, đầu ra của từng mục tiêu hồi quy được tối ưu bằng hàm $\beta$-NLL (với $\beta = 0.5$, chặn gradient $\operatorname{sg}[\cdot]$ lên trọng số phương sai):
-\begin{equation}
-\mathcal{L}_{\beta\text{-NLL}}(\hat{\mu}_i, \hat{\sigma}_i^2, y_i) = \operatorname{sg}\!\left[(\hat{\sigma}_i^2)^\beta\right] \cdot \frac{1}{2}\left(\ln \hat{\sigma}_i^2 + \frac{(y_i - \hat{\mu}_i)^2}{\hat{\sigma}_i^2}\right).
-\end{equation}
-
-\subsection*{Công thức 4: Bộ Ước lượng Hiệu chuẩn \texttt{PPI++}}
-Kết hợp tập mẫu gán nhãn chuẩn từ con người $\{(X_i, Y_i)\}_{i=1}^n$ và tập lớn chưa gán nhãn độc lập $\{\tilde{X}_j\}_{j=1}^N$ kèm dự đoán $f(\tilde{X}_j)$ từ Teacher V2 \cite{angelopoulos2023ppi,angelopoulos2023ppipp}, bộ ước lượng trung bình không chệch \texttt{PPI++} điều chỉnh hệ số sức mạnh $\lambda \in [0, 1]$ tối ưu phương sai là:
-\begin{equation}
-\hat{\theta}_{\text{PPI++}}(\lambda) = \frac{1}{n}\sum_{i=1}^{n} Y_i + \lambda \left(\frac{1}{N}\sum_{j=1}^{N} f(\tilde{X}_j) - \frac{1}{n}\sum_{i=1}^{n} f(X_i)\right).
-\end{equation}
-
-% ==============================================================================
-% REFERENCES
-% ==============================================================================
-\bibliographystyle{ieeetr}
-\bibliography{references}
+% ------------------------------------------------------------------------------
+% 5. APPENDICES
+% ------------------------------------------------------------------------------
+\clearpage
+\input{appendices}
 
 \end{document}

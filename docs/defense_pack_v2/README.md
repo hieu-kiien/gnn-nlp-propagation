@@ -1,45 +1,30 @@
-# Gói Hồ sơ Bảo vệ Chính thức V2 (`docs/defense_pack_v2/`)
+# Bộ Hồ sơ Bảo vệ V2 — Nhóm 11 (`SIC-AI-N05`, ICTU)
 
-**Đề tài:** *Mạng Nơ-ron Đồ thị và Xử lý Ngôn ngữ Tự nhiên trong Mô hình hóa Sự Phân cực Quan điểm và Lan truyền Thông tin trên Mạng Xã hội*  
-**Kiến trúc:** Khung hai tầng `SBi-FAGAT` (Tầng 1 dự báo sớm) & Mạng Người dùng Có dấu Vĩ mô + `CausalTGN-Link` (Tầng 2)  
-**Nhóm thực hiện:** **Nhóm 11** (`SIC-AI-N05`, Trường ĐH CNTT & Truyền thông — ICTU)  
-**Đồng tác giả bình đẳng:** **Vũ Hiếu Kiên** (`DTC245200244`) & **Vũ Ngọc Anh Thuyên** (`DTC245200428`)  
-**Giảng viên hướng dẫn / Phản biện:** **TS. Trần Quang Quý**  
-**Nhánh Git chuẩn:** `feat/v2-gate2-teacher-and-data`
+- **Đề tài:** *Mạng nơ-ron đồ thị và xử lý ngôn ngữ tự nhiên trong mô hình hóa sự phân cực quan điểm và lan truyền thông tin trên mạng xã hội* (`SBi-FAGAT` & Mạng Xã hội Có dấu Vĩ mô `CausalTGN-Link`)
+- **Nhóm thực hiện (Đồng tác giả):** **Vũ Hiếu Kiên** (`DTC245200244`) & **Vũ Ngọc Anh Thuyên** (`DTC245200428`)
+- **Giảng viên hướng dẫn / Hội đồng:** **TS. Trần Quang Quý**
+- **Nhánh Git chuẩn:** `main` *(đã đồng bộ qua PR #12 từ `feat/v2-gate2-teacher-and-data`)*
 
----
-
-> [!CAUTION]
-> **CẢNH BÁO PHÂN BIỆT PHIÊN BẢN TÀI LIỆU (TRÁNH MỞ NHẦM SỐ CŨ V1)**
-> - **Thư mục này (`docs/defense_pack_v2/`) là GÓI HỒ SƠ BẢO VỆ CHÍNH THỨC DUY NHẤT** dùng cho buổi thuyết trình 10 phút, đã đồng bộ 100% với `results/*.json`, `Dual-Human IAA`, kết quả `CausalTGN-Link` 11 mô hình, và các kết quả kiểm định V2 mới nhất (`EN Qwen2.5-3B LoRA PASS`, `VN Qwen2.5-3B Epoch 2.0 Val`, `mDeBERTa-v3 6k FAIL`).
-> - **TUYỆT ĐỐI KHÔNG** mở nhầm số liệu từ:
->   1. `archive/docs_v1/` (bản lưu trữ lịch sử trước chuẩn hóa R4 — chứa số cũ `Q_signed = 0.4280 / 0.8232`, `RWC = 0.0957 / 0.6218`, `IAA = --`).
->   2. `docs/DEFENSE_SLIDES_AND_QA_FINAL.md` (bộ outline V1 cũ hơn, chưa có mạch 14 slide Keynote mới, chưa tách bạch `[ĐÃ ĐO THẬT]` vs `[MỤC TIÊU DỰ KIẾN V2 + CĂN CỨ]`, và còn nhắc cụm `IAA = --` của bản V1 cũ).
->   3. Tuyệt đối không trích số PPI pilot trên 140 cặp trùng mẫu (`-13.4% / -16.3%`) làm kết quả chính thức V2.
+> [!IMPORTANT]
+> Toàn bộ tài liệu tách rạch ròi hai nhóm số liệu: **`[Đã đo thật]`** (thực nghiệm V1 5 seeds trong `results/*.json`, `Dual-Human IAA`, đối chứng `mDeBERTa-v3 6k FAIL`, `EN Qwen2.5-3B LoRA PASS`, `VN Qwen2.5-3B LoRA 6k` trên Kaggle Cell 4) và **`[Mục tiêu dự kiến V2 + căn cứ]`** (chấm lại toàn tập + `Neutral Bridge` + `PPI++` độc lập `11,974` cặp + tái huấn luyện GNN Tầng 1–2). Không đưa bài học giới hạn VRAM vào đóng góp chính, giữ ảnh nhóm trong Chương 5 báo cáo (không đưa lên Slide).
 
 ---
 
-## 1. Chỉ mục Toàn bộ Sản phẩm trong Gói Bảo vệ V2
+## 1. Danh mục Tệp Trong Bộ Hồ sơ
 
-| Hạng mục | Đường dẫn trực tiếp | Vai trò & Mục đích sử dụng |
+| Hạng mục | Tệp đích (nhấp để mở) | Mô tả ngắn |
 | :--- | :--- | :--- |
-| **Báo cáo PDF In ấn (21 trang)** | [`BaoCao_SBiFAGAT_Nhom11_InAn.pdf`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/BaoCao_SBiFAGAT_Nhom11_InAn.pdf) | Bản PDF hoàn chỉnh sẵn sàng mang đi in, biên dịch sạch từ `latex/main.tex` qua `XeLaTeX` + `BibTeX` (`0` lỗi, `0 Overfull \hbox`, đã kiểm tra trực quan từng trang). |
-| **Báo cáo Kỹ thuật LaTeX** | [`latex/main.tex`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/latex/main.tex) | Mã nguồn LaTeX hỗ trợ kép `XeLaTeX`/`pdfLaTeX` (6 chương + Phụ lục A đúng 4 công thức toán học cốt lõi), tách bạch rõ nhãn `[ĐÃ ĐO ĐẠC THẬT]` và `[MỤC TIÊU DỰ KIẾN V2 + CĂN CỨ]`. |
-| **Tài liệu Tham khảo (40 bài)** | [`latex/references.bib`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/latex/references.bib) | 40 trích dẫn khoa học đã xác minh DOI/arXiv (24 bài V1 + 16 bài bổ sung V2: PPI, PPI++, $\beta$-NLL, Qwen2.5, LoRA, TGN, Davis, Gómez...). |
-| **Hướng dẫn Biên dịch LaTeX** | [`latex/README_COMPILE.md`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/latex/README_COMPILE.md) | Cách biên dịch `XeLaTeX`/`pdfLaTeX` cục bộ hoặc đẩy lên Overleaf, kèm danh mục 6 hình PDF vector trong [`latex/figures/`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/latex/figures/). |
-| **Slide Thuyết trình 14 trang** | [`slides/SBi_FAGAT_ThuyetTrinh_10p.pptx`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/slides/SBi_FAGAT_ThuyetTrinh_10p.pptx) | Bộ slide 14 trang chuẩn Editorial Keynote, hiệu ứng `Morph` + phân tầng kinetic qua PowerPoint COM, font tiếng Việt đã kiểm chứng bằng `fontTools`. |
-| **Mã nguồn dựng Slide & Hình** | [`slides/build_defense_deck_v2.py`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/slides/build_defense_deck_v2.py) | Script sinh `.pptx` & xuất 14 ảnh kiểm tra [`slides/preview_png/`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/slides/preview_png/); dùng đồ họa từ [`slides/generate_slide_assets.py`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/slides/generate_slide_assets.py). |
-| **Kịch bản Thuyết trình 10 phút** | [`kich_ban_thuyet_trinh_10p.md`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/kich_ban_thuyet_trinh_10p.md) | Kịch bản từng slide (`Slide 1 → Slide 14`, chia mốc giây chuẩn `10:00`), phân vai 2 thành viên + ghi chú 1 người nói, kèm **Kịch bản Demo Trực tiếp 2 phút**. |
-| **Bộ Phản biện Thầy Giáo AI** | [`phan_bien_thay_giao_ai.md`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/phan_bien_thay_giao_ai.md) | 28 câu hỏi phản biện gắt gao *"VÌ SAO?"* của **TS. Trần Quang Quý** theo 6 chuyên đề + đáp án chứng cứ + **Báo cáo Kiểm toán Chéo 100%** (LaTeX ↔ Slide ↔ Web Demo ↔ `results/`). |
-| **Hướng dẫn Chạy Máy Bạn** | [`HUONG_DAN_CHAY_MAY_BAN.md`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/HUONG_DAN_CHAY_MAY_BAN.md) | Quy trình từng bước mang sang máy đi mượn/máy đồng đội: clone nhánh, danh sách tệp nặng ngoài Git cần chép USB/Drive, cài môi trường, fallback CPU/Offline, mở slide & Overleaf. |
-| **Web Demo 3 Tab (Cục bộ)** | [`scripts/demo_web_app.py`](file:///d:/1. LapTrinh/4_AI/scripts/demo_web_app.py) | Backend `http://127.0.0.1:8765/` chạy checkpoint thật V1 + $\beta$-NLL (`best_sbifagat_vn.pt`, `best_sbifagat_vn_unc.pt`), kéo báo chí sống, quét Mega-Thread 10k, và mô phỏng V2 / PPI++ (`web_demo/index.html`, `web_demo/app.js`). |
+| **Báo cáo PDF In ấn (Chuẩn SIC, 45 trang)** | [`Group11_SIC_AI_N05_Report_V2.pdf`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/Group11_SIC_AI_N05_Report_V2.pdf) · [`BaoCao_SBiFAGAT_Nhom11_InAn.pdf`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/BaoCao_SBiFAGAT_Nhom11_InAn.pdf) | Biên dịch sạch bằng `XeLaTeX + Biber` từ mẫu chính thức `sicaireport.cls` (bìa Samsung, ảnh nhóm Chương 5, bảng chấm điểm Chương 6, cập nhật Model Thầy V2, Đánh giá 7 lớp & Quét 10k). |
+| **Mã nguồn Báo cáo LaTeX** | [`latex/main.tex`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/latex/main.tex) · [`latex/chapter03.tex`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/latex/chapter03.tex) · [`latex/references.bib`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/latex/references.bib) | Đủ `sicaireport.cls`, `chapter01..06.tex`, `appendices.tex` và toàn bộ hình vector `latex/figures/`. |
+| **Slide Thuyết trình (`10 Core + 4 Phụ lục`)** | [`slides/SBi_FAGAT_ThuyetTrinh_10p.pptx`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/slides/SBi_FAGAT_ThuyetTrinh_10p.pptx) · [`SBi_FAGAT_ThuyetTrinh_10p.pdf`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/slides/SBi_FAGAT_ThuyetTrinh_10p.pdf) | Kế thừa chuẩn biên tập SIC, Morph `!!` + PowerPoint COM, font chuẩn Windows (`Segoe UI`, `Cambria`, `Consolas`), 14 ảnh xem trước tại [`slides/preview_png/`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/slides/preview_png/). |
+| **Script dựng Slide & Biểu đồ** | [`slides/build_defense_deck_v2.py`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/slides/build_defense_deck_v2.py) · [`slides/generate_slide_assets.py`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/slides/generate_slide_assets.py) | Sinh lại toàn bộ biểu đồ V2 và xuất `.pptx` / `.pdf` / 14 PNG đồng bộ 100%. |
+| **Sổ tay 5p, Kịch bản 10p & Demo 2p** | [`kich_ban_thuyet_trinh_10p.md`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/kich_ban_thuyet_trinh_10p.md) | Gộp sổ tay hiểu nhanh cho Anh Thuyên, kịch bản 8 phút (10 Slide chính + quy tắc bật Slide 11–14), và kịch bản Live Demo 2 phút (3 Tab mới + chế độ Offline). |
+| **Phao 20–30s, Phản biện & Kiểm toán Chéo** | [`phan_bien_thay_giao_ai.md`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/phan_bien_thay_giao_ai.md) | Túi số liệu, 10 phao 20–30s, 24 câu phản biện sâu, bảng đối chiếu số liệu 100% và 3 vòng truy kích liên hoàn với TS. Trần Quang Quý. |
+| **Hướng dẫn Cài đặt trên Máy Bạn** | [`HUONG_DAN_CHAY_MAY_BAN.md`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/HUONG_DAN_CHAY_MAY_BAN.md) | Cách clone nhánh `main`, chép `checkpoints/` + `data/processed/vn/`, và khởi động Web Demo 3 Tab + Slide. |
 
 ---
 
-## 2. Trạng thái Đồng bộ & Điểm Cần Lưu ý Trước Buổi Bảo vệ
+## 2. Trạng thái Đồng bộ & Lưu trữ Cũ
 
-1. **Tính nhất quán số liệu:** Báo cáo LaTeX, bộ 14 Slide và Web Demo đã được kiểm toán chéo với `results/*.json` (xem chi tiết bảng đối chiếu và các điểm lệch nhỏ đã phát hiện trong [`phan_bien_thay_giao_ai.md` — Chuyên đề 6](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/phan_bien_thay_giao_ai.md)).
-2. **Trạng thái kiểm toán chéo (đã vá xong toàn bộ lỗi code/tài liệu):**
-   - `web_demo/app.js:2659` (`IAA = --`), `scripts/demo_web_app.py:2863` (`p_adj` Tầng 2) và `latex/main.tex` (`N=50` chuỗi toàn tập VN, chia bảng 7, không lỗi tràn lề) **đều đã được sửa sạch** và kiểm chứng lại.
-   - `results/V2_FINAL_SLIDE_NUMBERS.md` vẫn giữ bảng chờ `PENDING` cho phiên chạy Kaggle VN song song (`c20f421c`), trong khi `main.tex`, Slide 12 và `demo_web_app.py` đã cập nhật 3 kết quả đo thật mới (`EN Qwen2.5-3B LoRA PASS`, `VN Qwen2.5-3B ep2.0 val_κ = 0.5357`, `mDeBERTa-v3 6k FAIL`).
-3. **Quy tắc trình bày trước Hội đồng:** Luôn nói rõ ranh giới giữa phần **đã đo đạc thực nghiệm 5 seeds trên V1 + kiểm định Dual-Human IAA + kết quả V2 đã chạy xong** với phần **mục tiêu dự kiến V2 sau khi hoàn tất chấm lại toàn tập và hiệu chuẩn `PPI++`**.
+- Toàn bộ số liệu từ `results/*.json`, `results_human_audit_*_dual_iaa.json`, `summary_signed_link_*_tgn_v1.md` và log Kaggle VN/EN đã đồng bộ 100% qua lại giữa **Báo cáo PDF**, **Slide 10+4**, **Web Demo 3 Tab** (`scripts/demo_web_app.py`, `web_demo/app.js`), và **Kịch bản/Phản biện** (không còn chuỗi `IAA = --`, không còn số PPI pilot trùng mẫu `-13.4% / -16.3%`, không còn số V1 cũ `0.4280 / 0.8232`).
+- Thư mục `archive/docs_v1/` và `D:\1. LapTrinh\Group11_SIC_AI_N05_Submission\` được giữ nguyên vẹn làm bản lưu lịch sử, không bị sửa đè.

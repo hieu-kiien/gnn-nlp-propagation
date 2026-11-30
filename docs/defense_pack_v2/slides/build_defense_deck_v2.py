@@ -1,20 +1,14 @@
-"""
-Build the 14-slide (10-minute) Editorial Keynote defense deck for Group 11 (SIC-AI-N05).
-Follows ppt-pro Anti-AI-Slop & Morph (!!) standards with fontTools verification and PowerPoint COM export.
-"""
+"""Build 14-slide (10 Core + 4 Appendix Vault) SIC-AI-N05 V2 Keynote Defense Deck."""
 
 from __future__ import annotations
 
-import glob
-import os
+import gc
 import re
-import subprocess
-import sys
-import time
+import shutil
 from pathlib import Path
 
-from fontTools.ttLib import TTFont
 from lxml import etree
+from PIL import Image
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
@@ -22,78 +16,49 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
-SLIDE_DIR = Path(r"d:\1. LapTrinh\4_AI\docs\defense_pack_v2\slides")
-ASSETS_DIR = SLIDE_DIR / "assets"
-PREVIEW_DIR = SLIDE_DIR / "preview_png"
-OUTPUT_PPTX = SLIDE_DIR / "SBi_FAGAT_ThuyetTrinh_10p.pptx"
+SLIDES_DIR = Path(__file__).resolve().parent
+ASSETS = SLIDES_DIR / "assets"
+PREVIEW_DIR = SLIDES_DIR / "preview_png"
+OUT_PPTX = SLIDES_DIR / "SBi_FAGAT_ThuyetTrinh_10p.pptx"
+OUT_PDF = SLIDES_DIR / "SBi_FAGAT_ThuyetTrinh_10p.pdf"
 
-SLIDE_W = Inches(13.333333)
-SLIDE_H = Inches(7.5)
+# Windows-guaranteed clean fonts (no AI fonts, 100% Vietnamese glyph coverage)
+FONT_UI = "Segoe UI"
+FONT_MONO = "Consolas"
+FONT_MATH = "Cambria"
 
-# Color Palette
-C_IVORY = RGBColor(0xF7, 0xF5, 0xF0)
-C_OBSIDIAN = RGBColor(0x13, 0x18, 0x20)
-C_INK = RGBColor(0x18, 0x20, 0x2C)
-C_SLATE = RGBColor(0x52, 0x60, 0x72)
-C_MUTED_LIGHT = RGBColor(0x9C, 0xA8, 0xB8)
-C_HAIR_LIGHT = RGBColor(0xD6, 0xD0, 0xC4)
-C_HAIR_DARK = RGBColor(0x2B, 0x35, 0x44)
-C_WHITE = RGBColor(0xFF, 0xFF, 0xFF)
-C_PAPER_SOFT = RGBColor(0xEF, 0xEC, 0xE4)
+C_PAPER = RGBColor(250, 250, 247)       # #FAFAF7
+C_DARK_BG = RGBColor(22, 32, 42)        # #16202A
+C_TINT_HDR = RGBColor(239, 236, 230)    # #EFECE6
+C_TINT_ALT = RGBColor(243, 241, 236)    # #F3F1EC
+C_TINT_HI = RGBColor(251, 236, 235)     # #FBECEB
+C_TINT_OK = RGBColor(232, 246, 244)     # #E8F6F4
+C_WHITE = RGBColor(255, 255, 255)
+C_INK = RGBColor(22, 32, 42)
+C_DARK_INK = RGBColor(238, 241, 244)
+C_MUTED = RGBColor(74, 85, 104)
+C_DARK_MUTED = RGBColor(166, 178, 192)
+C_CRIMSON = RGBColor(184, 41, 47)       # #B8292F
+C_DARK_CRIMSON = RGBColor(226, 88, 94)  # #E2585E
+C_BLUE = RGBColor(31, 78, 121)          # #1F4E79
+C_TEAL = RGBColor(20, 116, 111)         # #14746F
+C_DARK_TEAL = RGBColor(63, 185, 168)
+C_AMBER = RGBColor(180, 83, 9)
+C_DARK_AMBER = RGBColor(242, 177, 75)
+C_HAIR = RGBColor(216, 211, 200)
+C_DARK_HAIR = RGBColor(48, 62, 78)
 
-C_TEAL = RGBColor(0x0F, 0x76, 0x6E)
-C_TEAL_BRIGHT = RGBColor(0x2D, 0xD4, 0xBF)
-C_BRICK = RGBColor(0xB8, 0x29, 0x2F)
-C_BRICK_BRIGHT = RGBColor(0xF8, 0x71, 0x71)
-C_AMBER = RGBColor(0xB4, 0x53, 0x09)
-C_AMBER_BRIGHT = RGBColor(0xF5, 0x9E, 0x0B)
-
-FONT_SERIF = "Cambria"
-FONT_SANS = "Segoe UI"
-FONT_SANS_SEMI = "Segoe UI Semibold"
-FONT_ARCH = "Bahnschrift"
-
-VN_FULL_CHARS = (
-    "ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯư"
-    "ẠạẢảẤấẦầẨẩẪẫẬậẮắẰằẲẳẴẵẶặẸẹẺẻẼẽẾếỀềỂểỄễỆệỈỉỊị"
-    "ỌọỎỏỐốỒồỔổỖỗỘộỚớỜờỞởỠỡỢợỤụỦủỨứỪừỬửỮữỰựỲỳỴỵỶỷỸỹ"
-)
+A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
+MATH_SPLIT_RE = re.compile(r"([βγαρκσμφητΔ∈→↔⇄≥≤≈−]+)")
 
 
-def verify_vietnamese_fonts() -> None:
-    """Verify via fontTools that selected fonts have full Vietnamese coverage (and never use Georgia)."""
-    checks = [
-        ("Cambria", r"C:\Windows\Fonts\cambria.ttc", True),
-        ("Segoe UI", r"C:\Windows\Fonts\segoeui.ttf", True),
-        ("Segoe UI Semibold", r"C:\Windows\Fonts\seguisb.ttf", True),
-        ("Bahnschrift", r"C:\Windows\Fonts\bahnschrift.ttf", False),
-    ]
-    print("=== FontTools Vietnamese Glyph Audit ===")
-    for name, path, strict_zero in checks:
-        assert os.path.exists(path), f"Font missing: {path}"
-        kwargs = {"fontNumber": 0} if path.endswith(".ttc") else {}
-        tt = TTFont(path, **kwargs)
-        cmap = tt.getBestCmap()
-        missing = [ch for ch in VN_FULL_CHARS if ord(ch) not in cmap]
-        print(f"  {name:20s}: missing={len(missing)} {missing if missing else '(100% OK)'}")
-        if strict_zero:
-            assert len(missing) == 0, f"{name} missing Vietnamese glyphs: {missing}"
-
-
-def clear_shadow(shape) -> None:
-    """Strip Office default shape shadow by setting empty <a:effectLst/>."""
+def strip_shadow(shape) -> None:
+    """Explicitly strip OOXML default shadows via empty <a:effectLst/>."""
     spPr = shape._element.spPr
     for child in list(spPr):
-        if child.tag == qn("a:effectLst"):
+        if child.tag.endswith("effectLst") or child.tag.endswith("effectDag"):
             spPr.remove(child)
-    spPr.append(etree.Element(qn("a:effectLst")))
-
-
-def set_bg(slide, color: RGBColor) -> None:
-    bg = slide.background
-    fill = bg.fill
-    fill.solid()
-    fill.fore_color.rgb = color
+    spPr.append(etree.Element(f"{{{A_NS}}}effectLst"))
 
 
 def add_rect(
@@ -102,8 +67,9 @@ def add_rect(
     y: float,
     w: float,
     h: float,
+    *,
     fill: RGBColor | None = None,
-    line_color: RGBColor | None = None,
+    line: RGBColor | None = None,
     line_pt: float = 0.75,
     name: str | None = None,
 ):
@@ -115,42 +81,54 @@ def add_rect(
         shp.fill.fore_color.rgb = fill
     else:
         shp.fill.background()
-    if line_color is not None:
-        shp.line.color.rgb = line_color
+    if line is not None:
+        shp.line.color.rgb = line
         shp.line.width = Pt(line_pt)
     else:
         shp.line.fill.background()
-    clear_shadow(shp)
+    strip_shadow(shp)
     return shp
 
 
-def add_hairline(slide, x: float, y: float, w: float, h: float, color: RGBColor, name: str | None = None):
-    """Add ultra-clean 0.75pt editorial rule using a solid thin rectangle (cleaner than connector lines under Morph)."""
-    return add_rect(slide, x, y, w, h, fill=color, line_color=None, name=name)
+def add_rule(slide, x: float, y: float, w: float, h: float, color: RGBColor, name: str | None = None):
+    return add_rect(slide, x, y, w, h, fill=color, line=None, name=name)
 
 
-def add_text(
+def _append_segmented_runs(p, text: str, font: str, size: float, color: RGBColor, bold: bool, italic: bool) -> None:
+    """Split math/Greek/arrow symbols into Cambria for crisp glyph coverage."""
+    for chunk in MATH_SPLIT_RE.split(text):
+        if not chunk:
+            continue
+        r = p.add_run()
+        r.text = chunk
+        r.font.name = FONT_MATH if MATH_SPLIT_RE.fullmatch(chunk) else font
+        r.font.size = Pt(size)
+        r.font.color.rgb = color
+        r.font.bold = bold
+        r.font.italic = italic
+
+
+def add_textbox(
     slide,
     x: float,
     y: float,
     w: float,
     h: float,
     text: str = "",
-    font_name: str = FONT_SANS,
-    size: float = 13,
+    *,
+    font: str = FONT_UI,
+    size: float = 13.5,
     color: RGBColor = C_INK,
     bold: bool = False,
     italic: bool = False,
     align: PP_ALIGN = PP_ALIGN.LEFT,
     valign: MSO_ANCHOR = MSO_ANCHOR.TOP,
     line_spacing: float = 1.18,
-    letter_spacing: int | None = None,
     name: str | None = None,
 ):
     tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     if name:
         tb.name = name
-    clear_shadow(tb)
     tf = tb.text_frame
     tf.word_wrap = True
     tf.vertical_anchor = valign
@@ -158,920 +136,755 @@ def add_text(
     tf.margin_right = Inches(0.02)
     tf.margin_top = Inches(0.01)
     tf.margin_bottom = Inches(0.01)
-
     if text:
         p = tf.paragraphs[0]
         p.alignment = align
         p.line_spacing = line_spacing
-        run = p.add_run()
-        run.text = text
-        run.font.name = font_name
-        run.font.size = Pt(size)
-        run.font.color.rgb = color
-        run.font.bold = bold
-        run.font.italic = italic
-        if letter_spacing is not None:
-            rPr = run._r.get_or_add_rPr()
-            rPr.set("spc", str(letter_spacing))
+        _append_segmented_runs(p, text, font, size, color, bold, italic)
     return tb
 
 
-def add_rich_paragraphs(
+def add_runs(
+    tf,
+    segments: list[tuple[str, str, float, RGBColor, bool]],
+    *,
+    first_para: bool = False,
+    align: PP_ALIGN = PP_ALIGN.LEFT,
+    space_after: float = 5.0,
+    line_spacing: float = 1.20,
+):
+    p = tf.paragraphs[0] if first_para else tf.add_paragraph()
+    p.alignment = align
+    p.space_after = Pt(space_after)
+    p.line_spacing = line_spacing
+    for txt, font, sz, col, bld in segments:
+        _append_segmented_runs(p, txt, font, sz, col, bld, False)
+    return p
+
+
+def add_picture_fit(
     slide,
-    x: float,
-    y: float,
-    w: float,
-    h: float,
-    paragraphs: list[dict],
-    valign: MSO_ANCHOR = MSO_ANCHOR.TOP,
+    img_path: Path,
+    box_x: float,
+    box_y: float,
+    box_w: float,
+    box_h: float,
+    *,
+    border: RGBColor | None = None,
     name: str | None = None,
 ):
-    """
-    paragraphs: list of {
-      'runs': [(text, font, size, color, bold, italic), ...],
-      'space_after': pt,
-      'line_spacing': float,
-      'align': PP_ALIGN
-    }
-    """
-    tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+    assert img_path.is_file(), f"Missing image asset: {img_path}"
+    with Image.open(img_path) as im:
+        iw, ih = im.size
+    scale = min(box_w / iw, box_h / ih)
+    draw_w = iw * scale
+    draw_h = ih * scale
+    px = box_x + (box_w - draw_w) / 2.0
+    py = box_y + (box_h - draw_h) / 2.0
+    pic = slide.shapes.add_picture(str(img_path), Inches(px), Inches(py), width=Inches(draw_w), height=Inches(draw_h))
     if name:
-        tb.name = name
-    clear_shadow(tb)
-    tf = tb.text_frame
+        pic.name = name
+    if border is not None:
+        add_rect(slide, px, py, draw_w, draw_h, fill=None, line=border, line_pt=0.75)
+    return pic
+
+
+def set_bg(slide, color: RGBColor) -> None:
+    fill = slide.background.fill
+    fill.solid()
+    fill.fore_color.rgb = color
+
+
+def set_notes(slide, text: str) -> None:
+    slide.notes_slide.notes_text_frame.text = text.strip()
+
+
+def _set_cell_borders(cell, top_hex: str | None = None, bottom_hex: str | None = None, top_w: int = 9525, bot_w: int = 9525) -> None:
+    tcPr = cell._tc.get_or_add_tcPr()
+    for edge in ("lnL", "lnR", "lnT", "lnB"):
+        old = tcPr.find(qn(f"a:{edge}"))
+        if old is not None:
+            tcPr.remove(old)
+    for edge in ("lnL", "lnR"):
+        ln = etree.SubElement(tcPr, qn(f"a:{edge}"), w="0")
+        etree.SubElement(ln, qn("a:noFill"))
+    for edge, col_hex, w_emu in (("lnT", top_hex, top_w), ("lnB", bottom_hex, bot_w)):
+        if col_hex:
+            ln = etree.SubElement(tcPr, qn(f"a:{edge}"), w=str(w_emu))
+            sf = etree.SubElement(ln, qn("a:solidFill"))
+            etree.SubElement(sf, qn("a:srgbClr"), val=col_hex)
+        else:
+            ln = etree.SubElement(tcPr, qn(f"a:{edge}"), w="0")
+            etree.SubElement(ln, qn("a:noFill"))
+
+
+def style_booktabs_cell(
+    cell,
+    text: str,
+    *,
+    bg: RGBColor,
+    fg: RGBColor = C_INK,
+    font: str = FONT_UI,
+    size: float = 12.2,
+    bold: bool = False,
+    align: PP_ALIGN = PP_ALIGN.LEFT,
+    is_header: bool = False,
+    is_last: bool = False,
+) -> None:
+    cell.fill.solid()
+    cell.fill.fore_color.rgb = bg
+    cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+    cell.margin_left = Inches(0.08)
+    cell.margin_right = Inches(0.08)
+    cell.margin_top = Inches(0.04)
+    cell.margin_bottom = Inches(0.04)
+
+    top_hex = "16202A" if is_header else None
+    bot_hex = "16202A" if (is_header or is_last) else "E2DDD4"
+    top_w = 22225 if is_header else 0
+    bot_w = 11430 if is_header else (22225 if is_last else 6350)
+    _set_cell_borders(cell, top_hex=top_hex, bottom_hex=bot_hex, top_w=top_w, bot_w=bot_w)
+
+    tf = cell.text_frame
     tf.word_wrap = True
-    tf.vertical_anchor = valign
-    tf.margin_left = Inches(0.02)
-    tf.margin_right = Inches(0.02)
-    tf.margin_top = Inches(0.01)
-    tf.margin_bottom = Inches(0.01)
-
-    for idx, pspec in enumerate(paragraphs):
-        p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
-        p.alignment = pspec.get("align", PP_ALIGN.LEFT)
-        p.line_spacing = pspec.get("line_spacing", 1.18)
-        p.space_after = Pt(pspec.get("space_after", 4))
-        for rspec in pspec["runs"]:
-            txt, fnt, sz, col, bld, itl = rspec
-            if fnt == FONT_ARCH and "ỷ" in txt.lower():
-                fnt = FONT_SANS_SEMI
-            r = p.add_run()
-            r.text = txt
-            r.font.name = fnt
-            r.font.size = Pt(sz)
-            r.font.color.rgb = col
-            r.font.bold = bld
-            r.font.italic = itl
-    return tb
+    p = tf.paragraphs[0]
+    p.alignment = align
+    _append_segmented_runs(p, text, font, size, fg, bold, False)
 
 
-def add_header(
+def add_chrome(
     slide,
-    kicker: str,
-    title: str,
     slide_num: int,
+    section_tag: str,
+    assertion: str,
+    *,
     dark: bool = False,
-    kicker_color: RGBColor | None = None,
-):
-    fg = C_IVORY if dark else C_INK
-    sub = C_MUTED_LIGHT if dark else C_SLATE
-    hair = C_HAIR_DARK if dark else C_HAIR_LIGHT
-    kcol = kicker_color or (C_TEAL_BRIGHT if dark else C_TEAL)
+    place_top_spine: bool = True,
+    is_appendix: bool = False,
+) -> None:
+    bg_col = C_DARK_BG if dark else C_PAPER
+    ink_col = C_DARK_INK if dark else C_INK
+    muted_col = C_DARK_MUTED if dark else C_MUTED
+    hair_col = C_DARK_HAIR if dark else C_HAIR
+    accent_col = C_DARK_CRIMSON if dark else (C_AMBER if is_appendix else C_CRIMSON)
 
-    # Hero tag Morph actor (always same name !!hero_tag)
-    add_text(
-        slide, 0.72, 0.42, 9.2, 0.28,
-        text=kicker,
-        font_name=FONT_SANS_SEMI, size=10.0, color=kcol, bold=True,
-        letter_spacing=180, name="!!hero_tag",
-    )
-    # Slide index top right
-    add_text(
-        slide, 11.4, 0.40, 1.21, 0.28,
-        text=f"{slide_num:02d} / 14",
-        font_name=FONT_ARCH, size=10.5, color=sub, bold=False,
-        align=PP_ALIGN.RIGHT,
-    )
-    # Main editorial headline
-    add_text(
-        slide, 0.72, 0.70, 11.88, 0.56,
-        text=title,
-        font_name=FONT_SERIF, size=27.0, color=fg, bold=True,
-        line_spacing=1.08, name="anim_float_title",
-    )
-    # Subtle full-width rule below header
-    add_hairline(slide, 0.72, 1.32, 11.89, 0.012, hair)
+    set_bg(slide, bg_col)
+    if place_top_spine:
+        add_rule(slide, 0.70, 0.36, 0.40, 0.045, accent_col, name="!!Spine")
+        tag_x = 1.22
+    else:
+        tag_x = 0.70
 
-
-def add_footer(slide, note: str, dark: bool = False):
-    sub = C_MUTED_LIGHT if dark else C_SLATE
-    hair = C_HAIR_DARK if dark else C_HAIR_LIGHT
-    add_hairline(slide, 0.72, 6.96, 11.89, 0.01, hair)
-    add_text(
-        slide, 0.72, 7.04, 8.8, 0.26,
-        text=note,
-        font_name=FONT_SANS, size=9.5, color=sub,
+    tag_clean = section_tag.replace("β", "__BETA__").upper().replace("__BETA__", "β")
+    add_textbox(
+        slide, tag_x, 0.25, 10.5, 0.25,
+        tag_clean,
+        font=FONT_MONO, size=10.0, color=accent_col, bold=True, name="!!SectionTag"
     )
-    add_text(
-        slide, 9.6, 7.04, 3.01, 0.26,
-        text="Nhóm 11 · SIC-AI-N05 · SBi-FAGAT",
-        font_name=FONT_SANS_SEMI, size=9.5, color=sub, align=PP_ALIGN.RIGHT,
+    add_textbox(
+        slide, 0.70, 0.52, 11.93, 0.54,
+        assertion,
+        font=FONT_UI, size=20.5, color=ink_col, bold=True, line_spacing=1.08, name="anim_float_title"
+    )
+    add_rule(slide, 0.70, 1.12, 11.93, 0.011, hair_col, name="!!HeaderRule")
+    add_rule(slide, 0.70, 6.96, 11.93, 0.011, hair_col, name="!!FooterRule")
+    footer_txt = (
+        "Nhóm 11 · SIC-AI-N05 · Phụ lục Phản biện (Dùng khi Hội đồng hỏi sâu)"
+        if is_appendix
+        else "Nhóm 11 · SIC-AI-N05 · SBi-FAGAT Hai tầng & Bản đồ Mạng Có dấu"
+    )
+    add_textbox(slide, 0.70, 7.02, 9.8, 0.26, footer_txt, font=FONT_UI, size=10.0, color=muted_col)
+    num_label = f"PHỤ LỤC · {slide_num:02d} / 14" if is_appendix else f"{slide_num:02d} / 10"
+    add_textbox(
+        slide, 11.15, 7.02, 1.48, 0.26,
+        num_label,
+        font=FONT_MONO, size=10.0, color=accent_col if is_appendix else muted_col, bold=True, align=PP_ALIGN.RIGHT
     )
 
 
-def add_ghost_flow_card(slide):
-    """Keep !!flow_card off-canvas on slides where it is retired so Morph glides it out smoothly."""
-    add_rect(slide, 14.6, 2.0, 2.2, 0.6, fill=C_TEAL, line_color=None, name="!!flow_card")
-
-
-def embed_morph_xml_fallback(slide, duration_ms: int = 1150) -> None:
-    """Attach XML <p159:morph option='byObject'/> fallback directly inside slide XML."""
-    sld = slide._element
-    mc_tag = "{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent"
-    for tag in (mc_tag, qn("p:transition")):
-        for el in sld.findall(tag):
-            sld.remove(el)
-    xml = f"""
-    <mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
-      <mc:Choice xmlns:p159="http://schemas.microsoft.com/office/powerpoint/2015/09/main" Requires="p159">
-        <p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
-                      xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"
-                      spd="med" p14:dur="{duration_ms}">
-          <p159:morph option="byObject"/>
-        </p:transition>
-      </mc:Choice>
-      <mc:Fallback>
-        <p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med">
-          <p:fade/>
-        </p:transition>
-      </mc:Fallback>
-    </mc:AlternateContent>
-    """
-    sld.append(etree.fromstring(xml))
-
-
-def build_deck() -> None:
-    verify_vietnamese_fonts()
+def build_deck() -> Path:
     prs = Presentation()
-    prs.slide_width = SLIDE_W
-    prs.slide_height = SLIDE_H
+    prs.slide_width = Inches(13.333333)
+    prs.slide_height = Inches(7.5)
     blank = prs.slide_layouts[6]
 
     # =========================================================================
-    # SLIDE 1: OBSIDIAN COVER
+    # SLIDE 1 (CORE): DARK COVER
     # =========================================================================
     s1 = prs.slides.add_slide(blank)
-    set_bg(s1, C_OBSIDIAN)
+    set_bg(s1, C_DARK_BG)
+    add_rule(s1, 0.75, 0.78, 0.055, 5.92, C_DARK_CRIMSON, name="!!Spine")
+    add_textbox(
+        s1, 1.15, 0.78, 10.8, 0.28,
+        "SAMSUNG INNOVATION CAMPUS · LỚP SIC-AI-N05 · ĐỒ ÁN CAPSTONE",
+        font=FONT_MONO, size=10.5, color=C_DARK_CRIMSON, bold=True, name="!!SectionTag"
+    )
+    add_rule(s1, 1.15, 1.18, 11.35, 0.011, C_DARK_HAIR, name="!!HeaderRule")
 
-    # Network visual right half
-    s1.shapes.add_picture(str(ASSETS_DIR / "cover_network.png"), Inches(7.55), Inches(0.35), width=Inches(5.45))
+    add_textbox(
+        s1, 1.15, 1.50, 11.35, 2.25,
+        "Mạng Nơ-ron Đồ thị & Xử lý Ngôn ngữ Tự nhiên\ntrong Mô hình hóa Phân cực Quan điểm\nvà Lan truyền Thông tin trên Mạng Xã hội",
+        font=FONT_UI, size=32.0, color=C_DARK_INK, bold=True, line_spacing=1.18, name="anim_float_title"
+    )
+    add_textbox(
+        s1, 1.15, 3.86, 11.2, 0.62,
+        "Khung hai tầng SBi-FAGAT (dự báo sớm, đánh giá bài viết 7 lớp, quét 10k bình luận) & Mạng Xã hội Có dấu Vĩ mô CausalTGN-Link.",
+        font=FONT_UI, size=14.8, color=C_DARK_MUTED, line_spacing=1.25, name="anim_fade_sub"
+    )
 
-    add_text(
-        s1, 0.80, 0.72, 6.8, 0.30,
-        text="BẢO VỆ ĐỀ TÀI NGHIÊN CỨU · LỚP SIC-AI-N05",
-        font_name=FONT_SANS_SEMI, size=10.5, color=C_TEAL_BRIGHT, bold=True,
-        letter_spacing=180, name="!!hero_tag",
-    )
-    add_text(
-        s1, 0.80, 1.24, 6.65, 0.82,
-        text="“Từ 20 bình luận đầu tiên, có đoán trước được bài viết sắp bùng nổ tranh cãi?”",
-        font_name=FONT_SERIF, size=18.5, color=C_AMBER_BRIGHT, italic=True,
-        line_spacing=1.22, name="anim_float_hook",
-    )
-    add_text(
-        s1, 0.80, 2.20, 6.75, 2.45,
-        text="Mạng Nơ-ron Đồ Thị & Xử Lý Ngôn Ngữ Tự Nhiên trong Mô Hình Hóa Phân Cực Quan Điểm và Lan Truyền Thông Tin",
-        font_name=FONT_SERIF, size=31.0, color=C_IVORY, bold=True,
-        line_spacing=1.14, name="anim_float_title",
-    )
-    add_text(
-        s1, 0.80, 4.78, 6.65, 0.50,
-        text="Kiến trúc 2 tầng SBi-FAGAT & Đồ thị Xã hội Có dấu Vĩ mô",
-        font_name=FONT_SANS, size=14.5, color=C_MUTED_LIGHT,
-        name="anim_fly_up_sub",
-    )
-    # Morph !!accent_spine horizontal baseline
-    add_hairline(s1, 0.80, 5.45, 6.40, 0.035, C_TEAL_BRIGHT, name="!!accent_spine")
-    add_ghost_flow_card(s1)
+    stats_s1 = [
+        ("4,164 + 400", "Chuỗi VN & PHEME thật (chống rò rỉ)"),
+        ("17 + 11", "Mô hình Tầng 1 & Tầng 2 (5 hạt giống)"),
+        ("QWK 0.728", "Kiểm toán 2 người độc lập & Teacher V2"),
+    ]
+    for i, (num, desc) in enumerate(stats_s1):
+        sx = 1.15 + i * 3.85
+        if i > 0:
+            add_rule(s1, sx - 0.25, 4.82, 0.011, 0.90, C_DARK_HAIR)
+        add_textbox(s1, sx, 4.76, 3.45, 0.56, num, font=FONT_UI, size=29.0, color=C_DARK_INK, bold=True, name=f"anim_fade_k{i}")
+        add_textbox(s1, sx, 5.38, 3.55, 0.45, desc, font=FONT_UI, size=12.8, color=C_DARK_MUTED)
 
-    add_rich_paragraphs(
-        s1, 0.80, 5.68, 6.8, 1.25,
-        [
-            {"runs": [
-                ("Nhóm 11: ", FONT_SANS_SEMI, 12.5, C_MUTED_LIGHT, True, False),
-                ("Vũ Hiếu Kiên ", FONT_SANS_SEMI, 12.5, C_IVORY, True, False),
-                ("(DTC245200244)  ·  ", FONT_SANS, 11.5, C_MUTED_LIGHT, False, False),
-                ("Vũ Ngọc Anh Thuyên ", FONT_SANS_SEMI, 12.5, C_IVORY, True, False),
-                ("(DTC245200428)", FONT_SANS, 11.5, C_MUTED_LIGHT, False, False),
-            ], "space_after": 6},
-            {"runs": [
-                ("Giảng viên hướng dẫn: ", FONT_SANS, 12.0, C_MUTED_LIGHT, False, False),
-                ("TS. Trần Quang Quý", FONT_SANS_SEMI, 12.5, C_IVORY, True, False),
-            ], "space_after": 0},
-        ],
-        name="anim_fly_up_meta",
+    add_rule(s1, 1.15, 6.22, 11.35, 0.011, C_DARK_HAIR, name="!!FooterRule")
+    add_textbox(
+        s1, 1.15, 6.38, 7.6, 0.36,
+        "Nhóm 11: Vũ Hiếu Kiên (DTC245200244) · Vũ Ngọc Anh Thuyên (DTC245200428)",
+        font=FONT_UI, size=13.0, color=C_DARK_INK, bold=True
+    )
+    add_textbox(
+        s1, 8.85, 6.38, 3.65, 0.36,
+        "GVHD: TS. Trần Quang Quý  ·  01 / 10",
+        font=FONT_UI, size=13.0, color=C_DARK_MUTED, align=PP_ALIGN.RIGHT
+    )
+    set_notes(
+        s1,
+        "Chào TS. Trần Quang Quý và Hội đồng. Nhóm 11 gồm 2 đồng tác giả (Vũ Hiếu Kiên & Vũ Ngọc Anh Thuyên) trình bày 10 slide chính (8 phút) + Demo Web trực tiếp (2 phút). Slides 11-14 là Phụ lục A-D sẵn sàng mở khi Thầy hỏi sâu."
     )
 
     # =========================================================================
-    # SLIDE 2: BÀI TOÁN THỰC TẾ & 3 RÀO CẢN
-    # Layout: Left Big-Numeral Column (Zoom-to-Column) + 3 Open Hairline Rows Right
+    # SLIDE 2 (CORE): BÀI TOÁN, DỮ LIỆU, CHỐNG RÒ RỈ & DUAL-HUMAN IAA
     # =========================================================================
     s2 = prs.slides.add_slide(blank)
-    set_bg(s2, C_IVORY)
-    add_header(s2, "CHƯƠNG I · BÀI TOÁN & ĐỘNG LỰC", "Bài toán dự đoán sớm & 3 rào cản cốt lõi", 2)
+    add_chrome(s2, 2, "1 · Bài toán, Dữ liệu Song ngữ & Kiểm toán 2 Người", "20 bình luận đầu chưa lộ phân cực tương lai; chia tập chặt & kiểm toán độc lập")
 
-    # Left column anchor
-    add_rect(s2, 0.72, 1.65, 3.85, 0.08, fill=C_TEAL, name="!!flow_card")
-    add_text(
-        s2, 0.72, 1.92, 3.85, 1.15,
-        text="K ≤ 20",
-        font_name=FONT_ARCH, size=64.0, color=C_INK, bold=True,
-        name="anim_zoom_kpi",
+    add_textbox(s2, 0.70, 1.40, 4.75, 0.88, "2.2%", font=FONT_UI, size=54.0, color=C_CRIMSON, bold=True, name="anim_fade_hero")
+    add_textbox(
+        s2, 0.70, 2.34, 4.75, 0.74,
+        "Tương quan thô nếu chỉ sao chép 20 bình luận đầu để đoán cả bài trên Reddit VN (Early-K Persistence R² = −3.20).",
+        font=FONT_UI, size=12.8, color=C_INK, line_spacing=1.22
     )
-    add_text(
-        s2, 0.72, 3.12, 3.85, 0.40,
-        text="Cây sớm ≤ 21 nút — trước khi bùng nổ",
-        font_name=FONT_SANS_SEMI, size=13.5, color=C_TEAL, bold=True,
-    )
-    add_text(
-        s2, 0.72, 3.65, 3.75, 2.25,
-        text="Chỉ đọc bài gốc và tối đa 20 bình luận đầu theo thời gian thực (K=10 với tin đồn Twitter), mô hình phải dự báo quy mô tương lai và mức độ chia rẽ hai phe của cả chuỗi thảo luận.",
-        font_name=FONT_SANS, size=13.0, color=C_SLATE, line_spacing=1.35,
-        name="anim_fly_up_desc",
-    )
+    add_rule(s2, 0.70, 3.16, 4.75, 0.011, C_HAIR)
 
-    # Vertical !!accent_spine dividing left column and right rows
-    add_hairline(s2, 4.82, 1.65, 0.018, 4.90, C_TEAL, name="!!accent_spine")
+    tb_s2 = add_textbox(s2, 0.70, 3.30, 4.75, 3.40, name="anim_fade_bullets")
+    tf_s2 = tb_s2.text_frame
+    add_runs(tf_s2, [("1. Cắt cứng t ≤ K:", FONT_UI, 13.0, C_BLUE, True)], first_para=True, space_after=2)
+    add_runs(tf_s2, [("Chỉ nhìn bài gốc + 20 BL (VN) hoặc 10 BL (PHEME); nhãn y_polar tính hoàn toàn ở phần BL sau (t > K).", FONT_UI, 12.2, C_MUTED, False)], space_after=10)
+    add_runs(tf_s2, [("2. Tách chủ đề & Neutral Bridge:", FONT_UI, 13.0, C_CRIMSON, True)], space_after=2)
+    add_runs(tf_s2, [("Khóa 70/15/15 theo cụm chủ đề/sự kiện; giữ nút [deleted] làm cầu nối trung tính (tránh 99.8% rủi ro đảo dấu trên en_debate).", FONT_UI, 12.2, C_MUTED, False)], space_after=10)
+    add_runs(tf_s2, [("3. Kiểm toán 2 người (Dual-Human IAA):", FONT_UI, 13.0, C_TEAL, True)], space_after=2)
+    add_runs(tf_s2, [("30 cây Test: QWK = 0.7283, r = 0.7645 (96.7% lệch ≤ 1 bậc); 120 cặp Test: Stance κ = 0.4621, Công kích κ = 0.7103.", FONT_UI, 12.2, C_MUTED, False)], space_after=2)
 
+    add_textbox(s2, 5.85, 1.38, 6.78, 0.28, "DỮ LIỆU CHÍNH THỨC (V1) & MỞ RỘNG TRANH LUẬN SÂU (V2)", font=FONT_MONO, size=10.2, color=C_BLUE, bold=True)
+    tbl_s2 = s2.shapes.add_table(8, 3, Inches(5.85), Inches(1.74), Inches(6.78), Inches(4.86)).table
+    for ci, cw in enumerate([2.58, 2.10, 2.10]):
+        tbl_s2.columns[ci].width = Inches(cw)
     rows_s2 = [
-        ("01", "Cây thảo luận cực thưa & không có chu trình",
-         "Ở mốc 10–20 bình luận đầu, cây hầu như chưa có tương tác khép kín; các thước đo phân cực kinh điển (RWC, Q_signed) hoàn toàn bất lực.",
-         C_INK),
-        ("02", "Phản biện làm nhòe ranh giới hai phe",
-         "Mạng GNN thông thường cộng trung bình các nút lân cận, vô tình trộn lẫn người ủng hộ và người phản đối thành một khối xám mờ.",
-         C_TEAL),
-        ("03", "Cạm bẫy “chửi bên thứ 3 để ủng hộ”",
-         "Bình luận đồng tình với tác giả nhưng mắng một đối tượng khác khiến bộ đọc ngôn ngữ tự nhiên hiểu ngược thành phản đối.",
-         C_BRICK),
+        ("Tiêu chí dữ liệu", "VN (Reddit + vn_v2)", "EN (PHEME + en_debate)"),
+        ("Cửa sổ sớm / điều kiện lọc", "K = 20 / ≥ 25 BL", "K = 10 / ≥ 15 BL (PHEME)"),
+        ("Số chuỗi đạt chuẩn", "1,500 + 200 (vn_v2)", "2,664 + 200 (en_debate)"),
+        ("Nút / Cạnh (tập chính V1)", "87,820 / 86,320", "101,342 / 94,917"),
+        ("Phân hoạch (Train/Val/Test)", "1,050 / 225 / 225", "1,786 / 544 / 334"),
+        ("Cô lập chống rò rỉ", "1,496 cụm 30 ngày", "9 sự kiện + 5-fold LOO"),
+        ("Độ sâu / Thời gian sống TB", "44 BL / 95.2 giờ", "20 BL / 5.1h (en_deb 11.0 tầng)"),
+        ("Chép thô (r / R²) & IAA cây", "0.022 / −3.20 · QWK 0.728", "0.331 / −0.30 · RumourEval"),
     ]
-    for idx, (num, rtitle, rdesc, rcol) in enumerate(rows_s2):
-        y0 = 1.68 + idx * 1.70
-        add_text(s2, 5.15, y0, 0.75, 0.65, text=num, font_name=FONT_ARCH, size=32.0, color=rcol, bold=True,
-                 name=f"anim_fly_left_r{idx}")
-        add_text(s2, 6.00, y0 + 0.04, 6.55, 0.36, text=rtitle, font_name=FONT_SERIF, size=17.0, color=C_INK, bold=True,
-                 name=f"anim_fly_left_t{idx}")
-        add_text(s2, 6.00, y0 + 0.44, 6.55, 0.92, text=rdesc, font_name=FONT_SANS, size=12.5, color=C_SLATE, line_spacing=1.28)
-        if idx < 2:
-            add_hairline(s2, 5.15, y0 + 1.48, 7.45, 0.012, C_HAIR_LIGHT)
-
-    add_footer(s2, "Mốc quan sát sớm: K=20 (VN Reddit) · K=10 (PHEME Twitter) · Mục tiêu dự báo: Quy mô N & Độ chia rẽ")
+    for ri, row in enumerate(rows_s2):
+        is_hdr = ri == 0
+        is_last = ri == len(rows_s2) - 1
+        bg = C_TINT_HDR if is_hdr else (C_TINT_HI if is_last else (C_TINT_ALT if ri % 2 == 1 else C_PAPER))
+        for ci, val in enumerate(row):
+            fg = C_CRIMSON if (is_last and ci == 1) else C_INK
+            style_booktabs_cell(
+                tbl_s2.cell(ri, ci), val, bg=bg, fg=fg,
+                font=FONT_UI if (ci == 0 or is_hdr) else FONT_MONO,
+                size=11.8 if not is_hdr else 12.2,
+                bold=(is_hdr or is_last or ci == 0),
+                align=PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER,
+                is_header=is_hdr, is_last=is_last,
+            )
+    set_notes(
+        s2,
+        "Ghi chú: Toàn bộ định danh tác giả được băm SHA-256 kèm muối bí mật (SBIF_HASH_SALT) và che PII. Tập en_debate (200 chuỗi, 22,979 nút, độ sâu TB 11.02 tầng) cho thấy 99.82% cạnh nối tắt qua nút [deleted] mang rủi ro đảo dấu, dẫn tới giải pháp Neutral Bridge ở V2."
+    )
 
     # =========================================================================
-    # SLIDE 3: DỮ LIỆU LẤY Ở ĐÂU & CÓ GÌ ĐẶC BIỆT?
-    # Layout: 3-Column Edge-to-Edge Editorial Strip + Bottom Dual-Human IAA Bar
+    # SLIDE 3 (CORE): PIPELINE 4 CHẶNG + MODEL THẦY V1->V2 + CÔ LẬP PHÂN ĐOẠN
     # =========================================================================
     s3 = prs.slides.add_slide(blank)
-    set_bg(s3, C_IVORY)
-    add_header(s3, "DỮ LIỆU THẬT & KIỂM ĐỊNH", "Dữ liệu lấy ở đâu & có gì đặc biệt?", 3)
+    add_chrome(s3, 3, "2 · Quy trình 4 Chặng, Cô lập Phân đoạn & Model Thầy", "Tách khâu đọc chữ, cô lập nhánh thù địch và nâng cấp Model Thầy Qwen2.5-3B LoRA")
 
-    add_hairline(s3, 0.72, 1.54, 11.89, 0.024, C_INK, name="!!accent_spine")
+    add_picture_fit(s3, ASSETS / "chart_s3_pipeline_v2.png", 0.70, 1.28, 11.93, 4.26, name="anim_fade_arch")
+    add_rule(s3, 0.70, 5.66, 11.93, 0.011, C_HAIR)
 
-    cols_s3 = [
-        ("VN REDDIT (r/vozforums)", "1,500 chuỗi", "95.22 giờ",
-         "87,820 nút thảo luận (K=20, ≥25 bình luận). Giàu tiếng lóng, châm biếm, tranh cãi kéo dài gần 4 ngày và phân rã nhiều phe.",
-         C_TEAL),
-        ("PHEME TWITTER (9 sự kiện)", "2,664 chuỗi", "5.09 giờ",
-         "101,342 nút tin tức nóng (K=10, ≥15 bình luận). Bùng phát cực nhanh trong 5 giờ; kiểm chứng bài toán phân loại tin đồn thật/giả.",
-         C_INK),
-        ("MỞ RỘNG V2 & BÁO CHÍ SỐNG", "vn_v2 + en_debate", "8,153 users",
-         "Mở rộng dữ liệu tranh luận Anh/Việt và kết nối trực tiếp báo chí sống (VnExpress, Dân Trí, Tuổi Trẻ, Guardian, Hacker News).",
-         C_AMBER),
+    takeaways_s3 = [
+        ("Cô lập phân đoạn 2D", C_BLUE, "Đầu lập trường đọc cặp [Cha → Con]; đầu thù địch chỉ đọc riêng Con — không lây chửi bậy từ bình luận cha."),
+        ("Model Thầy V1 → V2", C_CRIMSON, "Thay NLI zero-shot (κ=0.10) bằng Qwen2.5-3B LoRA đơn token [A,B,C]: đọc logits 1 lượt, 0 lỗi định dạng."),
+        ("Đầu ra liên kết Tầng 1–2 & 10k", C_TEAL, "Dự báo cây sớm K=20, đánh giá 7 lớp 1 bài viết, quét Mega-Thread 10,000 BL và nối bản đồ 13.7K users."),
     ]
-    for idx, (lbl, big1, big2, desc, col) in enumerate(cols_s3):
-        x0 = 0.72 + idx * 4.05
-        add_text(s3, x0, 1.72, 3.75, 0.28, text=lbl, font_name=FONT_SANS_SEMI, size=10.5, color=col, bold=True,
-                 letter_spacing=120)
-        add_text(s3, x0, 2.06, 3.75, 0.56, text=big1, font_name=FONT_ARCH, size=32.0, color=C_INK, bold=True,
-                 name=f"anim_zoom_c{idx}")
-        add_text(s3, x0, 2.66, 3.75, 0.36, text=f"Chu kỳ sống / Quy mô: {big2}", font_name=FONT_SANS_SEMI, size=12.5, color=col, bold=True)
-        add_text(s3, x0, 3.12, 3.75, 1.65, text=desc, font_name=FONT_SANS, size=12.5, color=C_SLATE, line_spacing=1.32)
-        if idx < 2:
-            add_hairline(s3, x0 + 3.90, 1.72, 0.012, 3.05, C_HAIR_LIGHT)
+    for i, (h, col, d) in enumerate(takeaways_s3):
+        tx = 0.70 + i * 4.10
+        if i > 0:
+            add_rule(s3, tx - 0.16, 5.80, 0.011, 0.96, C_HAIR)
+        add_textbox(s3, tx, 5.76, 3.74, 0.30, h, font=FONT_UI, size=13.5, color=col, bold=True)
+        add_textbox(s3, tx, 6.10, 3.74, 0.72, d, font=FONT_UI, size=12.2, color=C_MUTED, line_spacing=1.20)
 
-    # Bottom Verified Dual-Human IAA Band (no rounded card — clean top/bottom hairline editorial band)
-    add_rect(s3, 0.72, 5.02, 11.89, 1.56, fill=C_WHITE, line_color=C_TEAL, line_pt=1.0, name="!!flow_card")
-    add_rect(s3, 0.72, 5.02, 0.10, 1.56, fill=C_TEAL, line_color=None)
-    add_text(
-        s3, 1.02, 5.14, 11.3, 0.30,
-        text="KIỂM ĐỊNH ĐỘ TIN CẬY CON NGƯỜI — DUAL-HUMAN IAA (2 NGƯỜI CHẤM ĐỘC LẬP)",
-        font_name=FONT_SANS_SEMI, size=10.5, color=C_TEAL, bold=True, letter_spacing=140,
+    set_notes(
+        s3,
+        "Điểm nhấn: Trả lời trực diện câu hỏi thầy Quý về đầu vào/ra: JSONL -> nodes/edges.parquet -> nlp_features.pt (768D SpanPool + 10D tọa độ nhân quả = 778D nút; 8D nhịp cụm; cạnh 2D [s_uv, h_uv]) -> SBi-FAGAT (64D, 137K tham số). V2 nâng cấp khâu gán nhãn cạnh s_uv bằng Single-Token [A, B, C] LoRA trên Qwen2.5-3B-Instruct."
     )
-    iaa_items = [
-        ("QWK = 0.7283", "Đồng thuận 30 cây thảo luận VN (r = 0.764)"),
-        ("κ = 0.4621", "Đồng thuận lập trường 3 lớp (120 cặp vi_120)"),
-        ("κ = 0.7103", "Đồng thuận thái độ thù địch (94.2% khớp)"),
-    ]
-    for idx, (val, cap) in enumerate(iaa_items):
-        ix = 1.02 + idx * 3.88
-        add_text(s3, ix, 5.50, 3.6, 0.48, text=val, font_name=FONT_ARCH, size=24.0, color=C_INK, bold=True,
-                 name=f"anim_fly_up_iaa{idx}")
-        add_text(s3, ix, 6.02, 3.6, 0.42, text=cap, font_name=FONT_SANS, size=11.5, color=C_SLATE)
-
-    add_footer(s3, "Bảo mật danh tính: Băm SHA-256 tác giả kèm muối bí mật & che SĐT/CCCD trước khi huấn luyện")
 
     # =========================================================================
-    # SLIDE 4: SƠ ĐỒ HOẠT ĐỘNG TỔNG THỂ (INPUT -> 4 TRẠM -> OUTPUT)
-    # Layout: Full-Stage Bespoke 300-DPI Architecture Diagram
+    # SLIDE 4 (CORE): TRỰC GIÁC SBi-FAGAT & HÀM MẤT MÁT BẰNG LỜI
     # =========================================================================
     s4 = prs.slides.add_slide(blank)
-    set_bg(s4, C_IVORY)
-    add_header(s4, "KIẾN TRÚC TỔNG THỂ", "Sơ đồ hoạt động: Từ 20 bình luận đầu đến 5 đầu ra", 4)
+    add_chrome(s4, 4, "2 · Cơ chế SBi-FAGAT & Trực giác Hàm Mất Mát", "Van có dấu tách hai phe thay vì trộn trung bình; giải thích học bằng lời")
 
-    add_hairline(s4, 0.72, 1.50, 11.89, 0.024, C_TEAL, name="!!accent_spine")
-    add_rect(s4, 0.72, 1.56, 2.4, 0.05, fill=C_TEAL, name="!!flow_card")
+    add_picture_fit(s4, ASSETS / "chart_s4_intuition.png", 0.70, 1.26, 11.93, 4.18, name="anim_fade_intuition")
+    add_rule(s4, 0.70, 5.56, 11.93, 0.011, C_HAIR)
 
-    s4.shapes.add_picture(str(ASSETS_DIR / "fig_slide4_pipeline.png"), Inches(0.55), Inches(1.68), width=Inches(12.22))
+    add_textbox(s4, 0.70, 5.66, 8.20, 0.26, "PHÂN ĐỊNH RÕ PHẦN KẾ THỪA & PHẦN NHÓM 11 TỰ THIẾT KẾ", font=FONT_MONO, size=10.2, color=C_BLUE, bold=True)
+    add_textbox(
+        s4, 0.70, 5.94, 8.20, 0.85,
+        "Kế thừa backbone ngôn ngữ (ViSoBERT, mDeBERTa, Qwen2.5) & nguyên lý truyền 2 chiều / van âm dương. Nhóm tự thiết kế: SpanPool gắn bài gốc, cô lập nhánh thù địch, van lập trường + van kích thích, Camp Dipole, nhánh β-NLL & Neutral Bridge.",
+        font=FONT_UI, size=11.8, color=C_INK, line_spacing=1.20
+    )
+    add_rule(s4, 9.10, 5.66, 0.015, 1.05, C_HAIR)
+    add_textbox(s4, 9.32, 5.66, 3.31, 0.26, "PHƯƠNG TRÌNH TOÁN CHI TIẾT", font=FONT_MONO, size=10.2, color=C_AMBER, bold=True)
+    add_textbox(
+        s4, 9.32, 5.94, 3.31, 0.75,
+        "Toàn bộ 5 công thức lõi (γ_uv, α_exc, Dir-GNN, y_polar, β-NLL, PPI++) nằm ở Phụ lục A (Slide 11) khi Hội đồng hỏi sâu.",
+        font=FONT_UI, size=11.8, color=C_MUTED, line_spacing=1.20
+    )
 
-    add_footer(s4, "Hai tầng phối hợp: Tầng 1 đánh giá từng cây sớm (K=20) · Tầng 2 tổng hợp lịch sử người dùng xuyên chủ đề")
+    set_notes(
+        s4,
+        "Giải thích trực giác 2 kênh: Kênh 1 (van γ_uv ∈ (-1,1)) đảo dấu khi phản đối để 2 phe không bị GCN trộn thành cục xám; Kênh 2 (van α_exc ∈ (0,1)) cộng dồn độ nóng bất kể khen hay chê để đoán đúng quy mô bùng nổ. Khi cần công thức bật Slide 11."
+    )
 
     # =========================================================================
-    # SLIDE 5: TRẠM TIỀN XỬ LÝ & NLP
-    # Layout: Split Curtain 50/50 with Center !!accent_spine + 2 Diagrams
+    # SLIDE 5 (CORE): KẾT QUẢ V1 TRUNG THỰC & CẢNH BÁO SỚM K=20
     # =========================================================================
     s5 = prs.slides.add_slide(blank)
-    set_bg(s5, C_IVORY)
-    add_header(s5, "TRẠM 1 & 2 · TIỀN XỬ LÝ & NLP", "Nối mạch cây an toàn & Cô lập phân đoạn", 5)
+    add_chrome(s5, 5, "3 · Kết quả Thực nghiệm V1 (5 Seeds) [ĐÃ ĐO THẬT]", "SBi-FAGAT dẫn 3/3 cảnh báo sớm K=20 & tin đồn PHEME; thừa nhận chỗ thua Ridge")
 
-    # Center vertical !!accent_spine
-    add_hairline(s5, 6.66, 1.55, 0.018, 5.20, C_INK, name="!!accent_spine")
-    add_rect(s5, 0.72, 1.56, 5.65, 0.06, fill=C_BRICK, name="!!flow_card")
+    add_picture_fit(s5, ASSETS / "chart_s5_regimes.png", 0.70, 1.30, 11.93, 3.92, name="anim_fade_chart5")
+    add_rule(s5, 0.70, 5.34, 11.93, 0.011, C_HAIR)
 
-    # Left: Path Contraction vs Neutral Bridge
-    add_text(s5, 0.72, 1.72, 5.65, 0.36, text="1. Path Contraction vs Neutral Bridge",
-             font_name=FONT_SERIF, size=18.0, color=C_INK, bold=True)
-    s5.shapes.add_picture(str(ASSETS_DIR / "fig_slide5_contraction.png"), Inches(0.72), Inches(2.15), width=Inches(5.65))
-    add_rich_paragraphs(
-        s5, 0.72, 5.52, 5.65, 1.30,
-        [
-            {"runs": [
-                ("• Cứu cấu trúc: ", FONT_SANS_SEMI, 12.0, C_TEAL, True, False),
-                ("Path Contraction khôi phục ", FONT_SANS, 12.0, C_INK, False, False),
-                ("6 cây / 160 nhánh mồ côi ", FONT_SANS_SEMI, 12.0, C_INK, True, False),
-                ("trên en_debate khi nút giữa bị xóa.", FONT_SANS, 12.0, C_INK, False, False),
-            ], "space_after": 5},
-            {"runs": [
-                ("• Cảnh báo 99.8%: ", FONT_SANS_SEMI, 12.0, C_BRICK, True, False),
-                ("Nối thẳng dễ làm đảo dấu câu chửi nút xóa thành chửi bài gốc → dùng ", FONT_SANS, 12.0, C_INK, False, False),
-                ("Neutral Bridge.", FONT_SANS_SEMI, 12.0, C_TEAL, True, False),
-            ], "space_after": 0},
-        ],
-        name="anim_fly_up_s5l",
+    regimes = [
+        ("1 · Cảnh báo sớm K=20 (VN Test)", C_CRIMSON, "Dẫn 3/3 tác vụ về PR-AUC (0.393 / 0.677 / 0.391) & Val-F1; Ridge nhỉnh hơn ở ROC bài lớn/bùng nổ (0.808 / 0.902)."),
+        ("2 · Tin đồn PHEME (Lệch lớp)", C_BLUE, "Đứng #1 Accuracy 63.4% (+17.0 pp trên lớp đa số), nhưng ở Macro-F1 (0.341) Ridge/LightGBM vẫn cao hơn (0.415 / 0.391)."),
+        ("3 · Cây nông vs Cụm & Tầng 2", C_TEAL, "Trên cây ≤ 21 câu & Temporal Holdout, Ridge thắng điểm thô; trên 39-Cluster VN SBi-FAGAT đạt #1 r=0.3547; Tier2Prior tăng +29.6% R² PHEME."),
+    ]
+    for ri, (rh, rc, rd) in enumerate(regimes):
+        rx = 0.70 + ri * 4.08
+        if ri > 0:
+            add_rule(s5, rx - 0.16, 5.48, 0.011, 1.32, C_HAIR)
+        add_textbox(s5, rx, 5.44, 3.76, 0.30, rh, font=FONT_UI, size=13.2, color=rc, bold=True, name=f"anim_fade_r{ri}")
+        add_textbox(s5, rx, 5.78, 3.76, 1.06, rd, font=FONT_UI, size=12.0, color=C_MUTED, line_spacing=1.20)
+
+    set_notes(
+        s5,
+        "Điểm ăn tiền trước TS. Trần Quang Quý: không giấu bất kỳ số hòa/thua nào trên V1. Nhấn mạnh 3/3 cảnh báo sớm PR-AUC (quan trọng khi lớp Viral chỉ chiếm 8.44% tập Test) và #1 VN Cluster r=0.3547."
     )
-
-    # Right: Segment Isolation
-    add_text(s5, 6.96, 1.72, 5.65, 0.36, text="2. Cô lập phân đoạn chặn lây độc hại",
-             font_name=FONT_SERIF, size=18.0, color=C_INK, bold=True)
-    s5.shapes.add_picture(str(ASSETS_DIR / "fig_slide5_isolation.png"), Inches(6.96), Inches(2.15), width=Inches(5.65))
-    add_rich_paragraphs(
-        s5, 6.96, 5.52, 5.65, 1.30,
-        [
-            {"runs": [
-                ("• Vấn đề lây nhiễm: ", FONT_SANS_SEMI, 12.0, C_BRICK, True, False),
-                ("Khi bình luận cha chửi thề còn con lịch sự, gom chung chuỗi sẽ làm nhiễu đầu đọc thù địch.", FONT_SANS, 12.0, C_INK, False, False),
-            ], "space_after": 5},
-            {"runs": [
-                ("• Giải pháp tách đầu: ", FONT_SANS_SEMI, 12.0, C_TEAL, True, False),
-                ("Đầu lập trường đọc (Cha→Con), còn đầu thù địch chỉ đọc riêng văn bản Con.", FONT_SANS, 12.0, C_INK, False, False),
-            ], "space_after": 0},
-        ],
-        name="anim_fly_up_s5r",
-    )
-
-    add_footer(s5, "Bảo toàn độ liên thông cây thảo luận & Ngăn chặn nhiễu chửi bậy lan từ cha sang con")
 
     # =========================================================================
-    # SLIDE 6: TẦNG 1 SBi-FAGAT — TRỰC GIÁC KHÔNG TOÁN HỌC
-    # Layout: Full-Width Visual Contrast Diagram + 3 Concise Takeaways Below
+    # SLIDE 6 (CORE): ABLATION + COUNTERFACTUAL MECHANISM
     # =========================================================================
     s6 = prs.slides.add_slide(blank)
-    set_bg(s6, C_IVORY)
-    add_header(s6, "TRẠM 3 · TẦNG 1 SBi-FAGAT", "Trực giác SBi-FAGAT: Tại sao giữ được ranh giới hai phe?", 6)
+    add_chrome(s6, 6, "3 · Giải phẫu Cơ chế & Phản chứng [ĐÃ ĐO THẬT]", "Kiến trúc hoạt động đúng thiết kế; tắt cạnh V1 nhích +0.0042 vì nhiễu NLI", place_top_spine=False)
+    add_rule(s6, 6.72, 1.32, 0.025, 4.10, C_CRIMSON, name="!!Spine")
 
-    add_hairline(s6, 0.72, 1.48, 11.89, 0.020, C_TEAL, name="!!accent_spine")
-    add_rect(s6, 6.66, 1.54, 5.95, 0.05, fill=C_TEAL, name="!!flow_card")
+    add_picture_fit(s6, ASSETS / "chart_s6_ablation.png", 0.70, 1.30, 5.84, 4.15, name="anim_fade_ablation")
+    add_picture_fit(s6, ASSETS / "chart_s7_counterfactual.png", 6.94, 1.34, 5.69, 4.06, name="anim_fade_cf")
 
-    s6.shapes.add_picture(str(ASSETS_DIR / "fig_slide6_intuition.png"), Inches(0.68), Inches(1.62), width=Inches(11.96))
-
-    # 3 clean takeaways below hairline
-    add_hairline(s6, 0.72, 5.88, 11.89, 0.012, C_HAIR_LIGHT)
-    takeaways_s6 = [
-        ("Van đổi dấu thông minh", "Đồng tình kéo gần (+), phản đối đẩy xa (−) thay vì cộng gộp mù quáng.", C_TEAL),
-        ("Truyền tin 2 chiều", "Trên-Xuống giữ lập trường gốc; Dưới-Lên gom phản ứng dây chuyền từ nhánh con.", C_INK),
-        ("Đầu đọc Camp Dipole", "Đo khoảng cách phân tách giữa hai cực đối lập để dự đoán chia rẽ tương lai.", C_AMBER),
+    add_rule(s6, 0.70, 5.56, 11.93, 0.011, C_HAIR)
+    findings_s6 = [
+        ("Cắt khối cấu trúc làm sụt điểm:", C_BLUE, "Bỏ nhịp bùng nổ giảm −0.0249, bỏ Dir-GNN giảm −0.0195 (R²_polar VN 0.0721 → 0.0526)."),
+        ("Phản chứng giữ nguyên trọng số:", C_TEAL, "Cổng |γ| tập trung 1.72×–2.07× ở cạnh nóng; trung hòa cạnh phản đối kéo phân cực giảm −14.4% đến −15.8% SD."),
+        ("Chỉ thẳng nút thắt ở nhãn V1:", C_CRIMSON, "Tắt cả 2 tín hiệu cạnh V1 làm điểm nhích +0.0042 vì 62.97% cạnh công kích bị NLI đẩy sai sang phản đối."),
     ]
-    for idx, (ht, bd, col) in enumerate(takeaways_s6):
-        x0 = 0.72 + idx * 4.05
-        add_text(s6, x0, 5.98, 3.80, 0.30, text=ht, font_name=FONT_SANS_SEMI, size=13.0, color=col, bold=True,
-                 name=f"anim_fly_up_t6_{idx}")
-        add_text(s6, x0, 6.28, 3.80, 0.60, text=bd, font_name=FONT_SANS, size=11.5, color=C_SLATE, line_spacing=1.22)
+    for fi, (fh, fc, fd) in enumerate(findings_s6):
+        fx = 0.70 + fi * 4.08
+        if fi > 0:
+            add_rule(s6, fx - 0.16, 5.68, 0.011, 1.12, C_HAIR)
+        add_textbox(s6, fx, 5.66, 3.76, 0.30, fh, font=FONT_UI, size=13.2, color=fc, bold=True)
+        add_textbox(s6, fx, 5.98, 3.76, 0.84, fd, font=FONT_UI, size=12.0, color=C_MUTED, line_spacing=1.20)
 
-    add_footer(s6, "Mỗi bình luận mang đồng thời dấu hiệu lập trường & độ gay gắt để điều hướng luồng thông tin hai chiều")
+    set_notes(
+        s6,
+        "Câu chuyện logic nối giữa Slide 6 -> Slide 9: Ablation thấy w/o Edge nhỉnh nhẹ +0.0042, nhưng phản chứng giữ nguyên trọng số chứng minh mạng CÓ dùng cạnh (-15.8% SD). Suy ra lỗi nằm ở đầu vào cạnh NLI V1 chứ không phải kiến trúc GNN."
+    )
 
     # =========================================================================
-    # SLIDE 7: TẦNG 2 — BẢN ĐỒ CỘNG ĐỒNG VĨ MÔ (13,718 USERS VN)
-    # Layout: Museum Spread — Real 300-DPI Figure Left + Sociological Discovery Right
+    # SLIDE 7 (CORE · DARK BREAK): BETA-NLL UNCERTAINTY
     # =========================================================================
     s7 = prs.slides.add_slide(blank)
-    set_bg(s7, C_IVORY)
-    add_header(s7, "TRẠM 4 · TẦNG 2 ĐỒ THỊ XÃ HỘI VĨ MÔ", "Cộng đồng VN 13,718 users: Đa phe tranh cãi dây chuyền", 7)
+    add_chrome(s7, 7, "3 · Tự nhận 'Ca khó' β-NLL [ĐÃ ĐO THẬT]", "Từ chối 30% ca bất định nhất giảm 30.8% sai số quy mô và 13.5% sai số chia rẽ", dark=True, place_top_spine=False)
+    add_rule(s7, 4.78, 1.36, 0.030, 5.28, C_DARK_CRIMSON, name="!!Spine")
 
-    add_hairline(s7, 0.72, 1.48, 8.15, 0.024, C_INK, name="!!accent_spine")
-    add_ghost_flow_card(s7)
+    add_textbox(s7, 0.70, 1.40, 3.85, 0.72, "−30.8%", font=FONT_UI, size=48.0, color=C_DARK_TEAL, bold=True, name="anim_fade_u1")
+    add_textbox(s7, 0.70, 2.18, 3.85, 0.66, "Giảm MSLE quy mô VN khi giữ 70% ca tự tin (PHEME giảm −26.6%; độ phủ tin cậy PICP@90% đạt 89.3%–94.4%).", font=FONT_UI, size=12.8, color=C_DARK_INK, line_spacing=1.22)
 
-    # Real figure frame
-    add_rect(s7, 0.72, 1.66, 8.15, 4.92, fill=C_WHITE, line_color=C_HAIR_LIGHT, line_pt=0.75)
-    s7.shapes.add_picture(str(ASSETS_DIR / "fig5_macro_signed_network.png"), Inches(0.82), Inches(2.40), width=Inches(7.95))
-    add_text(
-        s7, 0.86, 1.78, 7.8, 0.34,
-        text="Hình thực nghiệm gốc (5,143 tam giác tương tác · 85,398 cạnh có dấu VN)",
-        font_name=FONT_SANS_SEMI, size=11.5, color=C_SLATE, bold=True,
-    )
-    add_text(
-        s7, 0.86, 5.95, 7.8, 0.50,
-        text="Tỉ lệ phản đối chéo phe 57.0% vs nội phe 37.9% (+19.1 pp); tam giác 3 bên cùng đối đầu (-,-,-) chiếm tới 68.7%.",
-        font_name=FONT_SANS, size=11.5, color=C_INK,
-    )
+    add_rule(s7, 0.70, 2.96, 3.85, 0.011, C_DARK_HAIR)
 
-    # Right discovery panel (open typography, no heavy box)
-    add_text(s7, 9.18, 1.66, 3.45, 0.28, text="PHÁT HIỆN XÃ HỘI HỌC",
-             font_name=FONT_SANS_SEMI, size=10.5, color=C_TEAL, bold=True, letter_spacing=140)
-    add_text(s7, 9.18, 1.98, 3.45, 0.85, text="94.05%",
-             font_name=FONT_ARCH, size=54.0, color=C_TEAL, bold=True, name="anim_zoom_davis")
-    add_text(s7, 9.18, 2.86, 3.45, 0.36, text="Davis Weak Balance (p = 0.0099 vs null)",
-             font_name=FONT_SANS_SEMI, size=12.5, color=C_INK, bold=True)
+    add_textbox(s7, 0.70, 3.08, 3.85, 0.72, "−13.5%", font=FONT_UI, size=48.0, color=C_DARK_CRIMSON, bold=True, name="anim_fade_u2")
+    add_textbox(s7, 0.70, 3.86, 3.85, 0.66, "Giảm RMSE phân cực VN (ρ = 0.201) sau khi mở khóa cận dưới polar_logvar ∈ [−11, −2] khớp độ lệch chuẩn thật.", font=FONT_UI, size=12.8, color=C_DARK_INK, line_spacing=1.22)
 
-    add_hairline(s7, 9.18, 3.34, 3.42, 0.012, C_HAIR_LIGHT)
-    add_rich_paragraphs(
-        s7, 9.18, 3.48, 3.45, 1.85,
-        [
-            {"runs": [
-                ("Không phải “phòng vang 2 phe”: ", FONT_SANS_SEMI, 12.5, C_BRICK, True, False),
-                ("Tương tác chéo rất cao (RWC = -0.0925; Q_signed = 0.1988, p = 0.333).", FONT_SANS, 12.0, C_INK, False, False),
-            ], "space_after": 8},
-            {"runs": [
-                ("Tranh cãi đa phe (k ≥ 3): ", FONT_SANS_SEMI, 12.5, C_TEAL, True, False),
-                ("Cộng đồng phân rã thành nhiều nhóm nhỏ đối đầu dây chuyền.", FONT_SANS, 12.0, C_INK, False, False),
-            ], "space_after": 0},
-        ],
-        name="anim_fly_left_s7",
+    add_rule(s7, 0.70, 4.68, 3.85, 0.011, C_DARK_HAIR)
+
+    add_textbox(
+        s7, 0.70, 4.84, 3.85, 1.85,
+        "Giới hạn trung thực trên tin nóng PHEME (K=10):\nSpearman ρ phân cực chỉ đạt 0.021 (dù RMSE đuôi giảm −14.3%), và R²_polar VN giảm từ 0.0761 xuống 0.0460 khi bật đầu bất định — cho thấy cần giữ người duyệt ở tin nóng.",
+        font=FONT_UI, size=12.2, color=C_DARK_MUTED, line_spacing=1.22
     )
 
-    add_hairline(s7, 9.18, 5.38, 3.42, 0.015, C_AMBER)
-    add_text(s7, 9.18, 5.48, 3.45, 0.28, text="DỰ BÁO LIÊN KẾT: CausalTGN-Link",
-             font_name=FONT_SANS_SEMI, size=12.0, color=C_AMBER, bold=True)
-    add_text(s7, 9.18, 5.78, 3.45, 0.85,
-             text="Học suy giảm theo thời gian + lịch sử cặp để dự đoán người mới (Unseen-User) sẽ đồng tình hay đối đầu.",
-             font_name=FONT_SANS, size=11.5, color=C_SLATE, line_spacing=1.25)
-
-    add_footer(s7, "Dữ liệu Tầng 2 VN: 13,718 người dùng · Thành phần liên thông lớn nhất WCC = 10,475 users (76.36%)")
+    add_picture_fit(s7, ASSETS / "chart_s8_uncertainty_dark.png", 4.98, 1.36, 7.68, 5.28, name="anim_fade_uchart")
+    set_notes(
+        s7,
+        "Sàn cũ exp(-3) ~ 0.050 lớn hơn std thật của y_polar (~0.040) nên σ bão hòa. Mở khóa về [-11, -2] giúp VN phân biệt rõ ca dễ/khó (ρ = 0.201)."
+    )
 
     # =========================================================================
-    # SLIDE 8: SƠ ĐỒ HUẤN LUYỆN, 5 LỚP CHỐNG RÒ RỈ & CÁCH CHỌN MÔ HÌNH
-    # Layout: Top Horizontal Flow Diagram + Bottom 5-Row Selection Rationale Table
+    # SLIDE 8 (CORE): TIER 2 SOCIOLOGY + 11 MODELS CAUSALTGN-LINK
     # =========================================================================
     s8 = prs.slides.add_slide(blank)
-    set_bg(s8, C_IVORY)
-    add_header(s8, "QUY TRÌNH KHOA HỌC", "Huấn luyện 5 seeds, 5 lớp chống rò rỉ & Lý do chọn mô hình", 8)
+    add_chrome(s8, 8, "3 · Tầng 2: Bản đồ Cộng đồng & 11 Mô hình Link [ĐÃ ĐO THẬT]", "VN đa phe mở (Davis 94.1%, RWC −0.09); CausalTGN-Link dẫn đầu Unseen VN", place_top_spine=False)
 
-    add_hairline(s8, 0.72, 1.48, 11.89, 0.020, C_INK, name="!!accent_spine")
-    add_rect(s8, 0.72, 1.53, 3.0, 0.05, fill=C_AMBER, name="!!flow_card")
+    add_picture_fit(s8, ASSETS / "chart_s8_macro_11models.png", 0.70, 1.30, 11.93, 3.55, name="anim_fade_mchart")
+    add_rule(s8, 0.70, 4.94, 11.93, 0.025, C_CRIMSON, name="!!Spine")
 
-    s8.shapes.add_picture(str(ASSETS_DIR / "fig_slide8_training.png"), Inches(0.68), Inches(1.62), width=Inches(11.96))
+    add_textbox(s8, 0.70, 5.06, 5.75, 0.26, "SO SÁNH HÌNH HỌC XÃ HỘI GIỮA HAI NỀN TẢNG", font=FONT_MONO, size=10.5, color=C_BLUE, bold=True)
+    tb_l8 = add_textbox(s8, 0.70, 5.36, 5.75, 1.50, name="anim_fade_ml")
+    tf_l8 = tb_l8.text_frame
+    add_runs(tf_l8, [("• VN Reddit (13,718 người):", FONT_UI, 12.6, C_INK, True), (" Cân bằng yếu Davis 94.05% (p=0.0099), RWC = −0.0925, Q_signed = 0.1988 ngang null (p=0.333) → đa phe tranh luận chéo (+19.1 pp).", FONT_UI, 12.0, C_MUTED, False)], first_para=True, space_after=6)
+    add_runs(tf_l8, [("• Twitter PHEME (36,606 hoạt động):", FONT_UI, 12.6, C_INK, True), (" Chia 2 phe theo sự kiện với RWC = +0.3181 và chênh lệch đối đầu liên phe +54.5 pp (60.6% vs 6.0%).", FONT_UI, 12.0, C_MUTED, False)], space_after=2)
 
-    # Clean editorial 5-row rationale table (no boxes, thin rules)
-    add_text(s8, 0.72, 4.10, 11.89, 0.28, text="CÁCH CHỌN TỪNG MÔ HÌNH TRONG HỆ THỐNG (KHÔNG CHỌN CẢM TÍNH)",
-             font_name=FONT_SANS_SEMI, size=10.5, color=C_TEAL, bold=True, letter_spacing=130)
-    add_hairline(s8, 0.72, 4.40, 11.89, 0.015, C_INK)
+    add_rule(s8, 6.66, 5.06, 0.011, 1.72, C_HAIR)
+    add_textbox(s8, 6.88, 5.06, 5.75, 0.26, "11 MÔ HÌNH DỰ BÁO LIÊN KẾT CÓ DẤU (BỔ SUNG CAUSALTGN-LINK)", font=FONT_MONO, size=10.2, color=C_CRIMSON, bold=True)
+    tb_r8 = add_textbox(s8, 6.88, 5.36, 5.75, 1.50, name="anim_fade_mr")
+    tf_r8 = tb_r8.text_frame
+    add_runs(tf_r8, [("• CausalTGN-Link dẫn 3/3 Unseen VN:", FONT_UI, 12.6, C_INK, True), (" ROC 0.5884 / PR 0.8333 / F1 0.5467 (std ±0.012 vs ±0.104), PR chung 0.8488, Macro-F1 PHEME 0.6520.", FONT_UI, 12.0, C_MUTED, False)], first_para=True, space_after=6)
+    add_runs(tf_r8, [("• Lưu ý trung thực trên nhãn V1:", FONT_UI, 12.6, C_INK, True), (" 0/24 cặp chưa đạt Holm–Bonferroni (p_adj=1.00 VN; ≥0.437 PHEME) và CausalTGN stem dùng dropout 0.25 vs 0.10.", FONT_UI, 12.0, C_MUTED, False)], space_after=2)
 
-    models_s8 = [
-        ("ViSoBERT", "Bộ mã hóa tiếng Việt MXH", "Nắm bắt tự nhiên tiếng lóng, viết tắt trên diễn đàn VN (Val F1 = 0.7297 trên UIT-ViHSD).", C_INK),
-        ("SBi-FAGAT", "Tầng 1 GNN có dấu 2 chiều", "Tách 2 phe qua van đổi dấu & đọc Camp Dipole trên cây sớm cực thưa.", C_TEAL),
-        ("Qwen2.5-3B LoRA", "Bộ đọc lập trường V2", "Hiểu ngữ dụng đối tượng (ai chửi ai) bằng 1 lượt suy luận đơn, sửa lỗi chửi bên thứ 3.", C_TEAL),
-        ("CausalTGN-Link", "Tầng 2 Dự báo liên kết", "Kết hợp suy giảm thời gian & xác suất cặp Bayes giúp ổn định trên người dùng mới (Unseen).", C_AMBER),
-        ("PPI++", "Hiệu chuẩn thống kê nhãn máy", "Sửa sai lệch từ nhãn AI bằng tập vàng con người chấm độc lập trên nhánh V2.", C_AMBER),
-    ]
-    for idx, (mname, role, reason, col) in enumerate(models_s8):
-        y0 = 4.46 + idx * 0.48
-        add_text(s8, 0.72, y0 + 0.05, 2.20, 0.34, text=mname, font_name=FONT_SANS_SEMI, size=12.5, color=col, bold=True)
-        add_text(s8, 3.00, y0 + 0.05, 2.85, 0.34, text=role, font_name=FONT_SANS_SEMI, size=11.5, color=C_INK)
-        add_text(s8, 5.95, y0 + 0.05, 6.65, 0.36, text=reason, font_name=FONT_SANS, size=11.5, color=C_SLATE)
-        if idx < 4:
-            add_hairline(s8, 0.72, y0 + 0.44, 11.89, 0.008, C_HAIR_LIGHT)
-
-    add_footer(s8, "Mọi thí nghiệm chạy lặp 5 hạt giống [42, 100, 2024, 777, 999] · Early Stopping theo task_loss")
+    set_notes(
+        s8,
+        "Ghi chú: Tầng 2 chứng minh VN không phải 'phòng vang 2 cực' nhờ Null-Graph Gómez (Q=0.1988 vs null 0.1977) và fallback all_adj trong RWC (5,925 cạnh dương < 10,475 đỉnh WCC). Trên V1, CausalTGN-Link thắng ổn định Unseen-User nhưng chưa vượt Holm-Bonf vì ~80% cạnh VN V1 bị nhiễu âm."
+    )
 
     # =========================================================================
-    # SLIDE 9: 5 QUYẾT ĐỊNH KỸ THUẬT ĐẮT GIÁ (HÀNH TRÌNH V1 -> V2)
-    # Layout: Left Big Numeral '05' Spine + Right 5 Compact Decision Rows
-    # STRICTLY NO hardware/VRAM turning point!
+    # SLIDE 9 (CORE): MODEL THẦY V2 (ĐÃ ĐO THẬT vs MỤC TIÊU DỰ KIẾN)
     # =========================================================================
     s9 = prs.slides.add_slide(blank)
-    set_bg(s9, C_IVORY)
-    add_header(s9, "TƯ DUY KỸ THUẬT", "5 quyết định kỹ thuật đắt giá (Hành trình V1 → V2)", 9)
+    add_chrome(s9, 9, "4 · Model Thầy V2: Đã đo thật vs Mục tiêu Dự kiến", "Qwen2.5-3B LoRA vượt Frontier trên 30 cây (r=0.350), đánh bại mDeBERTa 6k FAIL", place_top_spine=False)
+    add_rule(s9, 7.62, 1.32, 0.025, 5.38, C_CRIMSON, name="!!Spine")
 
-    # Left big anchor column
-    add_text(s9, 0.72, 1.72, 2.9, 1.35, text="05", font_name=FONT_ARCH, size=88.0, color=C_TEAL, bold=True,
-             name="anim_zoom_05")
-    add_text(s9, 0.72, 3.12, 2.85, 0.65, text="Bước ngoặt thiết kế từ kiểm chứng thực nghiệm",
-             font_name=FONT_SERIF, size=16.5, color=C_INK, bold=True, line_spacing=1.2)
-    add_text(s9, 0.72, 3.92, 2.85, 1.85,
-             text="Mỗi quyết định đều xuất phát từ bằng chứng thất bại hoặc giới hạn đo được trên dữ liệu thật — không tối ưu mù theo điểm số thô.",
-             font_name=FONT_SANS, size=12.5, color=C_SLATE, line_spacing=1.32)
+    add_picture_fit(s9, ASSETS / "chart_s9_v2_gate2_updated.png", 0.70, 1.34, 6.76, 3.85, name="anim_fade_gate2")
+    add_rule(s9, 0.70, 5.28, 6.76, 0.011, C_HAIR)
+    tb_l9 = add_textbox(s9, 0.70, 5.38, 6.76, 1.38, name="anim_fade_err")
+    tf_l9 = tb_l9.text_frame
+    add_runs(tf_l9, [("• Tại sao mô hình nhỏ thất bại:", FONT_UI, 12.4, C_CRIMSON, True), (" Chưng cất 1k–3k sụp trên Test (κ=0.10–0.17); ViANLI bị âm (κ=−0.036); train đủ 6,000 cặp sạch trên mDeBERTa-v3 279M vẫn FAIL (κ=0.1354, r=−0.0325, đảo cực tăng lên 85.7%).", FONT_UI, 11.8, C_MUTED, False)], first_para=True, space_after=6)
+    add_runs(tf_l9, [("• Vì sao Qwen2.5-3B [A,B,C] giải được:", FONT_UI, 12.4, C_TEAL, True), (" LLM 3B phân giải được 'ai chửi ai', đọc logits 3 token [A,B,C] trong 1 lượt forward → cứu 6/7 ca chửi bên thứ 3 (đảo cực 57.1% → 14.3%).", FONT_UI, 11.8, C_MUTED, False)], space_after=2)
 
-    add_hairline(s9, 3.82, 1.65, 0.018, 5.00, C_TEAL, name="!!accent_spine")
-    add_rect(s9, 0.72, 1.65, 2.85, 0.06, fill=C_INK, name="!!flow_card")
+    # Right column split strictly into Measured V2 vs Projected V2
+    add_rect(s9, 7.82, 1.34, 4.81, 2.74, fill=C_TINT_OK, line=C_TEAL, line_pt=1.2)
+    add_textbox(s9, 7.98, 1.44, 4.50, 0.26, "[ĐÃ ĐO THẬT V2 — HELD-OUT TEST & KAGGLE]", font=FONT_MONO, size=9.8, color=C_TEAL, bold=True)
+    tb_r9a = add_textbox(s9, 7.98, 1.76, 4.50, 2.24)
+    tf_r9a = tb_r9a.text_frame
+    add_runs(tf_r9a, [("• EN Qwen2.5-3B LoRA (PASS Gate):", FONT_UI, 12.0, C_INK, True), (" RumourEval Test 1,675 cặp đạt κ=0.3253, F1=0.5313, Acc=86.45% (vượt V1 −0.015).", FONT_UI, 11.5, C_MUTED, False)], first_para=True, space_after=6)
+    add_runs(tf_r9a, [("• VN Qwen2.5-3B LoRA 6k (Cell 4):", FONT_UI, 12.0, C_INK, True), (" 30 cây Test đạt r=0.3500 (vượt ngưỡng ≥0.25 & Frontier 0.3348); Test120 κ=0.3640 (78.8% trần IAA người 0.462), F1=0.5691, flip 1/7.", FONT_UI, 11.5, C_MUTED, False)], space_after=6)
+    add_runs(tf_r9a, [("• Lưu adapter an toàn:", FONT_UI, 12.0, C_INK, True), (" Dừng đúng cổng 0.40 vì thiếu 0.036, bảo toàn checkpoint 1.91 GB.", FONT_UI, 11.5, C_MUTED, False)], space_after=2)
 
-    decisions_s9 = [
-        ("1. Nâng kiến trúc 2 tầng", "Cây K=20 quá thưa nên ghép thêm mạng xã hội vĩ mô xuyên chủ đề.", C_INK),
-        ("2. Cô lập phân đoạn + Neutral Bridge", "Chặn lây chửi bậy từ cha sang con & tránh đảo dấu qua nút bị xóa.", C_TEAL),
-        ("3. Tự thêm 2 phép thử chống rò rỉ chặt", "Chủ động thêm 39-Cluster & Temporal Holdout ngoài Canonical dễ.", C_INK),
-        ("4. Mở khóa β-NLL (polar_logvar -11..-2)", "Giải phóng độ nhạy để mô hình tự đánh giá được ca mơ hồ khó đoán.", C_AMBER),
-        ("5. Tự kiểm toán lỗi “chửi bên thứ 3”", "Phát hiện NLI nhỏ bất lực → nâng cấp sang Single-Token LoRA ở V2.", C_BRICK),
-    ]
-    for idx, (dtitle, ddesc, dcol) in enumerate(decisions_s9):
-        y0 = 1.65 + idx * 1.02
-        add_text(s9, 4.12, y0 + 0.04, 8.48, 0.34, text=dtitle, font_name=FONT_SERIF, size=16.0, color=dcol, bold=True,
-                 name=f"anim_fly_left_d{idx}")
-        add_text(s9, 4.12, y0 + 0.40, 8.48, 0.48, text=ddesc, font_name=FONT_SANS, size=12.5, color=C_SLATE)
-        if idx < 4:
-            add_hairline(s9, 4.12, y0 + 0.92, 8.48, 0.010, C_HAIR_LIGHT)
+    add_rect(s9, 7.82, 4.24, 4.81, 2.46, fill=C_TINT_HI, line=C_AMBER, line_pt=1.2)
+    add_textbox(s9, 7.98, 4.34, 4.50, 0.26, "[MỤC TIÊU DỰ KIẾN V2 + CĂN CỨ]", font=FONT_MONO, size=9.8, color=C_AMBER, bold=True)
+    tb_r9b = add_textbox(s9, 7.98, 4.66, 4.50, 1.96)
+    tf_r9b = tb_r9b.text_frame
+    add_runs(tf_r9b, [("1. Vượt nốt +0.036 cổng cặp:", FONT_UI, 12.0, C_INK, True), (" Hòa giải bất đồng 120 cặp vàng / scale 7B → kỳ vọng κ ≥ 0.55, r ≥ 0.45 (căn cứ Val κ=0.5440 & Frontier 0.5627).", FONT_UI, 11.4, C_MUTED, False)], first_para=True, space_after=6)
+    add_runs(tf_r9b, [("2. Chấm lại & PPI++ độc lập:", FONT_UI, 12.0, C_INK, True), (" Chấm toàn tập kèm Neutral Bridge + hiệu chuẩn PPI++ trên 11,974 cặp chưa gán nhãn độc lập.", FONT_UI, 11.4, C_MUTED, False)], space_after=6)
+    add_runs(tf_r9b, [("3. Tái chạy GNN Tầng 1–2:", FONT_UI, 12.0, C_INK, True), (" Kỳ vọng SBiFAGAT Full thắng w/o Edge và CausalTGN-Link vượt Holm–Bonf.", FONT_UI, 11.4, C_MUTED, False)], space_after=2)
 
-    add_footer(s9, "Kỷ luật khoa học: Khi phép đo phát hiện lỗ hổng, sửa kiến trúc và nâng cấp chuẩn đo thay vì che giấu")
+    set_notes(
+        s9,
+        "Trình bày cực kỳ minh bạch trước TS. Trần Quang Quý: Test120 đạt 0.3640 so với trần đồng thuận 2 người thật là 0.4621 tức đã đạt ~78.8% giới hạn người, còn 30 cây (1,895 cạnh) đạt r=0.3500 vượt cả Frontier Pro Pilot (0.3348). Tuy nhiên nhóm vẫn tôn trọng cổng Go/No-Go tự đặt (0.40) nên chưa chạy PPI++/retrain vội."
+    )
 
     # =========================================================================
-    # SLIDE 10: KẾT QUẢ ĐÃ ĐO THẬT (V1 + ỨNG DỤNG)
-    # Layout: Raw Data Spread — 3 Monumental KPIs Top + Honest Contrast Strip Bottom
+    # SLIDE 10 (CORE · DARK FINALE): 7-LAYER ARTICLE AUDIT, 10K SCANNER & DEMO
     # =========================================================================
     s10 = prs.slides.add_slide(blank)
-    set_bg(s10, C_IVORY)
-    add_header(s10, "THỰC NGHIỆM V1 · ĐÃ ĐO ĐẠC THẬT", "3 điểm thắng mạnh & Thừa nhận giới hạn sòng phẳng", 10,
-               kicker_color=C_TEAL)
+    add_chrome(s10, 10, "5 · Đánh giá 1 Bài viết 7 Lớp, Quét 10k (V1→V2) & Đóng góp", "Từ 1 bài báo VnExpress đến siêu chuỗi 10,000 bình luận: Demo 3 Tab minh bạch", dark=True, place_top_spine=False)
 
-    add_hairline(s10, 0.72, 1.48, 11.89, 0.024, C_TEAL, name="!!accent_spine")
-    add_rect(s10, 0.72, 1.54, 11.89, 0.05, fill=C_TEAL, name="!!flow_card")
+    # Left: Real 3-tab Demo screenshot
+    add_picture_fit(s10, ASSETS / "demo_live_preview.png", 0.70, 1.32, 6.20, 3.85, border=C_DARK_HAIR, name="anim_fade_demo_live")
+    add_textbox(
+        s10, 0.70, 5.26, 6.20, 0.82,
+        "Demo Web 3 Tab (127.0.0.1:8765): Tab 1 chạy checkpoint thật (mặc định vn_1mll5hs: dự báo 37.8 vs 34 BL, β-NLL tin cậy cao) + báo sống VnExpress / Dân Trí / Tuổi Trẻ; Tab 2 CausalTGN-Link; Tab 3 cơ chế & PPI++ mô phỏng tách biệt.",
+        font=FONT_UI, size=11.4, color=C_DARK_MUTED, line_spacing=1.20
+    )
 
-    kpis_s10 = [
-        ("63.41%", "#1 PHEME Rumor Accuracy",
-         "Vượt +17.0 pp trên majority (46.41%), thắng Ridge (56.29%) và LightGBM (57.78%) trên 9 sự kiện độc lập.", C_TEAL),
-        ("3 / 3", "#1 PR-AUC Cảnh báo sớm K = 20",
-         "Dẫn đầu đồng loạt 3 tác vụ: Chia rẽ cao (ROC-AUC 0.660), Bài lớn ≥50 (0.677) và Lan truyền ≥100 (0.391).", C_TEAL),
-        ("-30.8%", "Tự lọc 30% ca khó (β-NLL)",
-         "Từ chối 30% ca bất định nhất giúp giảm -30.8% sai số quy mô VN và -26.6% trên PHEME.", C_INK),
+    # Right top: 7-layer full article & Mega-Thread 10k V1 -> V2
+    add_rule(s10, 7.10, 1.32, 0.025, 4.76, C_DARK_CRIMSON, name="!!Spine")
+    add_textbox(s10, 7.32, 1.30, 5.30, 0.26, "ĐÁNH GIÁ 1 BÀI VIẾT 7 LỚP & QUÉT 10,000 BL (V1 → V2)", font=FONT_MONO, size=10.0, color=C_DARK_TEAL, bold=True)
+    tb_10r = add_textbox(s10, 7.32, 1.60, 5.30, 2.38, name="anim_fade_k10")
+    tf_10r = tb_10r.text_frame
+    add_runs(tf_10r, [("• Đánh giá trọn vẹn 1 bài viết (7 lớp):", FONT_UI, 12.2, C_DARK_INK, True), (" Quy mô + Chia rẽ sớm + Tin đồn + Ca khó β-NLL + Chủ đề Yin + Tách tranh luận so sánh 'X vs Y' (0.090 → 0.677 trên VinFast vs Dat Bike) + Nhánh nóng Top-|γ| & cầu nối user Tầng 2.", FONT_UI, 11.4, C_DARK_MUTED, False)], first_para=True, space_after=6)
+    add_runs(tf_10r, [("• Quét siêu chuỗi 10,000 bình luận (39.05s):", FONT_UI, 12.2, C_DARK_INK, True), (" V1 lấy mẫu phân tầng 10 phân vị (600/9,656 cạnh) + Bootstrap 95% CI [0.135, 0.149] + Path Contraction.", FONT_UI, 11.4, C_DARK_MUTED, False)], space_after=6)
+    add_runs(tf_10r, [("• Nâng cấp Quét 10k ở V2 [MỤC TIÊU V2]:", FONT_UI, 12.2, C_DARK_AMBER, True), (" Gắn Qwen2.5-3B (giảm lật dấu 57%→14%), Neutral Bridge qua nút xóa sâu, và PPI++ bỏ lệch ước lượng trên 10k BL.", FONT_UI, 11.4, C_DARK_MUTED, False)], space_after=2)
+
+    add_rule(s10, 7.32, 4.06, 5.30, 0.011, C_DARK_HAIR)
+    add_textbox(s10, 7.32, 4.18, 5.30, 0.24, "4 ĐÓNG GÓP CHÍNH (KHÔNG PHÓNG ĐẠI SỐ LIỆU)", font=FONT_MONO, size=10.0, color=C_DARK_CRIMSON, bold=True)
+    contribs_10 = [
+        ("01", "Kiến trúc Hai tầng + Cầu nối T1→T2", "3/3 PR-AUC K=20; Acc PHEME 63.4%; CausalTGN-Link dẫn đầu Unseen VN."),
+        ("02", "Kiểm soát Bất định β-NLL", "Giảm −30.8% MSLE VN & −13.5% RMSE chia rẽ; giữ người duyệt ở tin nóng."),
+        ("03", "Đánh giá 1 Bài 7 Lớp & Quét 10k", "Chạy thực chiến báo VN, tách 2 phe so sánh, lấy mẫu phân tầng 10,000 BL."),
+        ("04", "Chẩn đoán IAA & Model Thầy V2", "QWK 0.728; mDeBERTa 6k FAIL → Qwen3B đạt 30-cây r=0.350 & EN PASS 0.325."),
     ]
-    for idx, (num, title, desc, col) in enumerate(kpis_s10):
-        x0 = 0.72 + idx * 4.05
-        add_text(s10, x0, 1.82, 3.80, 0.98, text=num, font_name=FONT_ARCH, size=48.0, color=col, bold=True,
-                 name=f"anim_zoom_k{idx}")
-        add_text(s10, x0, 2.86, 3.80, 0.36, text=title, font_name=FONT_SERIF, size=16.0, color=C_INK, bold=True)
-        add_text(s10, x0, 3.28, 3.80, 1.35, text=desc, font_name=FONT_SANS, size=12.2, color=C_SLATE, line_spacing=1.30)
-        if idx < 2:
-            add_hairline(s10, x0 + 3.90, 1.85, 0.012, 2.65, C_HAIR_LIGHT)
+    for i, (num, h, d) in enumerate(contribs_10):
+        cy = 4.46 + i * 0.41
+        add_textbox(s10, 7.32, cy, 0.42, 0.28, num, font=FONT_MONO, size=11.0, color=C_DARK_TEAL, bold=True)
+        add_textbox(s10, 7.72, cy, 4.90, 0.38, f"{h}: {d}", font=FONT_UI, size=10.6, color=C_DARK_INK, line_spacing=1.10)
 
-    # Bottom Honest Disclosure Strip
-    add_rect(s10, 0.72, 4.90, 11.89, 1.72, fill=C_PAPER_SOFT, line_color=C_AMBER, line_pt=1.0)
-    add_rect(s10, 0.72, 4.90, 0.10, 1.72, fill=C_AMBER, line_color=None)
-    add_text(
-        s10, 1.02, 5.04, 11.3, 0.30,
-        text="THỪA NHẬN SÒNG PHẲNG — CHỖ MÔ HÌNH CỔ ĐIỂN THẮNG & LỖI V1",
-        font_name=FONT_SANS_SEMI, size=10.5, color=C_AMBER, bold=True, letter_spacing=130,
+    add_rule(s10, 0.70, 6.20, 11.93, 0.028, C_DARK_CRIMSON)
+    add_textbox(
+        s10, 0.70, 6.34, 11.93, 0.38,
+        "Kính mời TS. Trần Quang Quý & Hội đồng xem Live Demo Web 3 Tab (127.0.0.1:8765) trong 2 phút và đặt câu hỏi phản biện.",
+        font=FONT_UI, size=13.5, color=C_DARK_INK, bold=True, align=PP_ALIGN.CENTER
     )
-    add_rich_paragraphs(
-        s10, 1.02, 5.40, 11.3, 1.12,
-        [
-            {"runs": [
-                ("• Cây rất nông & trôi thời gian (VN Temporal): ", FONT_SANS_SEMI, 12.2, C_INK, True, False),
-                ("Ridge (R²_size 0.3051) và LightGBM (Cluster R²_polar 0.1086) vẫn vượt GNN.", FONT_SANS, 12.2, C_SLATE, False, False),
-            ], "space_after": 6},
-            {"runs": [
-                ("• Ablation V1 bất thường: ", FONT_SANS_SEMI, 12.2, C_BRICK, True, False),
-                ("Bỏ tín hiệu cạnh (w/o Edge) đạt 0.0763 nhỉnh hơn Full (0.0721) → bằng chứng trực tiếp cho thấy nhãn NLI V1 bị nhiễu.", FONT_SANS, 12.2, C_INK, False, False),
-            ], "space_after": 0},
-        ],
-        name="anim_fly_up_honest",
+    set_notes(
+        s10,
+        "Hết 8 phút slide — bấm Alt+Tab sang trình duyệt mở sẵn http://127.0.0.1:8765/ cho Live Demo 2 phút (Tab 1 vn_1mll5hs -> vn_1nkddei -> VnExpress -> Tab 2 CausalTGN-Link -> Tab 3 GCN vs SBi-FAGAT & PPI++)."
     )
-
-    add_footer(s10, "Toàn bộ số liệu tổng hợp trên 5 seeds chuẩn · Can thiệp phản chứng giảm đơn điệu -15.8% SD xác nhận cơ chế")
 
     # =========================================================================
-    # SLIDE 11: OBSIDIAN DARK CLIMAX — NÚT THẮT V1 -> TẠI SAO BUỘC NÂNG CẤP V2?
+    # SLIDE 11 (APPENDIX A): EXACT MATHEMATICAL FORMULATION VAULT
     # =========================================================================
     s11 = prs.slides.add_slide(blank)
-    set_bg(s11, C_OBSIDIAN)
-    add_header(s11, "CHẨN ĐOÁN NGUYÊN NHÂN GỐC", "Nút thắt V1: Tại sao buộc phải nâng cấp sang V2?", 11,
-               dark=True, kicker_color=C_BRICK_BRIGHT)
+    add_chrome(s11, 11, "Phụ lục A · Hệ Phương trình Toán học Chi tiết", "5 công thức lõi: Van có dấu, Dir-GNN, Mục tiêu y_polar, β-NLL & Ước lượng PPI++", is_appendix=True, place_top_spine=False)
+    add_rule(s11, 8.04, 1.36, 0.025, 5.30, C_AMBER, name="!!Spine")
 
-    add_hairline(s11, 0.72, 1.48, 11.89, 0.024, C_BRICK_BRIGHT, name="!!accent_spine")
-    add_ghost_flow_card(s11)
+    add_picture_fit(s11, ASSETS / "chart_s4_math_gates.png", 0.70, 1.36, 7.18, 5.30, name="anim_fade_math")
 
-    # Left: Diagnostic chart
-    s11.shapes.add_picture(str(ASSETS_DIR / "fig_slide11_bottleneck.png"), Inches(0.68), Inches(1.68), width=Inches(6.90))
-
-    # Right: 4 crisp bullet findings
-    findings_s11 = [
-        ("57.1% lỗi đảo cực (62.97% cạnh h ≥ 0.5)",
-         "Câu ủng hộ bài gốc nhưng chửi bên thứ 3 bị bộ đọc V1 gán sai thành phản đối; 62.97% cạnh độc hại toàn tập bị đẩy nhầm.",
-         C_BRICK_BRIGHT),
-        ("Vá luật heuristic thất bại (1/53)",
-         "HostilityRouter chỉ sửa được 1/53 ca và là dương tính giả, khiến κ tụt từ 0.1000 xuống 0.0975.",
-         C_AMBER_BRIGHT),
-        ("Huấn luyện lại NLI & encoder 279M thất bại",
-         "ViANLI gây negative transfer (κ = -0.036); mDeBERTa-v3 train đủ 6,000 cặp sạch vẫn FAIL (κ = 0.1354, r = -0.0325, đảo cực 85.7%).",
-         C_MUTED_LIGHT),
-        ("Bằng chứng thực tế VnExpress",
-         "Tranh luận đối đầu 2 xe điện rõ rệt (0.677), nhưng NLI V1 chỉ chấm ra mức chia rẽ 0.090.",
-         C_TEAL_BRIGHT),
+    add_textbox(s11, 8.26, 1.38, 4.37, 0.26, "CHI TIẾT TRIỂN KHAI & CÔNG THỨC V2", font=FONT_MONO, size=10.2, color=C_BLUE, bold=True)
+    tb_a = add_textbox(s11, 8.26, 1.72, 4.37, 4.95)
+    tf_a = tb_a.text_frame
+    app_a = [
+        ("• Đầu vào nút (778D -> 64D):", "SpanPool 768D (chiếu 48D) + 10D tọa độ nhân quả (chiếu 16D); thêm 8D thống kê nhịp cụm ở tầng readout."),
+        ("• Chuẩn hóa bất đối xứng:", "Đảo ngược hướng ở luồng Dưới-lên (BU) với cổng trộn chéo tanh(η_l) từng tầng và neo gốc ε = 0.5."),
+        ("• Công thức y_polar (t > K):", "0.5·min(1, √Var(s_aligned)) + 0.5·min(1, 2√((n/(n−1))·m_+·m_-)) ∈ [0, 1]."),
+        ("• Giới hạn β-NLL (β = 0.5):", "logvar quy mô ∈ [-6, 3], logvar phân cực ∈ [-11, -2]; detach() vector & sai số."),
+        ("• Bộ ước lượng PPI++:", "θ_PPI++(λ) = mean(Y_gold) + λ·(mean(f_unlabeled) − mean(f_gold)) trên N = 11,974 cặp độc lập."),
     ]
-    for idx, (ft, fd, fcol) in enumerate(findings_s11):
-        y0 = 1.72 + idx * 1.28
-        add_text(s11, 7.86, y0, 4.75, 0.34, text=ft, font_name=FONT_SERIF, size=15.0, color=fcol, bold=True,
-                 name=f"anim_fly_left_f{idx}")
-        add_text(s11, 7.86, y0 + 0.34, 4.75, 0.78, text=fd, font_name=FONT_SANS, size=11.8, color=C_IVORY, line_spacing=1.24)
-        if idx < 3:
-            add_hairline(s11, 7.86, y0 + 1.18, 4.75, 0.008, C_HAIR_DARK)
-
-    add_footer(s11, "Kết luận chẩn đoán: Vấn đề nằm ở năng lực hiểu đúng đối tượng (target-aware), không thể vá bằng mẹo", dark=True)
+    for i, (ah, ab) in enumerate(app_a):
+        add_runs(tf_a, [(ah + " ", FONT_UI, 12.0, C_INK, True), (ab, FONT_UI, 11.4, C_MUTED, False)], first_para=(i == 0), space_after=10, line_spacing=1.18)
+    set_notes(s11, "Phụ lục A bật khi Hội đồng hỏi chính xác công thức toán, chiều vector 778D->64D, tham số β-NLL hoặc công thức PPI++.")
 
     # =========================================================================
-    # SLIDE 12: NÂNG CẤP V2 & SỐ LIỆU DỰ KIẾN KÈM CĂN CỨ
-    # Layout: Strict 2-Column Color Separation (Teal Verified vs Amber Projected)
+    # SLIDE 12 (APPENDIX B): FULL 17 TIER-1 & 11 TIER-2 BENCHMARK VAULT
     # =========================================================================
     s12 = prs.slides.add_slide(blank)
-    set_bg(s12, C_IVORY)
-    add_header(s12, "BƯỚC NHẢY V2 · TÁCH BẠCH THỰC TẾ & KỲ VỌNG", "Nâng cấp V2: Kết quả đã đạt vs Mục tiêu dự kiến", 12)
+    add_chrome(s12, 12, "Phụ lục B · Bảng Đối chuẩn Đại diện (5 Seeds)", "Đối chiếu trích từ 17 mô hình Tầng 1 & 11 mô hình Tầng 2 (gồm CausalTGN-Link)", is_appendix=True)
 
-    # Center !!accent_spine
-    add_hairline(s12, 6.86, 1.56, 0.020, 5.20, C_INK, name="!!accent_spine")
-    add_rect(s12, 0.72, 1.56, 5.88, 0.08, fill=C_TEAL, name="!!flow_card")
-    add_rect(s12, 7.12, 1.56, 5.49, 0.08, fill=C_AMBER)
-
-    # Left Column: [ĐÃ ĐẠT THẬT V2]
-    add_text(s12, 0.72, 1.72, 5.88, 0.34, text="[ĐÃ ĐẠT THẬT V2] — BẰNG CHỨNG ĐÃ KIỂM CHỨNG",
-             font_name=FONT_SANS_SEMI, size=11.5, color=C_TEAL, bold=True, letter_spacing=110)
-
-    real_v2 = [
-        ("EN Qwen2.5-3B LoRA — PASS Gate 2",
-         "κ = 0.3253 · Macro-F1 = 0.5313 · Acc = 86.45% (vượt ngưỡng cứng).", C_TEAL),
-        ("VN Qwen2.5-3B LoRA (Epoch 2.0 · 337/337)",
-         "val_κ = 0.5357 · val_F1 = 0.6895 (vs đối chứng mDeBERTa 6k FAIL κ = 0.1354, flip 85.7%).", C_TEAL),
-        ("Pilot Frontier Target-Aware Teacher",
-         "κ = 0.5627 · Lỗi đảo cực chửi bên thứ 3 giảm từ 57.1% về 0%.", C_INK),
-        ("Dual-Human IAA (2 người chấm độc lập)",
-         "30 cây VN: QWK = 0.7283 · vi_120: stance κ = 0.4621 / hostility κ = 0.7103.", C_INK),
-        ("CausalTGN-Link Tầng 2 (VN Unseen-User)",
-         "ROC-AUC = 0.5884 · PR-AUC = 0.8333 · Macro-F1 = 0.5467.", C_TEAL),
+    tbl_s12b = s12.shapes.add_table(9, 7, Inches(0.70), Inches(1.30), Inches(11.93), Inches(3.84)).table
+    for ci, cw in enumerate([2.55, 1.38, 1.48, 1.56, 1.48, 1.74, 1.74]):
+        tbl_s12b.columns[ci].width = Inches(cw)
+    rows_s12b = [
+        ("Mô hình (d = 64)", "VN Quy mô", "VN P.cực", "VN Cluster P.", "PH P.cực", "PH Tin đồn (Acc / F1)", "VN Link (Ovr / Uns)"),
+        ("Early-K / PairPrior*", "−0.023", "−3.199", "—", "−0.302", "46.4% / 0.159*", "0.5907 / 0.5755*"),
+        ("Ridge", "0.3115", "0.0560", "0.0675", "0.1570", "56.3% / 0.4148", "—"),
+        ("LightGBM", "0.2981", "0.0095", "0.1086", "0.1599", "57.8% / 0.3912", "—"),
+        ("CasFlow / SDGNN*", "0.2902", "0.0501", "0.0839", "0.1019", "55.9% / 0.3244", "0.5821 / 0.5762*"),
+        ("FriedkinJohnsen", "0.3004", "0.0825", "0.0988", "0.0766", "57.7% / 0.3168", "—"),
+        ("SBi-FAGAT (Đề xuất)", "0.3090", "0.0761", "0.1017", "0.0826", "63.4% / 0.3405", "0.5903 / 0.5758"),
+        ("SBi-FAGAT + Tier2Prior", "0.2842", "0.0680", "0.0724", "0.1070", "62.7% / 0.3253", "—"),
+        ("CausalTGN-Link (T2)", "—", "—", "—", "—", "—", "0.5884 / 0.5884"),
     ]
-    for idx, (rt, rd, rcol) in enumerate(real_v2):
-        y0 = 2.16 + idx * 0.92
-        add_text(s12, 0.72, y0, 5.88, 0.30, text=rt, font_name=FONT_SANS_SEMI, size=13.0, color=rcol, bold=True,
-                 name=f"anim_fly_up_v2r{idx}")
-        add_text(s12, 0.72, y0 + 0.30, 5.88, 0.48, text=rd, font_name=FONT_SANS, size=11.8, color=C_SLATE)
-        if idx < 4:
-            add_hairline(s12, 0.72, y0 + 0.82, 5.88, 0.008, C_HAIR_LIGHT)
+    for ri, row in enumerate(rows_s12b):
+        is_hdr = ri == 0
+        is_our = ri >= 6
+        bg = C_TINT_HDR if is_hdr else (C_TINT_HI if is_our else (C_TINT_ALT if ri % 2 == 1 else C_PAPER))
+        for ci, val in enumerate(row):
+            fg = C_CRIMSON if (is_our and ci == 0) else C_INK
+            style_booktabs_cell(
+                tbl_s12b.cell(ri, ci), val, bg=bg, fg=fg,
+                font=FONT_UI if (ci == 0 or is_hdr) else FONT_MONO,
+                size=10.8 if ri > 0 else 11.2,
+                bold=(is_hdr or is_our),
+                align=PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER,
+                is_header=is_hdr, is_last=(ri == 8),
+            )
 
-    # Right Column: [MỤC TIÊU DỰ KIẾN V2 + CĂN CỨ]
-    add_text(s12, 7.12, 1.72, 5.49, 0.34, text="[MỤC TIÊU DỰ KIẾN V2 + CĂN CỨ]",
-             font_name=FONT_SANS_SEMI, size=11.5, color=C_AMBER, bold=True, letter_spacing=110)
-
-    proj_v2 = [
-        ("VN Cloud Gate (đang chấm Test Cell 4/5)",
-         "Ngưỡng cứng: κ ≥ 0.40, r ≥ 0.25.\nMục tiêu: κ ≥ 0.55, ρ ≥ 0.45 (căn cứ: ep2.0 đạt 0.5357 & Pilot đạt 0.5627)."),
-        ("Tầng 1 SBi-FAGAT khi cạnh hết nhiễu",
-         "Kỳ vọng phiên bản Full vượt qua biến thể w/o Edge khi loại bỏ hoàn toàn lỗi đảo cực trên cạnh s_uv."),
-        ("Hiệu chuẩn PPI++ sau khi khóa nhãn",
-         "Áp dụng thuật toán PPI++ trên tập unlabeled độc lập (11,974 cặp / 195 cây Test) để khử lệch nhãn máy — chưa chốt % giảm sai số cho tới khi chạy xong."),
-    ]
-    for idx, (pt, pd) in enumerate(proj_v2):
-        y0 = 2.16 + idx * 1.48
-        add_text(s12, 7.12, y0, 5.49, 0.32, text=pt, font_name=FONT_SERIF, size=15.0, color=C_AMBER, bold=True,
-                 name=f"anim_fly_left_v2p{idx}")
-        add_text(s12, 7.12, y0 + 0.34, 5.49, 1.00, text=pd, font_name=FONT_SANS, size=12.0, color=C_INK, line_spacing=1.28)
-        if idx < 2:
-            add_hairline(s12, 7.12, y0 + 1.36, 5.49, 0.008, C_HAIR_LIGHT)
-
-    add_footer(s12, "Cam kết trung thực: Tách biệt tuyệt đối số đã đo trên máy (trái) và mục tiêu kỳ vọng có căn cứ (phải)")
+    add_textbox(
+        s12, 0.70, 5.26, 11.93, 1.56,
+        "* Ghi chú minh bạch: (1) Hàng 1 cột 6 là Calibrated Early-K Persistence; cột 7 hàng 1 & 4 là PriorPairSignPersistence (0.5907 / 0.5755) và SDGNN Proxy (0.5821 / 0.5762). "
+        "(2) CasCN, CasFlow, SiGAT cài đặt dạng adapted proxies đồng dung lượng d=64. "
+        "(3) Bảng Tầng 2 chuẩn 11 mô hình (*_tgn_v1.json): CausalTGN-Link dẫn #1 VN Unseen (0.5884 / PR 0.8333 / F1 0.5467), PR chung 0.8488, PHEME Macro-F1 0.6520 (0/24 Holm–Bonf trên V1; CausalTGN stem dùng dropout 0.25 vs 0.10).",
+        font=FONT_UI, size=10.8, color=C_MUTED, line_spacing=1.18
+    )
+    set_notes(s12, "Phụ lục B tổng hợp trung thực các con số chính xác từ results/*.json và summary_signed_link_*_tgn_v1.md.")
 
     # =========================================================================
-    # SLIDE 13: HỆ THỐNG DEMO TRỰC QUAN (RẠCH RÒI AI THẬT VS MÔ PHỎNG V2)
-    # Layout: Left 3-Tab Editorial Breakdown + Right Clean Showcase Image (demo_placeholder.png)
+    # SLIDE 13 (APPENDIX C): COMPLETE AUDIT LEDGER (DUAL-HUMAN IAA, 6K CTRL, NULL, UPFD)
     # =========================================================================
     s13 = prs.slides.add_slide(blank)
-    set_bg(s13, C_IVORY)
-    add_header(s13, "ỨNG DỤNG THỰC TẾ", "Hệ thống Demo Web: Rạch ròi AI Thật vs Mô phỏng V2", 13)
+    add_chrome(s13, 13, "Phụ lục C · Sổ Kiểm toán Toàn diện [ĐÃ ĐO THẬT]", "Dual-Human IAA, đối chứng mDeBERTa 6k FAIL, Router GPU, Gómez Null & UPFD", is_appendix=True)
 
-    add_hairline(s13, 0.72, 1.48, 11.89, 0.024, C_TEAL, name="!!accent_spine")
-    add_rect(s13, 0.72, 1.54, 4.10, 0.05, fill=C_TEAL, name="!!flow_card")
-
-    # Left panel: 3 tabs breakdown
-    tabs_s13 = [
-        ("TAB 1 · DỰ ĐOÁN SỚM & BÁO CHÍ SỐNG",
-         "Chạy checkpoint SBi-FAGAT thật trên 10 mẫu Test VN hoặc kéo bình luận trực tiếp (VnExpress, Dân Trí, Tuổi Trẻ, Guardian, HN) + Mega-Thread 10k.",
-         C_TEAL),
-        ("TAB 2 · BẢN ĐỒ CỘNG ĐỒNG 2 PHE",
-         "Hiển thị mạng xã hội người dùng Tầng 2 (13,718 users) và nối tác giả bài báo sống vào lịch sử tranh luận.",
-         C_INK),
-        ("TAB 3 · ĐỐI CHỨNG V1 VS MÔ PHỎNG V2",
-         "Đánh dấu rạch ròi kết quả suy luận AI Thật (V1) tách biệt với vùng giả lập / chờ checkpoint V2 (không trộn nhãn).",
-         C_AMBER),
+    tbl_s13 = s13.shapes.add_table(8, 5, Inches(0.70), Inches(1.32), Inches(11.93), Inches(3.64)).table
+    for ci, cw in enumerate([2.95, 1.15, 2.00, 2.15, 3.68]):
+        tbl_s13.columns[ci].width = Inches(cw)
+    rows_s13 = [
+        ("Tập kiểm toán độc lập", "Số mẫu", "Dual-Human IAA", "Hiệu năng Máy", "Kết luận chẩn đoán"),
+        ("VN Thử nghiệm (Pilot)", "20 cặp", "Stance κ 0.685 · Host 0.460", "V1 κ 0.542 · ρ 0.586", "Trần NLI V1 trên câu sạch ít tiếng lóng."),
+        ("VN Test Lập trường (V1 vs Qwen3B)", "120 cặp", "κ 0.4621 (quad 0.5583)", "V1 0.100 → Qwen3B 0.364", "Qwen3B đạt 78.8% trần người; flip 57.1% → 14.3%."),
+        ("VN Test Công kích (ViSoBERT)", "120 cặp", "κ 0.7103 (94.2% khớp)", "AUC 0.9841 · Prec 21.3%", "Recall 1.00 nhưng dư báo động dương tính (47/120)."),
+        ("Chấm tay cấp cây VN (0–4)", "30 cây", "QWK 0.7283 · r 0.7645", "V1 0.028 → Qwen3B 0.350", "96.7% người lệch ≤ 1 bậc; Qwen3B vượt Frontier 0.335."),
+        ("Đối chứng mDeBERTa-v3 6k (FP32)", "120 / 30", "Chuẩn Test VN", "κ 0.1354 · r −0.0325", "FAIL cứng Go/No-Go; đảo cực văng tục 6/7 = 85.7%."),
+        ("RumourEval-2019 SDQC (V1 vs Qwen3B)", "1,675 cặp", "Gold SDQC", "V1 −0.015 → Qwen3B 0.325", "PASS cổng EN (Macro-F1 0.5313, Acc 86.45%)."),
+        ("HostilityGatedTargetRouter", "53/140 cổng", "Audit hậu xử lý", "κ: 0.1000 → 0.0975", "Chỉ chuyển 1/53 ca & là dương tính giả (0/4 Sup+Unc)."),
     ]
-    for idx, (tt, td, tcol) in enumerate(tabs_s13):
-        y0 = 1.78 + idx * 1.66
-        add_text(s13, 0.72, y0, 4.15, 0.30, text=tt, font_name=FONT_SANS_SEMI, size=11.5, color=tcol, bold=True,
-                 name=f"anim_fly_right_tab{idx}")
-        add_text(s13, 0.72, y0 + 0.32, 4.15, 1.15, text=td, font_name=FONT_SANS, size=12.0, color=C_SLATE, line_spacing=1.28)
-        if idx < 2:
-            add_hairline(s13, 0.72, y0 + 1.52, 4.15, 0.010, C_HAIR_LIGHT)
+    for ri, row in enumerate(rows_s13):
+        is_hdr = ri == 0
+        is_hi = ri in (2, 4, 5, 6)
+        bg = C_TINT_HDR if is_hdr else (C_TINT_HI if is_hi else (C_TINT_ALT if ri % 2 == 1 else C_PAPER))
+        for ci, val in enumerate(row):
+            style_booktabs_cell(
+                tbl_s13.cell(ri, ci), val, bg=bg, fg=C_INK,
+                font=FONT_UI if (ci in (0, 4) or is_hdr) else FONT_MONO,
+                size=10.6 if ri > 0 else 11.0,
+                bold=(is_hdr or is_hi and ci == 0),
+                align=PP_ALIGN.LEFT if ci in (0, 4) else PP_ALIGN.CENTER,
+                is_header=is_hdr, is_last=(ri == 7),
+            )
 
-    # Right showcase image frame (live browser screenshot from redesigned 3-tab demo)
-    add_rect(s13, 5.12, 1.66, 7.49, 5.14, fill=C_WHITE, line_color=C_HAIR_LIGHT, line_pt=1.0)
-    s13.shapes.add_picture(str(ASSETS_DIR / "demo_live_preview.png"), Inches(5.20), Inches(1.94), width=Inches(7.33))
-
-    add_footer(s13, "Chạy cục bộ hoàn toàn (http://127.0.0.1:8765/) · Bảo vệ chống SSRF/CSRF & cảnh báo ngoại suy OOD")
+    add_textbox(
+        s13, 0.70, 5.10, 11.93, 1.72,
+        "Kiểm định Mạng Vĩ mô & Chuyển giao Phi văn bản (UPFD):\n"
+        "• Kiểm định Null Gómez (20 hoán vị dấu): VN Q_signed = 0.1988 vs null 0.1977 (z = +0.28, p = 0.333); PHEME 0.4000 vs null 0.4716 (z = −39.72, khung cây quá thưa).\n"
+        "• RWC Fallback (rwc_used_all_adj_fallback = true): Do |E+_WCC| < |V_WCC| (5,925 < 10,475 VN; 6,984 < 10,364 PHEME), bước đi ngẫu nhiên duyệt toàn đồ thị.\n"
+        "• UPFD (bỏ văn bản reply, PyG BERT 768D): StandardGATv2 (0.968 GossipCop) & EdgeGATv2 (0.825 PolitiFact) vượt SBi-FAGAT ẩn (0.949 / 0.809).",
+        font=FONT_UI, size=11.4, color=C_MUTED, line_spacing=1.22
+    )
+    set_notes(s13, "Phụ lục C đầy đủ Dual-Human IAA, mDeBERTa 6k FAIL, EN Qwen3B PASS, VN Qwen3B 6k, Gómez Null và UPFD.")
 
     # =========================================================================
-    # SLIDE 14: OBSIDIAN FINALE — 4 ĐÓNG GÓP CỐT LÕI & MỜI TRẢI NGHIỆM DEMO
+    # SLIDE 14 (APPENDIX D): ADRS, TOPIC ZERO-SHOT, TRAJECTORY & 10K SCANNER
     # =========================================================================
     s14 = prs.slides.add_slide(blank)
-    set_bg(s14, C_OBSIDIAN)
-    add_header(s14, "TỔNG KẾT & TRÌNH DIỄN", "4 đóng góp cốt lõi & Mời Thầy trải nghiệm Demo", 14,
-               dark=True, kicker_color=C_TEAL_BRIGHT)
+    add_chrome(s14, 14, "Phụ lục D · Quyết định Kỹ thuật (ADRs), Chủ đề & Quét 10k", "5 Quyết định Thiết kế, Phân loại Chủ đề kiểu Yin & Mở rộng Mega-Thread 10,000 BL", is_appendix=True, place_top_spine=False)
+    add_rule(s14, 7.82, 1.36, 0.025, 5.30, C_AMBER, name="!!Spine")
 
-    add_hairline(s14, 0.72, 1.48, 11.89, 0.024, C_TEAL_BRIGHT, name="!!accent_spine")
-    add_ghost_flow_card(s14)
-
-    contribs = [
-        ("01", "Kiến trúc 2 tầng SBi-FAGAT & CausalTGN-Link",
-         "Giải quyết đồng thời dự đoán sớm trên cây thưa K=20 và dự báo liên kết người dùng vĩ mô xuyên chủ đề."),
-        ("02", "Kỷ luật chống rò rỉ 5 giao thức & β-NLL",
-         "Đánh giá trung thực qua 5 seeds; tự từ chối ca mơ hồ giúp giảm -30.8% rủi ro sai số quy mô."),
-        ("03", "Phát hiện xã hội học về diễn đàn VN",
-         "Chứng minh cộng đồng tranh cãi đa phe dây chuyền (Davis 94.05%) chứ không đóng kén 2 cực (RWC -0.0925)."),
-        ("04", "Chẩn đoán gốc & Bước nhảy V2 đã kiểm chứng",
-         "Dual-Human IAA (QWK 0.7283), EN Gate 2 PASS (κ 0.3253), VN Qwen2.5-3B ep2.0 (val_κ 0.5357)."),
-    ]
-    for idx, (num, ctitle, cdesc) in enumerate(contribs):
-        y0 = 1.76 + idx * 1.24
-        add_text(s14, 0.72, y0, 0.68, 0.50, text=num, font_name=FONT_ARCH, size=24.0, color=C_TEAL_BRIGHT, bold=True,
-                 name=f"anim_fly_right_c{idx}")
-        add_text(s14, 1.48, y0, 6.10, 0.34, text=ctitle, font_name=FONT_SERIF, size=15.5, color=C_IVORY, bold=True)
-        add_text(s14, 1.48, y0 + 0.36, 6.10, 0.72, text=cdesc, font_name=FONT_SANS, size=11.8, color=C_MUTED_LIGHT, line_spacing=1.24)
-        if idx < 3:
-            add_hairline(s14, 1.48, y0 + 1.12, 6.05, 0.008, C_HAIR_DARK)
-
-    # Vertical hairline separating Demo invitation on right
-    add_hairline(s14, 7.88, 1.76, 0.015, 4.90, C_HAIR_DARK)
-
-    add_text(s14, 8.20, 1.92, 4.40, 0.30, text="TRÌNH DIỄN TRỰC TIẾP",
-             font_name=FONT_SANS_SEMI, size=10.5, color=C_AMBER_BRIGHT, bold=True, letter_spacing=160)
-    add_text(s14, 8.20, 2.34, 4.40, 1.65,
-             text="Kính mời Quý Thầy Cô trải nghiệm hệ thống Demo Web trực tiếp & đặt câu hỏi phản biện.",
-             font_name=FONT_SERIF, size=22.0, color=C_IVORY, bold=True, line_spacing=1.22,
-             name="anim_float_invite")
-    add_hairline(s14, 8.20, 4.25, 2.20, 0.025, C_TEAL_BRIGHT)
-    add_rich_paragraphs(
-        s14, 8.20, 4.50, 4.40, 2.05,
-        [
-            {"runs": [("Nhóm 11 · Lớp SIC-AI-N05", FONT_SANS_SEMI, 13.0, C_IVORY, True, False)], "space_after": 6},
-            {"runs": [("• Vũ Hiếu Kiên (DTC245200244)", FONT_SANS, 12.0, C_MUTED_LIGHT, False, False)], "space_after": 4},
-            {"runs": [("• Vũ Ngọc Anh Thuyên (DTC245200428)", FONT_SANS, 12.0, C_MUTED_LIGHT, False, False)], "space_after": 8},
-            {"runs": [("GVHD: TS. Trần Quang Quý", FONT_SANS_SEMI, 12.0, C_TEAL_BRIGHT, True, False)], "space_after": 0},
-        ],
-        name="anim_fly_up_closing",
+    add_picture_fit(s14, ASSETS / "chart_s9_topic_large.png", 0.70, 1.34, 6.96, 4.30, name="anim_fade_tchart")
+    add_textbox(
+        s14, 0.70, 5.74, 6.96, 1.04,
+        "• Chủ đề kiểu Yin (2019) + regex ranh giới từ đẩy Zero-Shot mDeBERTa từ 18.2% lên 58.0% toàn PHEME (Test-334: 70.4% Acc).\n"
+        "• VN 8 chủ đề: Thời sự & Kinh tế phân cực cao nhất (~0.104); quỹ đạo chuỗi lớn (N=50 ≥100 BL toàn tập) tiếp tục leo thang đến K=35 (34% chuỗi).",
+        font=FONT_UI, size=11.2, color=C_MUTED, line_spacing=1.20
     )
-    add_footer(s14, "Trân trọng cảm ơn Quý Thầy Cô đã lắng nghe!", dark=True)
 
-    # Embed XML Morph fallback on slides 2..14
-    for idx, sl in enumerate(prs.slides):
-        if idx >= 1:
-            embed_morph_xml_fallback(sl, duration_ms=1150)
+    add_textbox(s14, 8.04, 1.34, 4.59, 0.24, "5 QUYẾT ĐỊNH THIẾT KẾ CỐT LÕI (ADRs V1 → V2)", font=FONT_MONO, size=9.8, color=C_BLUE, bold=True)
+    tb_14 = add_textbox(s14, 8.04, 1.64, 4.59, 3.30)
+    tf_14 = tb_14.text_frame
+    adrs = [
+        ("ADR-01..03:", "Cắt cứng t ≤ K, SpanPool đóng băng, SHA-256 có muối, khóa live predictor khi thiếu checkpoint."),
+        ("ADR-04..06:", "Tách 2 kênh γ/α + mở khóa polar_logvar ∈ [−11, −2] cho β-NLL (−30.8% MSLE)."),
+        ("ADR-11:", "Bỏ chưng cất nhỏ/ViANLI → Single-Token [A,B,C] LoRA Qwen2.5-3B có cổng Go/No-Go."),
+        ("ADR-12:", "Dual-Human IAA (QWK 0.728) + PPI++ trên tập độc lập 11,974 cặp (cấm dùng lại mẫu pilot)."),
+        ("ADR-13:", "Mở rộng vn_v2 & en_debate với Neutral Bridge nút [deleted]; thêm CausalTGN-Link (11 mô hình)."),
+    ]
+    for i, (ah, ab) in enumerate(adrs):
+        add_runs(tf_14, [(ah + " ", FONT_UI, 11.2, C_CRIMSON, True), (ab, FONT_UI, 10.9, C_MUTED, False)], first_para=(i == 0), space_after=5, line_spacing=1.16)
 
-    prs.save(str(OUTPUT_PPTX))
-    print(f"Saved base PPTX: {OUTPUT_PPTX} ({len(prs.slides)} slides)")
+    add_rule(s14, 8.04, 5.02, 4.59, 0.011, C_HAIR)
+    add_textbox(s14, 8.04, 5.12, 4.59, 1.62,
+        "CHI TIẾT QUÉT MEGA-THREAD 10,000 BÌNH LUẬN:\n"
+        "• V1 (Đã đo thật GTX 1660S): 39.05 s, lấy mẫu phân tầng 10 phân vị theo thời gian (600/9,656 cạnh), Bootstrap 95% CI [0.1349, 0.1493], giữ GNN K=20.\n"
+        "• V2 (Mục tiêu nâng cấp): Đổi bộ chấm cạnh sang Qwen2.5-3B (đảo cực 57%→14%), giữ nút xóa bằng Neutral Bridge và hiệu chuẩn tỷ lệ bằng PPI++.",
+        font=FONT_UI, size=10.6, color=C_MUTED, line_spacing=1.18
+    )
+    set_notes(s14, "Phụ lục D tóm tắt đủ 5 ADRs thiết kế (không dùng luận điểm VRAM) và chi tiết nâng cấp Mega-Thread 10k V1->V2.")
+
+    prs.save(str(OUT_PPTX))
+    print(f"[PPTX BUILT] {OUT_PPTX} ({OUT_PPTX.stat().st_size/1024:.1f} KB)")
+    return OUT_PPTX
 
 
-def apply_com_morph_animation_and_export() -> None:
-    """Open PPTX via Windows PowerPoint COM, attach Morph + staggered animations, save, and export 1920x1080 PNGs."""
-    import win32com.client
+def apply_com_morph_and_export(work_pptx: Path) -> None:
+    import win32com.client  # type: ignore
 
+    if PREVIEW_DIR.exists():
+        shutil.rmtree(PREVIEW_DIR)
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
-    for old_png in PREVIEW_DIR.glob("*.png"):
-        old_png.unlink()
-    for old_png in PREVIEW_DIR.glob("*.PNG"):
-        old_png.unlink()
 
-    ppt = None
+    ppt = win32com.client.DispatchEx("PowerPoint.Application")
+    ppt.Visible = 1
     pres = None
     try:
-        ppt = win32com.client.Dispatch("PowerPoint.Application")
-        ppt.Visible = 1
-        pres = ppt.Presentations.Open(str(OUTPUT_PPTX), WithWindow=True)
-
-        # Constants from ppt-pro/references/morph_and_motion_cookbook.md
-        ppEffectFadeSmoothly = 3849
-        ppEffectMorphByObject = 3954
-        msoAnimTriggerWithPrevious = 2
-        msoAnimEffectFly = 2
-        msoAnimEffectFade = 10
-        msoAnimEffectWipe = 22
-        msoAnimEffectFloat = 30
-        msoAnimEffectFadedZoom = 48
-        msoAnimDirectionUp = 1
-        msoAnimDirectionRight = 2
-        msoAnimDirectionLeft = 4
-
-        for s_idx in range(1, pres.Slides.Count + 1):
-            sl = pres.Slides(s_idx)
-            tr = sl.SlideShowTransition
+        pres = ppt.Presentations.Open(str(work_pptx), WithWindow=False)
+        for idx in range(2, pres.Slides.Count + 1):
+            sld = pres.Slides(idx)
+            tr = sld.SlideShowTransition
+            tr.EntryEffect = 3954  # ppEffectMorphByObject
+            tr.Duration = 0.85
             tr.AdvanceOnClick = True
-            if s_idx == 1:
-                tr.EntryEffect = ppEffectFadeSmoothly
-                tr.Duration = 0.9
-            else:
-                tr.EntryEffect = ppEffectMorphByObject
-                tr.Duration = 1.15
 
-            # Clear any existing animations and add staggered kinetic effects
-            seq = sl.TimeLine.MainSequence
-            while seq.Count > 0:
-                seq.Item(1).Delete()
-
-            anim_shapes = [shp for shp in sl.Shapes if shp.Name.startswith("anim_")]
-            for a_idx, shp in enumerate(anim_shapes):
-                nm = shp.Name
-                direction = None
-                if nm.startswith("anim_float_"):
-                    eff_id = msoAnimEffectFloat
-                elif nm.startswith("anim_zoom_"):
-                    eff_id = msoAnimEffectFadedZoom
-                elif nm.startswith("anim_wipe_"):
-                    eff_id = msoAnimEffectWipe
-                    direction = msoAnimDirectionRight
-                elif nm.startswith("anim_fly_up_"):
-                    eff_id = msoAnimEffectFly
-                    direction = msoAnimDirectionUp
-                elif nm.startswith("anim_fly_left_"):
-                    eff_id = msoAnimEffectFly
-                    direction = msoAnimDirectionLeft
-                elif nm.startswith("anim_fly_right_"):
-                    eff_id = msoAnimEffectFly
-                    direction = msoAnimDirectionRight
-                else:
-                    eff_id = msoAnimEffectFade
-
-                eff = seq.AddEffect(Shape=shp, effectId=eff_id, trigger=msoAnimTriggerWithPrevious)
-                if direction is not None:
+            seq = sld.TimeLine.MainSequence
+            delay = 0.0
+            for shp in sld.Shapes:
+                nm = str(shp.Name)
+                if nm.startswith("anim_wipe_"):
+                    eff = seq.AddEffect(shp, 22, 0, 2)
                     try:
-                        eff.EffectParameters.Direction = direction
+                        eff.EffectParameters.Direction = 2
                     except Exception:
                         pass
-                eff.Timing.Duration = 0.65
-                eff.Timing.TriggerDelayTime = min(0.60, a_idx * 0.12)
+                elif nm.startswith("anim_float_"):
+                    eff = seq.AddEffect(shp, 30, 0, 2)
+                elif nm.startswith("anim_fade_"):
+                    eff = seq.AddEffect(shp, 10, 0, 2)
+                else:
+                    continue
+                eff.Timing.TriggerDelayTime = round(delay, 2)
+                eff.Timing.Duration = 0.50
                 eff.Timing.SmoothEnd = True
-                eff.Timing.SmoothStart = False
+                delay = min(delay + 0.09, 0.54)
 
         pres.Save()
-        pres.Export(str(PREVIEW_DIR), "PNG", 1920, 1080)
-        print("Exported 1920x1080 PNG slides via PowerPoint COM.")
+        pres.SaveAs(str(OUT_PDF), 32)
+        raw_export = PREVIEW_DIR / "_raw_export"
+        raw_export.mkdir(parents=True, exist_ok=True)
+        pres.Export(str(raw_export), "PNG", 1920, 1080)
     finally:
         if pres is not None:
-            try:
-                pres.Close()
-            except Exception:
-                pass
-        if ppt is not None:
-            try:
-                ppt.Quit()
-            except Exception:
-                pass
-        time.sleep(0.8)
+            pres.Close()
+        ppt.Quit()
+        del pres
+        del ppt
+        gc.collect()
 
-    # Normalize Vietnamese/English Office export filenames to Slide1.PNG .. Slide14.PNG
-    for fpath in list(PREVIEW_DIR.iterdir()):
-        if fpath.is_file() and fpath.suffix.lower() == ".png":
-            m = re.search(r"(\d+)$", fpath.stem)
-            if m:
-                num = int(m.group(1))
-                target = PREVIEW_DIR / f"Slide{num}.PNG"
-                if fpath.resolve() != target.resolve():
-                    if target.exists():
-                        target.unlink()
-                    fpath.rename(target)
+    def _slide_index(p: Path) -> int:
+        m = re.search(r"(\d+)", p.stem)
+        return int(m.group(1)) if m else 999
 
-    exported = sorted(PREVIEW_DIR.glob("Slide*.PNG"), key=lambda p: int(re.search(r"(\d+)", p.stem).group(1)))
-    print(f"Normalized {len(exported)} preview PNGs in {PREVIEW_DIR}:")
-    for p in exported:
-        print(f"  - {p.name}")
+    raw_files = sorted(
+        {p.resolve() for p in (PREVIEW_DIR / "_raw_export").iterdir() if p.is_file() and p.suffix.lower() == ".png"},
+        key=_slide_index,
+    )
+    for p in raw_files:
+        num = _slide_index(p)
+        dst = PREVIEW_DIR / f"Slide{num}.PNG"
+        shutil.move(str(p), str(dst))
+    shutil.rmtree(PREVIEW_DIR / "_raw_export", ignore_errors=True)
+    exported = sorted(PREVIEW_DIR.glob("Slide*.PNG"), key=_slide_index)
+    print(f"[COM MORPH & EXPORT OK] Slides={len(exported)} -> {PREVIEW_DIR} | PPTX+PDF synced")
 
 
 if __name__ == "__main__":
-    build_deck()
-    apply_com_morph_animation_and_export()
+    w = build_deck()
+    apply_com_morph_and_export(w)
