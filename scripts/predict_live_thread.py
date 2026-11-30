@@ -2875,6 +2875,53 @@ def _bootstrap_polar_ci_95(
     return [round(lo, 4), round(hi, 4)]
 
 
+def compute_uncertainty_from_model(unc_model: SBiFAGAT | None, data: Any) -> dict[str, Any]:
+    """Run parallel beta-NLL uncertainty checkpoint without breaking primary model fields."""
+    if unc_model is None or not getattr(unc_model, "predict_uncertainty", False):
+        return {
+            "unc_model_available": False,
+            "unc_sigma_size": None,
+            "unc_sigma_polar": None,
+            "unc_confidence_score": None,
+            "confidence_band": None,
+        }
+    was_training = unc_model.training
+    unc_model.eval()
+    try:
+        with torch.no_grad():
+            out = unc_model(data)
+    finally:
+        unc_model.train(was_training)
+    if "size_logvar" not in out or "polar_logvar" not in out:
+        return {
+            "unc_model_available": False,
+            "unc_sigma_size": None,
+            "unc_sigma_polar": None,
+            "unc_confidence_score": None,
+            "confidence_band": None,
+        }
+    sigma_size = float(torch.exp(0.5 * out["size_logvar"]).view(-1)[0].item())
+    sigma_polar = float(torch.exp(0.5 * out["polar_logvar"]).view(-1)[0].item())
+    conf = (
+        float(out["confidence_score"].view(-1)[0].item())
+        if "confidence_score" in out
+        else float(math.exp(-sigma_polar / 0.15))
+    )
+    if sigma_size >= 0.40 or sigma_polar >= 0.042:
+        band = "Ca khó — nên xem tay"
+    elif sigma_size <= 0.33 and sigma_polar <= 0.040:
+        band = "Tin cậy cao"
+    else:
+        band = "Trung bình"
+    return {
+        "unc_model_available": True,
+        "unc_sigma_size": round(sigma_size, 4),
+        "unc_sigma_polar": round(sigma_polar, 4),
+        "unc_confidence_score": round(conf, 4),
+        "confidence_band": band,
+    }
+
+
 def predict_live_cascade(
     post: Mapping[str, Any],
     comments: Sequence[Mapping[str, Any]],
@@ -2892,6 +2939,7 @@ def predict_live_cascade(
     cross_encoder_ckpt: Path | None = None,
     preloaded_ce: tuple[DualHeadCrossEncoder, Any] | None = None,
     gnn_ckpt: Path | None = None,
+    unc_gnn_model: SBiFAGAT | None = None,
     node_backbone: str | None = None,
     lang: str = "vi",
     junk_mode: Literal["prune", "contract"] = "prune",
@@ -3291,6 +3339,11 @@ def predict_live_cascade(
             gnn_nodes=gnn_nodes,
             delays_gnn=delays_gnn,
         )
+        unc_info = (
+            compute_uncertainty_from_model(unc_gnn_model, data)
+            if (unc_gnn_model is not None and checkpoint_loaded)
+            else compute_uncertainty_from_model(None, data)
+        )
 
     behavior_counts = {lbl: 0 for lbl in _UNIFIED_BEHAVIOR_LABELS}
     for d in gnn_edge_details:
@@ -3534,6 +3587,11 @@ def predict_live_cascade(
         "note": calib_note,
         "confidence_score": conf_score,
         "uncertainty_available": uncertainty_available,
+        "unc_model_available": bool(unc_info.get("unc_model_available", False)),
+        "unc_sigma_size": unc_info.get("unc_sigma_size"),
+        "unc_sigma_polar": unc_info.get("unc_sigma_polar"),
+        "unc_confidence_score": unc_info.get("unc_confidence_score"),
+        "confidence_band": unc_info.get("confidence_band"),
         "low_signal_warning": bool(diag["low_signal_warning"].view(-1)[0].item()),
         "top_trigger_edges": diag["top_trigger_edges"],
         "flagged_hostile": [

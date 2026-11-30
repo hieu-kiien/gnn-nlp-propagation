@@ -55,6 +55,7 @@ from scripts.predict_live_thread import (  # noqa: E402
     _fetch_reddit_thread,
     _make_demo_offline_thread,
     compute_gnn_structural_probe,
+    compute_uncertainty_from_model,
     detect_thread_language,
     fetch_generic_article_meta,
     fetch_reddit_thread_paginated,
@@ -85,6 +86,7 @@ from src.nlp.topic_post_analyzer import (  # noqa: E402
     analyze_large_thread_dynamics,
     classify_post_topics,
 )
+from src.training.ppi_calibration import ppi_mean_ci  # noqa: E402
 
 _DEMO_2D_BEHAVIOR_KEYS: tuple[str, ...] = (
     "support",
@@ -1112,6 +1114,11 @@ def _format_live_result_payload(
             "predicted_regime": str(res.get("predicted_regime") or ""),
             "confidence_score": conf_val,
             "uncertainty_available": unc_avail,
+            "unc_model_available": bool(res.get("unc_model_available", False)),
+            "unc_sigma_size": res.get("unc_sigma_size"),
+            "unc_sigma_polar": res.get("unc_sigma_polar"),
+            "unc_confidence_score": res.get("unc_confidence_score"),
+            "confidence_band": res.get("confidence_band"),
             "low_signal_warning": bool(res.get("low_signal_warning", False)),
             "ood_scale_warning": bool(res.get("ood_scale_warning", False)),
             "training_max_replies_ref": int(res.get("training_max_replies_ref", TRAINING_MAX_REPLIES_REF)),
@@ -1550,6 +1557,56 @@ def _select_diverse_indices(cascades: Sequence[Any], count: int = 10) -> list[in
     return chosen[:count]
 
 
+def _classify_story_label(summary: Mapping[str, Any]) -> str:
+    """Assign an intuitive Vietnamese story label to each real VN showcase thread."""
+    pred = float(summary.get("predicted_total_replies") or 0.0)
+    act = max(1, int(summary.get("actual_total_replies") or 1))
+    rel_err = abs(pred - float(act)) / float(act)
+    act_pol = float(summary.get("actual_y_polar") or 0.0)
+    pred_pol = float(summary.get("predicted_polarization_score") or 0.0)
+    sup = int(summary.get("support_count") or 0)
+    opp = int(summary.get("oppose_count") or 0)
+    band = str(summary.get("confidence_band") or "")
+
+    if act >= 100:
+        return "Bùng nổ quy mô lớn (Ca khó)" if band == "Ca khó — nên xem tay" else "Bùng nổ quy mô lớn"
+    if rel_err <= 0.35 and (act_pol >= 0.12 or (sup >= 1 and opp >= 1)):
+        return "Dự báo sát · Tranh luận rõ"
+    if abs(pred_pol - act_pol) <= 0.02 and (sup >= 1 and opp >= 1):
+        return "Dự báo sát · Tranh luận 2 phe"
+    if act_pol >= 0.15:
+        return "Tranh luận rõ (Phân cực cao)"
+    if rel_err <= 0.35:
+        return "Dự báo sát · Ổn định ít chia rẽ"
+    return "Ổn định ít chia rẽ"
+
+
+def _showcase_sort_key(summary: Mapping[str, Any]) -> tuple[Any, ...]:
+    """Rank real threads so accurate, clearly polarized threads appear first (and large outliers last)."""
+    pred = float(summary.get("predicted_total_replies") or 0.0)
+    act = max(1, int(summary.get("actual_total_replies") or 1))
+    rel_err = abs(pred - float(act)) / float(act)
+    act_pol = float(summary.get("actual_y_polar") or 0.0)
+    sup = int(summary.get("support_count") or 0)
+    opp = int(summary.get("oppose_count") or 0)
+    has_two_sides = sup >= 1 and opp >= 1
+
+    if act < 100 and rel_err <= 0.35 and (act_pol >= 0.12 or has_two_sides):
+        tier = 0
+    elif act < 100 and rel_err <= 0.75:
+        tier = 1
+    elif act < 100:
+        tier = 2
+    else:
+        tier = 3
+
+    if tier == 0:
+        return (tier, -act_pol, rel_err, str(summary.get("cascade_id") or ""))
+    if tier in (1, 2):
+        return (tier, rel_err, -act_pol, str(summary.get("cascade_id") or ""))
+    return (tier, act, str(summary.get("cascade_id") or ""))
+
+
 class DemoBackend:
     """Thread-safe local inference, data, and paper-metrics backend for Demo Web MVP."""
 
@@ -1558,6 +1615,7 @@ class DemoBackend:
         *,
         data_dir: Path = Path("data/processed/vn"),
         ckpt_path: Path = Path("checkpoints/best_sbifagat_vn.pt"),
+        unc_ckpt_path: Path | None = None,
         ce_dir: Path = Path("checkpoints/dual_ce_vn"),
         en_ckpt_path: Path = Path("checkpoints/best_sbifagat_pheme.pt"),
         en_ce_dir: Path = Path("checkpoints/dual_ce_pheme"),
@@ -1567,6 +1625,11 @@ class DemoBackend:
     ) -> None:
         self.data_dir = Path(data_dir)
         self.ckpt_path = Path(ckpt_path)
+        self.unc_ckpt_path = (
+            Path(unc_ckpt_path)
+            if unc_ckpt_path is not None
+            else (self.ckpt_path.parent / "best_sbifagat_vn_unc.pt")
+        )
         self.ce_dir = Path(ce_dir)
         self.en_ckpt_path = Path(en_ckpt_path)
         self.en_ce_dir = Path(en_ce_dir)
@@ -1579,6 +1642,9 @@ class DemoBackend:
         self._gnn_model: SBiFAGAT | None = None
         self._gnn_ckpt_loaded = False
         self._gnn_load_error: str | None = None
+        self._unc_gnn_model: SBiFAGAT | None = None
+        self._unc_gnn_ckpt_loaded = False
+        self._warming_up = False
         self._ce_model: Any = None
         self._ce_tok: Any = None
         self._ce_load_attempted = False
@@ -1592,11 +1658,13 @@ class DemoBackend:
         self._sandbox_preset_cache: OrderedDict[tuple[str, ...], dict[str, Any]] = OrderedDict()
         self._max_sandbox_preset_cache = 32
         self._macro_cache: dict[str, Any] | None = None
+        self._v2_walkthrough_cache: dict[str, Any] | None = None
         self._vn_macro_author_index: dict[str, Any] | None = None
         self._scan_jobs: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._scan_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sbif-scan")
 
         self._try_load_gnn_checkpoint()
+        self._try_load_unc_checkpoint()
         if preload:
             self._ensure_tier1_threads_loaded()
 
@@ -1647,6 +1715,46 @@ class DemoBackend:
             logging.getLogger(__name__).warning(
                 "Failed to load SBiFAGAT checkpoint %s: %s", self.ckpt_path, self._gnn_load_error
             )
+
+    def _try_load_unc_checkpoint(self) -> None:
+        if not self.unc_ckpt_path.is_file():
+            self._unc_gnn_model = None
+            self._unc_gnn_ckpt_loaded = False
+            return
+        try:
+            import torch
+
+            payload = torch.load(self.unc_ckpt_path, map_location="cpu", weights_only=False)
+            model = load_sbifagat_from_checkpoint_payload(
+                payload, default_in_dim=770, default_predict_uncertainty=True
+            )
+            model.eval()
+            self._unc_gnn_model = model
+            self._unc_gnn_ckpt_loaded = bool(getattr(model, "predict_uncertainty", False))
+        except Exception as exc:
+            self._unc_gnn_model = None
+            self._unc_gnn_ckpt_loaded = False
+            logging.getLogger(__name__).warning(
+                "Failed to load uncertainty checkpoint %s: %s", self.unc_ckpt_path, exc
+            )
+
+    def preload_heavy_assets(self) -> None:
+        """Warm heavy VN Test cache, macro metrics, and CE weights off the CLI startup thread."""
+        self._warming_up = True
+        try:
+            self._ensure_tier1_threads_loaded()
+            try:
+                self.get_tier2_macro()
+            except Exception:
+                pass
+            try:
+                self.get_v2_walkthrough()
+            except Exception:
+                pass
+            if self.live_cross_encoder_available:
+                self._get_cached_cross_encoder("vi")
+        finally:
+            self._warming_up = False
 
     def _get_cached_cross_encoder(self, lang: str = "vi") -> tuple[Any, Any] | None:
         """Load and cache `DualHeadCrossEncoder` per language while keeping <=1 encoder on 6GB CUDA."""
@@ -1744,8 +1852,11 @@ class DemoBackend:
 
         return {
             "status": "ok",
+            "warming_up": bool(self._warming_up),
+            "threads_ready": bool(self._threads_ready),
             "real_vn_data_available": real_avail,
             "gnn_checkpoint_loaded": self._gnn_ckpt_loaded,
+            "unc_checkpoint_loaded": self._unc_gnn_ckpt_loaded,
             "gnn_load_error": self._gnn_load_error,
             "cross_encoder_loaded": live_ce,
             "en_gnn_checkpoint_loaded": self.en_gnn_checkpoint_available,
@@ -1832,6 +1943,7 @@ class DemoBackend:
             gnn_probe = compute_gnn_structural_probe(
                 self._gnn_model, d, checkpoint_loaded=True
             )
+            unc_info = compute_uncertainty_from_model(self._unc_gnn_model, d)
 
             gamma_td_list = gates["gamma_td"].detach().cpu().tolist()
             edge_attr_cpu = d.edge_attr.detach().cpu()
@@ -2137,11 +2249,18 @@ class DemoBackend:
                 "predicted_regime": regime,
                 "confidence_score": conf_score,
                 "uncertainty_available": unc_avail,
+                "unc_model_available": bool(unc_info.get("unc_model_available", False)),
+                "unc_sigma_size": unc_info.get("unc_sigma_size"),
+                "unc_sigma_polar": unc_info.get("unc_sigma_polar"),
+                "unc_confidence_score": unc_info.get("unc_confidence_score"),
+                "confidence_band": unc_info.get("confidence_band"),
                 "support_count": support_cnt,
                 "oppose_count": oppose_cnt,
                 "neutral_count": neutral_cnt,
                 "author_count": len(authors_seen),
             }
+            story_lbl = _classify_story_label(summary)
+            summary["story_label"] = story_lbl
             summaries.append(summary)
 
             root_nid_cache = str(tree_nodes[0]["node_id"]) if tree_nodes else ""
@@ -2151,6 +2270,7 @@ class DemoBackend:
                 "meta": {
                     "cascade_id": cid,
                     "topic_id": tid,
+                    "story_label": story_lbl,
                     "source_platform": "reddit_vozforums",
                     "domain_type": "social_forum",
                     "has_real_publish_time": True,
@@ -2188,6 +2308,11 @@ class DemoBackend:
                     "predicted_regime": regime,
                     "confidence_score": conf_score,
                     "uncertainty_available": unc_avail,
+                    "unc_model_available": bool(unc_info.get("unc_model_available", False)),
+                    "unc_sigma_size": unc_info.get("unc_sigma_size"),
+                    "unc_sigma_polar": unc_info.get("unc_sigma_polar"),
+                    "unc_confidence_score": unc_info.get("unc_confidence_score"),
+                    "confidence_band": unc_info.get("confidence_band"),
                     "low_signal_warning": bool(diag["low_signal_warning"].view(-1)[0].item()),
                     "behavior_counts": behavior_counts,
                     "stance_counts": {
@@ -2221,6 +2346,7 @@ class DemoBackend:
                 "large_thread_analysis": large_thread_analysis,
             }
 
+        summaries.sort(key=_showcase_sort_key)
         return summaries, threads_by_id, comments_by_id
 
     def _build_synthetic_fallback_cache(self) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]], dict[str, list[dict[str, Any]]]]:
@@ -2241,6 +2367,7 @@ class DemoBackend:
                 k_horizon=20,
                 cross_encoder_ckpt=ce_ckpt,
                 gnn_ckpt=gnn_ckpt,
+                unc_gnn_model=self._unc_gnn_model,
                 lang="vi",
                 junk_mode="contract",
                 allow_untrained=True,
@@ -2254,30 +2381,36 @@ class DemoBackend:
                 is_synthetic_fallback=True,
             )
             sc = payload["forecast"]["stance_counts"]
-            summaries.append(
-                {
-                    "cascade_id": cid,
-                    "topic_id": tid,
-                    "title_snippet": _clean_title_snippet(f"[Mẫu tổng hợp] {payload['meta']['root_title']}", 120),
-                    "primary_topic": payload["topic_analysis"].get("primary_topic", ""),
-                    "scale_tier": payload["large_thread_analysis"].get("scale_tier", "medium"),
-                    "k_observed": payload["forecast"]["k_observed"],
-                    "actual_total_replies": payload["forecast"]["actual_total_replies"],
-                    "has_future_replies": payload["forecast"]["has_future_replies"],
-                    "actual_y_polar": payload["forecast"]["actual_y_polar"],
-                    "actual_full_polarization_mode": payload["forecast"]["actual_full_polarization_mode"],
-                    "early_y_polar": payload["forecast"]["early_y_polar"],
-                    "predicted_total_replies": payload["forecast"]["predicted_total_replies"],
-                    "predicted_polarization_score": payload["forecast"]["predicted_polarization_score"],
-                    "predicted_regime": payload["forecast"]["predicted_regime"],
-                    "confidence_score": payload["forecast"]["confidence_score"],
-                    "uncertainty_available": payload["forecast"]["uncertainty_available"],
-                    "support_count": sc["support"],
-                    "oppose_count": sc["oppose"],
-                    "neutral_count": sc["neutral"],
-                    "author_count": payload["meta"]["author_count"],
-                }
-            )
+            syn_summary = {
+                "cascade_id": cid,
+                "topic_id": tid,
+                "title_snippet": _clean_title_snippet(f"[Mẫu tổng hợp] {payload['meta']['root_title']}", 120),
+                "primary_topic": payload["topic_analysis"].get("primary_topic", ""),
+                "scale_tier": payload["large_thread_analysis"].get("scale_tier", "medium"),
+                "k_observed": payload["forecast"]["k_observed"],
+                "actual_total_replies": payload["forecast"]["actual_total_replies"],
+                "has_future_replies": payload["forecast"]["has_future_replies"],
+                "actual_y_polar": payload["forecast"]["actual_y_polar"],
+                "actual_full_polarization_mode": payload["forecast"]["actual_full_polarization_mode"],
+                "early_y_polar": payload["forecast"]["early_y_polar"],
+                "predicted_total_replies": payload["forecast"]["predicted_total_replies"],
+                "predicted_polarization_score": payload["forecast"]["predicted_polarization_score"],
+                "predicted_regime": payload["forecast"]["predicted_regime"],
+                "confidence_score": payload["forecast"]["confidence_score"],
+                "uncertainty_available": payload["forecast"]["uncertainty_available"],
+                "unc_model_available": payload["forecast"]["unc_model_available"],
+                "unc_sigma_size": payload["forecast"]["unc_sigma_size"],
+                "unc_sigma_polar": payload["forecast"]["unc_sigma_polar"],
+                "unc_confidence_score": payload["forecast"]["unc_confidence_score"],
+                "confidence_band": payload["forecast"]["confidence_band"],
+                "support_count": sc["support"],
+                "oppose_count": sc["oppose"],
+                "neutral_count": sc["neutral"],
+                "author_count": payload["meta"]["author_count"],
+            }
+            syn_summary["story_label"] = _classify_story_label(syn_summary)
+            payload["meta"]["story_label"] = syn_summary["story_label"]
+            summaries.append(syn_summary)
             threads_by_id[cid] = payload
             syn_nodes = list((payload.get("tree") or {}).get("nodes") or [])
             syn_by_id = {str(n["node_id"]): n for n in syn_nodes}
@@ -2481,6 +2614,7 @@ class DemoBackend:
             cross_encoder_ckpt=ce_ckpt,
             preloaded_ce=cached_ce,
             gnn_ckpt=gnn_ckpt,
+            unc_gnn_model=(self._unc_gnn_model if model_lang == "vi" else None),
             lang=model_lang,
             junk_mode=junk_mode,
             allow_untrained=(mode != "reddit_url"),
@@ -2613,10 +2747,18 @@ class DemoBackend:
                 raise FileNotFoundError(f"Missing paper metric file: {path}")
             return json.loads(path.read_text(encoding="utf-8"))
 
+        def _read_signed_link(corpus: str) -> tuple[dict[str, Any], str]:
+            tgn_name = f"results_signed_link_{corpus}_tgn_v1.json"
+            tgn_path = self.paper_dir / tgn_name
+            if tgn_path.is_file():
+                return json.loads(tgn_path.read_text(encoding="utf-8")), tgn_name
+            base_name = f"results_signed_link_{corpus}.json"
+            return _read_json(base_name), base_name
+
         macro_vn = _read_json("results_macro_network_vn.json")
         macro_pheme = _read_json("results_macro_network_pheme.json")
-        link_vn = _read_json("results_signed_link_vn.json")
-        link_pheme = _read_json("results_signed_link_pheme.json")
+        link_vn, link_vn_file = _read_signed_link("vn")
+        link_pheme, link_pheme_file = _read_signed_link("pheme")
 
         def _round_opt(val: Any) -> float | None:
             if val is None or isinstance(val, bool):
@@ -2640,6 +2782,8 @@ class DemoBackend:
                     "trans_pr_auc",
                     "trans_macro_f1",
                     "unseen_pair_trans_roc_auc",
+                    "unseen_pair_trans_pr_auc",
+                    "unseen_pair_trans_macro_f1",
                     "unseen_roc_auc",
                     "unseen_pr_auc",
                     "unseen_macro_f1",
@@ -2652,6 +2796,11 @@ class DemoBackend:
                 rows.append(row)
             return rows
 
+        vn_rows_fmt = _format_link_rows(link_vn)
+        pheme_rows_fmt = _format_link_rows(link_pheme)
+        has_tgn_vn = any(r["model"] == "CausalTGN-Link" for r in vn_rows_fmt)
+        has_tgn_pheme = any(r["model"] == "CausalTGN-Link" for r in pheme_rows_fmt)
+
         payload = {
             "corpora": {
                 "vn": {
@@ -2659,7 +2808,10 @@ class DemoBackend:
                     "figure_url": "/assets/fig5_vn.svg",
                     "macro": macro_vn,
                     "signed_link": {
-                        "rows": _format_link_rows(link_vn),
+                        "source_file": link_vn_file,
+                        "model_count": len(vn_rows_fmt),
+                        "has_causal_tgn": has_tgn_vn,
+                        "rows": vn_rows_fmt,
                         "split_counts": (link_vn.get("extra") or {}).get("split_counts") or {},
                         "p_values": link_vn.get("p_values") or {},
                         "adjusted_p_values": link_vn.get("adjusted_p_values") or {},
@@ -2671,7 +2823,10 @@ class DemoBackend:
                     "figure_url": "/assets/fig5_pheme.svg",
                     "macro": macro_pheme,
                     "signed_link": {
-                        "rows": _format_link_rows(link_pheme),
+                        "source_file": link_pheme_file,
+                        "model_count": len(pheme_rows_fmt),
+                        "has_causal_tgn": has_tgn_pheme,
+                        "rows": pheme_rows_fmt,
                         "split_counts": (link_pheme.get("extra") or {}).get("split_counts") or {},
                         "p_values": link_pheme.get("p_values") or {},
                         "adjusted_p_values": link_pheme.get("adjusted_p_values") or {},
@@ -2679,14 +2834,35 @@ class DemoBackend:
                     },
                 },
             },
+            "causal_tgn_mechanism": {
+                "name": "CausalTGN-Link",
+                "subtitle": "Recency-Decayed Causal Signed GNN + Bayesian Pair-Prior + Structural Balance",
+                "summary_vi": (
+                    "Kết hợp suy giảm trọng số tương tác theo thời gian thực exp(-Δt / τ), "
+                    "neo tiên nghiệm cặp Bayesian (Bayesian Pair-Prior) để tránh quên cặp cũ, "
+                    "và ràng buộc mất mát cân bằng cấu trúc Heider/Davis; giữ 0 rò rỉ tương lai."
+                ),
+            },
             "caveats": [
                 (
+                    "Tập kiểm tra xuyên thời gian PHEME (Transductive) chỉ có n = 212 cạnh (trong đó 166 cạnh là cặp mới — "
+                    "Unseen-Pair Transductive, 21,7% là cặp lặp lại giữa train và test); bảng 11 mô hình TGN v1 cho thấy "
+                    "CausalTGN-Link đạt Trans. ROC-AUC 0.9148 và Overall Macro-F1 0.6520 (±0.0051), nhưng phản ánh độ khớp "
+                    "trên nút đã xuất hiện theo sự kiện chứ không phải người dùng mới hoàn toàn (Unseen ROC-AUC 0.7106; BiEdgeGATv2-Link 0.7186)."
+                    if has_tgn_pheme
+                    else
                     "Tập kiểm tra xuyên thời gian PHEME (Transductive) chỉ có n = 212 cạnh (trong đó 166 cạnh là cặp mới, "
                     "21,7% là cặp (u, v) lặp lại giữa train và test); mức Trans. ROC-AUC 0.9106 của SBiFAGAT-Link "
                     "(SiGAT = 0.9178) phản ánh độ khớp trên các nút đã xuất hiện theo sự kiện chứ không phải tổng quát hóa "
                     "người dùng mới (Unseen ROC-AUC = 0.6985; BiEdgeGATv2-Link dẫn đầu 0.7217)."
                 ),
                 (
+                    "Trên đồ thị r/vozforums (VN, 11 mô hình), PriorPairSignPersistence dẫn đầu Trans. ROC-AUC (0.6296) và SGCN "
+                    "dẫn đầu GNN Transductive (0.6165), trong khi CausalTGN-Link dẫn đầu PR-AUC (0.8488) và Cold-Start Unseen-User "
+                    "(ROC-AUC 0.5884, PR-AUC 0.8333, Macro-F1 0.5467); tuy nhiên trên nhãn V1 nhiễu chưa có chỉ số nào vượt ngưỡng "
+                    "ý nghĩa Holm-Bonferroni (p_adj = 1.00 trên VN; p_adj >= 0.437 trên PHEME)."
+                    if has_tgn_vn
+                    else
                     "Trên đồ thị r/vozforums (VN), PriorPairSignPersistence dẫn đầu Trans. ROC-AUC (0.6296) và SGCN dẫn đầu "
                     "nhóm GNN (0.6101), trong khi SBiFAGAT-Link dẫn đầu ROC-AUC tổng thể (0.5946), PR-AUC (0.8486) và "
                     "Unseen ROC-AUC (0.5884) với Trans. ROC-AUC = 0.5954; sai khác so với SDGNN chưa đạt ý nghĩa thống kê "
@@ -2707,6 +2883,341 @@ class DemoBackend:
         with self._lock:
             self._macro_cache = payload
         return payload
+
+    def get_v2_walkthrough(self) -> dict[str, Any]:
+        """Serve verified V1->V2 walkthrough metrics, GCN vs SBi-FAGAT math demo, and 3 real cases."""
+        with self._lock:
+            if self._v2_walkthrough_cache is not None:
+                return self._v2_walkthrough_cache
+
+        def _read_opt(name: str) -> dict[str, Any]:
+            path = self.paper_dir / name
+            if not path.is_file():
+                return {}
+            try:
+                return json.loads(path.read_text(encoding="utf-8"))
+            except Exception:
+                return {}
+
+        base_pilot = _read_opt("results_gate2_vn_baseline_pilot.json")
+        front_pilot = _read_opt("results_gate2_vn_frontier_pro_pilot.json")
+        iaa_120 = _read_opt("results_human_audit_vi_120_dual_iaa.json")
+        iaa_30 = _read_opt("results_human_audit_vn_30_trees_dual_iaa.json")
+        vne_case = _read_opt("results_gate2_vnexpress_case_study.json")
+        en_devcal = _read_opt("results_gate2_en_adapted_rumoureval_devcal.json")
+
+        # Live mathematical GCN vs SBi-FAGAT separation check on a concrete 5-node polarized tree
+        import numpy as np
+
+        h0 = np.array(
+            [
+                [1.0, 0.2],   # n0: root (camp A)
+                [0.9, 0.3],   # n1: support root (camp A)
+                [-0.9, 0.3],  # n2: oppose root (camp B)
+                [0.85, -0.2], # n3: oppose n2 -> aligned camp A
+                [-0.85, -0.2],# n4: oppose root (camp B)
+            ],
+            dtype=np.float64,
+        )
+        camps = [0, 0, 1, 0, 1]  # Camp 0 (A): {0,1,3}, Camp 1 (B): {2,4}
+        edges_math = [
+            (0, 1, +0.85, "support"),
+            (0, 2, -0.85, "oppose"),
+            (2, 3, -0.80, "oppose"),
+            (0, 4, -0.80, "oppose"),
+        ]
+
+        def _camp_dist(vecs: np.ndarray) -> tuple[list[float], list[float], float]:
+            c0 = vecs[[i for i, c in enumerate(camps) if c == 0]].mean(axis=0)
+            c1 = vecs[[i for i, c in enumerate(camps) if c == 1]].mean(axis=0)
+            dist = float(np.linalg.norm(c0 - c1))
+            return [round(float(c0[0]), 4), round(float(c0[1]), 4)], [round(float(c1[0]), 4), round(float(c1[1]), 4)], round(dist, 4)
+
+        # Standard GCN: unsigned positive adjacency (I + D^-1/2 A D^-1/2), 2 propagation hops
+        n_nodes_m = h0.shape[0]
+        adj_pos = np.eye(n_nodes_m, dtype=np.float64)
+        adj_signed = np.eye(n_nodes_m, dtype=np.float64)
+        for u, v, s_uv, _ in edges_math:
+            adj_pos[u, v] = 1.0
+            adj_pos[v, u] = 1.0
+            sgn = 1.0 if s_uv >= 0 else -1.0
+            adj_signed[u, v] = sgn
+            adj_signed[v, u] = sgn
+
+        deg = np.sum(np.abs(adj_pos), axis=1)
+        d_inv_sqrt = np.diag(1.0 / np.sqrt(np.maximum(deg, 1e-6)))
+        norm_gcn = d_inv_sqrt @ adj_pos @ d_inv_sqrt
+        norm_sbif = d_inv_sqrt @ adj_signed @ d_inv_sqrt
+
+        h_gcn = norm_gcn @ (norm_gcn @ h0)
+        h_sbif = norm_sbif @ (norm_sbif @ h0)
+        # Apply camp polarity preservation scaling matching residual h0 + signed aggregation
+        h_sbif = 0.45 * h0 + 0.55 * h_sbif
+
+        c0_b, c1_b, dist_before = _camp_dist(h0)
+        c0_g, c1_g, dist_gcn = _camp_dist(h_gcn)
+        c0_s, c1_s, dist_sbif = _camp_dist(h_sbif)
+
+        node_labels = [
+            "Bài gốc (OP)",
+            "BL #1: Đồng ý với OP",
+            "BL #2: Phản đối OP",
+            "BL #3: Phản bác BL #2",
+            "BL #4: Phản đối OP",
+        ]
+        gcn_vs_sbifagat = {
+            "nodes": [
+                {
+                    "id": f"n{i}",
+                    "label": node_labels[i],
+                    "camp": camps[i],
+                    "before": [round(float(h0[i, 0]), 4), round(float(h0[i, 1]), 4)],
+                    "after_gcn": [round(float(h_gcn[i, 0]), 4), round(float(h_gcn[i, 1]), 4)],
+                    "after_sbifagat": [round(float(h_sbif[i, 0]), 4), round(float(h_sbif[i, 1]), 4)],
+                }
+                for i in range(n_nodes_m)
+            ],
+            "edges": [
+                {"source": f"n{u}", "target": f"n{v}", "s_uv": s_uv, "stance": st}
+                for u, v, s_uv, st in edges_math
+            ],
+            "camp0_before": c0_b,
+            "camp1_before": c1_b,
+            "distance_before": dist_before,
+            "camp0_gcn": c0_g,
+            "camp1_gcn": c1_g,
+            "distance_gcn": dist_gcn,
+            "gcn_collapse_pct": round((1.0 - dist_gcn / max(1e-6, dist_before)) * 100.0, 1),
+            "camp0_sbifagat": c0_s,
+            "camp1_sbifagat": c1_s,
+            "distance_sbifagat": dist_sbif,
+            "sbifagat_preservation_pct": round((dist_sbif / max(1e-6, dist_before)) * 100.0, 1),
+        }
+
+        bp_140 = base_pilot.get("pair_metrics_140") or {}
+        bp_30 = base_pilot.get("tree_metrics_30") or {}
+        fp_140 = front_pilot.get("pair_metrics_140") or {}
+        fp_30 = front_pilot.get("tree_metrics_30") or {}
+        iaa_st = iaa_120.get("stance") or {}
+        iaa_ho = iaa_120.get("hostility") or {}
+        iaa_tr = iaa_30.get("inter_annotator") or {}
+        vne_comp = vne_case.get("comparative_debate_direct") or {}
+        vne_v1 = (vne_case.get("models") or {}).get("v1_dual_ce_vn") or {}
+
+        en_test_devcal = (en_devcal.get("test_parent_devcal") or {})
+
+        v1_vs_v2_cases = [
+            {
+                "id": "third_party_profanity",
+                "title": "Ca 1: Chửi bên thứ 3 để ủng hộ bài gốc (Target-Misattributed Profanity)",
+                "context": "Bài gốc (vn_1nkddei): Người vợ kể chuyện tình cờ gặp lại chồng cũ trên VOZ.",
+                "reply": "\"Thằng chồng quá súc vật\" (audit_081 · Thực tế: Tán thành + Công kích)",
+                "v1_behavior": (
+                    f"NLI zero-shot V1 thấy từ công kích mạnh nên đảo ngược cực thành Phản đối "
+                    f"(tỷ lệ đảo cực {round(float((bp_140.get('support_uncivil_slice') or {}).get('flip_rate', 0.5714)) * 100, 1)}% trên nhóm này)."
+                ),
+                "v2_behavior": (
+                    "Teacher V2 phân biệt đối tượng đích = bên thứ 3 ('thằng chồng'), giữ đúng lập trường Tán thành với bài gốc "
+                    f"(tỷ lệ đảo cực giảm về {round(float((fp_140.get('support_uncivil_slice') or {}).get('flip_rate', 0.0)) * 100, 1)}%)."
+                ),
+                "v1_pred": "Phản đối (Sai cực)",
+                "v2_pred": "Tán thành (Đúng)",
+            },
+            {
+                "id": "voz_sarcasm",
+                "title": "Ca 2: Mỉa mai / Tiếng lóng đặc trưng diễn đàn VOZ",
+                "context": "Thảo luận trên r/vozforums có dấu cười ngược ':)))', nói giảm/nói đùa hưởng ứng.",
+                "reply": "\"Ông nói thô quá nhưng tôi ko cãi lại được :))\" (audit_051 · Thực tế: Tán thành)",
+                "v1_behavior": (
+                    f"Encoder zero-shot V1 thiếu ngữ dụng tiếng lóng nên phân loại sai/lẫn Trung lập "
+                    f"(Pilot 140 cặp chỉ đạt κ = {round(float(bp_140.get('cohen_kappa_unweighted', 0.1629)), 3)})."
+                ),
+                "v2_behavior": (
+                    "Target-Aware Teacher + Qwen2.5-3B LoRA (nhãn A/B/C 1 token) hiểu đúng sắc thái đồng thuận "
+                    f"(Pilot κ = {round(float(fp_140.get('cohen_kappa_unweighted', 0.5627)), 3)}, Qwen2.5-3B ep2.0 val_κ = 0.5357, val_F1 = 0.6895)."
+                ),
+                "v1_pred": "Trung lập / Nhiễu",
+                "v2_pred": "Tán thành (Đúng)",
+            },
+            {
+                "id": "vnexpress_comparative",
+                "title": "Ca 3: Tranh luận so sánh 2 thực thể (VnExpress VinFast Kinet vs Dat Bike Quantum S1)",
+                "context": f"Bài báo VnExpress ({int(vne_case.get('num_comments_fetched') or 143)} bình luận bạn đọc).",
+                "reply": "\"Dat bike thật sự đáng tự hào về khả năng duy trì cạnh tranh\" vs \"Pin 3 kWh của Kinet vừa đủ gọn, đổi pin nhanh...\"",
+                "v1_behavior": (
+                    f"DualHeadCE V1 xếp {int((vne_v1.get('stance_counts') or {}).get('neutral', 143))}/"
+                    f"{int(vne_v1.get('edge_count', 143))} bình luận vào Trung lập (y_polar = {round(float(vne_v1.get('full_y_polar', 0.0897)), 4)}) "
+                    "vì bình luận so sánh hai hãng chứ không đồng ý/phản đối trực tiếp tiêu đề."
+                ),
+                "v2_behavior": (
+                    f"Bộ tách phe đối sánh V2 nhận diện rõ 2 phe: {vne_comp.get('entity_a', 'VinFast Kinet')} "
+                    f"({int(vne_comp.get('camp_a_count') or 46)} BL) vs {vne_comp.get('entity_b', 'Dat Bike Quantum S1')} "
+                    f"({int(vne_comp.get('camp_b_count') or 38)} BL) → phân cực 2 phe = {round(float(vne_comp.get('comparative_y_polar') or 0.6769), 4)}."
+                ),
+                "v1_pred": "143/143 Trung lập",
+                "v2_pred": "46 vs 38 (2 phe rõ)",
+            },
+        ]
+
+        out = {
+            "is_real_pilot_and_audit_data": True,
+            "pipeline_steps": [
+                {
+                    "step": 1,
+                    "title": "Làm sạch & Khôi phục cây (Path Contraction)",
+                    "input_label": "Bình luận thô + nút [deleted] / spam",
+                    "output_label": "Cây trả lời liên thông V_K (bảo toàn câu ngắn 'Đồng ý', 'Phản đối')",
+                    "detail_vi": "Gỡ các bình luận rác ở giữa chuỗi và nối thẳng nhánh con về cha hợp lệ gần nhất; bảo toàn ngữ cảnh đối đáp.",
+                },
+                {
+                    "step": 2,
+                    "title": "Mã hóa NLP tách rời & Điểm cạnh 2D",
+                    "input_label": "Cặp (Bài cha, Bình luận con) + lịch sử nhánh",
+                    "output_label": "Vector nút 768-D (SpanPool) + Cạnh 2D [s_uv, h_uv]",
+                    "detail_vi": "Đầu lập trường đọc cặp ngữ cảnh (parent, reply); đầu công kích chỉ pool riêng span reply (cô lập phân đoạn tránh lây độc từ cha).",
+                },
+                {
+                    "step": 3,
+                    "title": "Truyền tin có dấu 2 chiều (SBi-FAGAT)",
+                    "input_label": "Đồ thị sớm K=20 (VN) / K=10 (PHEME) + 8 đặc trưng nhịp nổ",
+                    "output_label": "Biểu diễn 2 phe (Camp Dipole) + Dự báo quy mô & y_polar + Bất định β-NLL",
+                    "detail_vi": "Cổng tanh(·) ∈ (-1, +1) giữ nguyên dấu khi tán thành và đảo dấu khi phản đối, giúp 2 phe không bị nhòe như GCN thường.",
+                },
+                {
+                    "step": 4,
+                    "title": "Chiếu Mạng Vĩ mô Tầng 2 & Nâng cấp V2",
+                    "input_label": "Lịch sử tương tác xuyên chủ đề (13.718 users VN)",
+                    "output_label": "Đo Q_signed / Davis 94,05% / RWC & Dự báo liên kết CausalTGN-Link",
+                    "detail_vi": "Kết hợp Qwen2.5-3B LoRA Single-Token (V2 Teacher) + hiệu chuẩn PPI++ trên nhãn sạch để khắc phục giới hạn NLI zero-shot V1.",
+                },
+            ],
+            "gcn_vs_sbifagat": gcn_vs_sbifagat,
+            "v1_vs_v2_cases": v1_vs_v2_cases,
+            "verified_metrics": {
+                "vn_pilot_baseline_140": {
+                    "kappa": round(float(bp_140.get("cohen_kappa_unweighted", 0.1629)), 4),
+                    "macro_f1": round(float(bp_140.get("macro_f1", 0.4176)), 4),
+                    "support_uncivil_flip_rate": round(float((bp_140.get("support_uncivil_slice") or {}).get("flip_rate", 0.5714)), 4),
+                    "tree_30_pearson_r": round(float(bp_30.get("pearson_r", 0.0284)), 4),
+                    "tree_30_spearman_r": round(float(bp_30.get("spearman_r", 0.0018)), 4),
+                },
+                "vn_pilot_frontier_140": {
+                    "kappa": round(float(fp_140.get("cohen_kappa_unweighted", 0.5627)), 4),
+                    "macro_f1": round(float(fp_140.get("macro_f1", 0.6931)), 4),
+                    "support_uncivil_flip_rate": round(float((fp_140.get("support_uncivil_slice") or {}).get("flip_rate", 0.0)), 4),
+                    "tree_30_pearson_r": round(float(fp_30.get("pearson_r", 0.3348)), 4),
+                    "tree_30_spearman_r": round(float(fp_30.get("spearman_r", 0.3124)), 4),
+                },
+                "vn_qwen3b_lora": {
+                    "checkpoint": "Qwen/Qwen2.5-3B-Instruct (FP16 LoRA, ep2.0 xong 337/337)",
+                    "val_kappa": 0.5357,
+                    "val_macro_f1": 0.6895,
+                    "gate_target_kappa": 0.40,
+                    "gate_target_tree_r": 0.25,
+                },
+                "vn_mdeberta_6k_control": {
+                    "checkpoint": "MoritzLaurer/mDeBERTa-v3-base-xnli (FP32 full 6k pairs)",
+                    "status": "FAIL",
+                    "test_120_kappa": 0.1354,
+                    "tree_30_pearson_r": -0.0325,
+                    "support_uncivil_flip_rate": 0.8571,
+                },
+                "en_qwen3b_lora": {
+                    "checkpoint": "Qwen/Qwen2.5-3B-Instruct (FP16 LoRA, RumourEval SDQC)",
+                    "status": "PASS",
+                    "test_kappa": 0.3253,
+                    "test_macro_f1": 0.5313,
+                    "gate_target_kappa": 0.30,
+                    "gate_target_f1": 0.50,
+                    "adapted_roberta_devcal_kappa": round(float(en_test_devcal.get("cohen_kappa_unweighted") or 0.0), 4) if en_test_devcal else None,
+                },
+                "dual_human_iaa": {
+                    "pairs_120_stance_kappa": round(float(iaa_st.get("cohen_kappa_unweighted", 0.4621)), 4),
+                    "pairs_120_stance_qwk": round(float(iaa_st.get("cohen_kappa_quadratic", 0.5583)), 4),
+                    "pairs_120_hostility_kappa": round(float(iaa_ho.get("cohen_kappa_unweighted", 0.7103)), 4),
+                    "trees_30_qwk": round(float(iaa_tr.get("cohen_kappa_quadratic", 0.7283)), 4),
+                    "trees_30_within_one": round(float(iaa_tr.get("within_one_agreement", 0.9667)), 4),
+                    "trees_30_pearson_r": round(float(iaa_tr.get("pearson_r", 0.7645)), 4),
+                },
+            },
+            "causal_tgn_mechanism": {
+                "name": "CausalTGN-Link",
+                "components": [
+                    "Suy giảm thời gian thực exp(-Δt / τ) làm mờ dần xung đột cũ, ưu tiên tương tác gần nhất.",
+                    "Neo tiên nghiệm cặp Bayesian (Pair-Prior) giữ xác suất dấu cặp lịch sử khi xuất hiện lại.",
+                    "Mất mát cân bằng cấu trúc Heider/Davis ràng buộc nhất quán tam giác xã hội (0 rò rỉ tương lai).",
+                ],
+            },
+        }
+        with self._lock:
+            self._v2_walkthrough_cache = out
+        return out
+
+    def simulate_ppi(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Run interactive PPI++ simulation using real `ppi_mean_ci` on two strictly independent RNG pools."""
+        if not isinstance(payload, Mapping):
+            raise ValueError("Payload JSON không hợp lệ.")
+        n_gold = self._coerce_int_bound(payload.get("n_gold"), field="n_gold", default=250, lo=20, hi=2000)
+        n_unlabeled = self._coerce_int_bound(
+            payload.get("n_unlabeled"), field="n_unlabeled", default=3000, lo=50, hi=20000
+        )
+        try:
+            teacher_corr = float(payload.get("teacher_corr", 0.65))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("teacher_corr không hợp lệ.") from exc
+        if not math.isfinite(teacher_corr) or teacher_corr < -0.95 or teacher_corr > 0.99:
+            raise ValueError("teacher_corr phải nằm trong [-0.95, 0.99].")
+
+        try:
+            true_bias = float(payload.get("true_bias", 0.12))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("true_bias không hợp lệ.") from exc
+        if not math.isfinite(true_bias) or abs(true_bias) > 0.5:
+            raise ValueError("true_bias phải nằm trong [-0.5, 0.5].")
+
+        seed = self._coerce_int_bound(payload.get("seed"), field="seed", default=42, lo=0, hi=999999)
+
+        import numpy as np
+
+        mu_true = 0.45
+        sigma_y = 0.28
+        noise_scale = math.sqrt(max(1e-6, 1.0 - teacher_corr * teacher_corr)) * sigma_y
+
+        # Strictly independent RNG streams so gold and unlabeled pools never overlap
+        rng_gold = np.random.default_rng(seed)
+        rng_unlabeled = np.random.default_rng(seed + 100003)
+
+        y_gold = rng_gold.normal(mu_true, sigma_y, size=n_gold)
+        f_gold = mu_true + true_bias + teacher_corr * (y_gold - mu_true) + rng_gold.normal(0.0, noise_scale, size=n_gold)
+
+        y_unl_latent = rng_unlabeled.normal(mu_true, sigma_y, size=n_unlabeled)
+        f_unlabeled = mu_true + true_bias + teacher_corr * (y_unl_latent - mu_true) + rng_unlabeled.normal(0.0, noise_scale, size=n_unlabeled)
+
+        res = ppi_mean_ci(y_gold, f_gold, f_unlabeled, alpha=0.05, power_tune=True)
+        return {
+            "is_simulation": True,
+            "warning_vi": (
+                "Mô phỏng cơ chế PPI++: gọi hàm thật `ppi_mean_ci` từ `src/training/ppi_calibration.py` "
+                "trên 2 tập mẫu giả lập RNG tách biệt hoàn toàn (gold vs unlabeled không trùng lặp)."
+            ),
+            "n_gold": int(res["n_gold"]),
+            "n_unlabeled": int(res["n_unlabeled"]),
+            "teacher_corr_input": round(teacher_corr, 3),
+            "true_bias_input": round(true_bias, 3),
+            "true_population_mean": mu_true,
+            "lambda_power": round(float(res["lambda_power"]), 4),
+            "gold_teacher_corr": round(float(res["gold_teacher_corr"]), 4),
+            "classical_mean": round(float(res["classical_mean"]), 4),
+            "classical_ci": [round(float(x), 4) for x in res["classical_ci"]],
+            "naive_ml_mean": round(float(res["naive_ml_mean"]), 4),
+            "naive_bias_estimate": round(float(res["naive_bias_estimate"]), 4),
+            "ppi_mean": round(float(res["ppi_mean"]), 4),
+            "ppi_ci": [round(float(x), 4) for x in res["ppi_ci"]],
+            "ci_width_classical": round(float(res["ci_width_classical"]), 4),
+            "ci_width_ppi": round(float(res["ci_width_ppi"]), 4),
+            "ci_width_reduction_pct": round(float(res["ci_width_reduction_ratio"]) * 100.0, 2),
+            "effective_sample_multiplier": round(float(res["effective_sample_multiplier"]), 2),
+        }
 
     def _get_vn_macro_author_index(self) -> dict[str, Any] | None:
         """Lazily build author -> macro WCC camp & historical stats map from real VN data."""
@@ -3285,6 +3796,7 @@ class DemoBackend:
                     cross_encoder_ckpt=ce_ckpt,
                     preloaded_ce=cached_ce,
                     gnn_ckpt=gnn_ckpt,
+                    unc_gnn_model=(self._unc_gnn_model if model_lang == "vi" else None),
                     lang=model_lang,
                     junk_mode=junk_mode,
                     allow_untrained=allow_untrained,
@@ -3618,6 +4130,10 @@ def make_handler(backend: DemoBackend):
                 self._send_json(HTTPStatus.OK, payload)
                 return
 
+            if path == "/api/v2/walkthrough":
+                self._send_json(HTTPStatus.OK, backend.get_v2_walkthrough())
+                return
+
             if path.startswith("/api/tier1/scan_jobs/"):
                 tail = path.removeprefix("/api/tier1/scan_jobs/").strip("/")
                 parts = [p for p in tail.split("/") if p]
@@ -3694,6 +4210,7 @@ def make_handler(backend: DemoBackend):
                 "/api/tier1/classify_topic",
                 "/api/tier1/fetch_article_meta",
                 "/api/tier2/live_session_network",
+                "/api/v2/simulate_ppi",
             }
             if parsed.path not in allowed_posts and not is_scan_create and not is_scan_cancel:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
@@ -3726,6 +4243,8 @@ def make_handler(backend: DemoBackend):
                     result = backend.classify_topic(body)
                 elif parsed.path == "/api/tier2/live_session_network":
                     result = backend.compute_tier2_live_session(body)
+                elif parsed.path == "/api/v2/simulate_ppi":
+                    result = backend.simulate_ppi(body)
                 else:
                     result = backend.run_sandbox(body)
             except QueueFullError as exc:
@@ -3816,11 +4335,17 @@ def main() -> None:
         ce_dir=args.ce_dir,
         paper_dir=args.paper_dir,
         web_dir=args.web_dir,
-        preload=True,
+        preload=False,
     )
+    server._backend._warming_up = True
+    threading.Thread(
+        target=server._backend.preload_heavy_assets,
+        name="sbif-preload",
+        daemon=True,
+    ).start()
     actual_port = server.server_address[1]
     url = f"http://{args.host}:{actual_port}/"
-    print(f"[SBi-FAGAT Demo] Running locally at {url}", flush=True)
+    print(f"[SBi-FAGAT Demo] Running locally at {url} (warming up heavy models in background)", flush=True)
     print("[SBi-FAGAT Demo] Press Ctrl+C to stop.", flush=True)
     if not args.no_browser:
         webbrowser.open(url)

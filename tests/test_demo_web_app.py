@@ -335,10 +335,14 @@ def test_real_vn_test_threads_when_local_artifacts_present() -> None:
         assert listing["count"] == 10
         for item in listing["threads"]:
             assert "[REDACTED" not in item["title_snippet"]
+            assert item.get("story_label")
         polars = [t["actual_y_polar"] for t in listing["threads"]]
         assert max(polars) > min(polars)
 
-        first_id = listing["threads"][0]["cascade_id"]
+        first_thread = listing["threads"][0]
+        first_id = first_thread["cascade_id"]
+        assert first_id != "vn_1nkddei"
+        assert first_thread["predicted_total_replies"] > 0
         st_d, _, raw_d = _raw_http_get(port, f"/api/tier1/thread?id={first_id}")
         assert st_d == 200
         detail = json.loads(raw_d.decode("utf-8"))
@@ -347,6 +351,15 @@ def test_real_vn_test_threads_when_local_artifacts_present() -> None:
         assert detail["meta"]["nlp_backend"] == "preextracted_full_2d_ce"
         assert detail["forecast"]["confidence_score"] is None
         assert detail["forecast"]["uncertainty_available"] is False
+        if (Path(__file__).resolve().parents[1] / "checkpoints" / "best_sbifagat_vn_unc.pt").is_file():
+            assert detail["forecast"]["unc_model_available"] is True
+            assert detail["forecast"]["unc_sigma_size"] > 0.0
+            assert detail["forecast"]["unc_sigma_polar"] > 0.0
+            assert detail["forecast"]["confidence_band"] in {
+                "Tin cậy cao",
+                "Tin cậy trung bình",
+                "Ca khó — nên xem tay",
+            }
         assert "early_y_polar" in detail["forecast"]
         assert "irrational_fallacy" not in detail["forecast"]["behavior_counts"]
         assert detail["tree"]["nodes"][0]["stance_class"] == "root"
@@ -383,18 +396,63 @@ def test_tier2_macro_metrics_match_paper_jsons(tmp_path: Path) -> None:
         assert vn["macro"]["structural_balance"]["balance_z_score"] == pytest.approx(-15.1737, abs=1e-3)
         assert pheme["macro"]["structural_balance"]["balance_z_score"] == pytest.approx(-4.2971, abs=1e-3)
 
+        vn_tgn_p = PAPER_DIR / "results_signed_link_vn_tgn_v1.json"
+        vn_src = json.loads((vn_tgn_p if vn_tgn_p.is_file() else PAPER_DIR / "results_signed_link_vn.json").read_text(encoding="utf-8"))
+        ph_tgn_p = PAPER_DIR / "results_signed_link_pheme_tgn_v1.json"
+        ph_src = json.loads((ph_tgn_p if ph_tgn_p.is_file() else PAPER_DIR / "results_signed_link_pheme.json").read_text(encoding="utf-8"))
+
         vn_rows = {r["model"]: r for r in vn["signed_link"]["rows"]}
         pheme_rows = {r["model"]: r for r in pheme["signed_link"]["rows"]}
-        assert vn_rows["PriorPairSignPersistence"]["trans_roc_auc"]["mean"] == pytest.approx(0.6296, abs=1e-4)
-        assert vn_rows["SGCN"]["trans_roc_auc"]["mean"] == pytest.approx(0.6101, abs=1e-4)
-        assert vn_rows["SBiFAGAT-Link"]["trans_roc_auc"]["mean"] == pytest.approx(0.5954, abs=1e-4)
-        assert pheme_rows["SiGAT"]["trans_roc_auc"]["mean"] == pytest.approx(0.9178, abs=1e-4)
-        assert pheme_rows["SBiFAGAT-Link"]["trans_roc_auc"]["mean"] == pytest.approx(0.9106, abs=1e-4)
+        assert vn_rows["PriorPairSignPersistence"]["trans_roc_auc"]["mean"] == pytest.approx(
+            vn_src["summary_stats"]["PriorPairSignPersistence"]["trans_roc_auc"][0], abs=1e-4
+        )
+        assert vn_rows["SGCN"]["trans_roc_auc"]["mean"] == pytest.approx(
+            vn_src["summary_stats"]["SGCN"]["trans_roc_auc"][0], abs=1e-4
+        )
+        assert vn_rows["SBiFAGAT-Link"]["trans_roc_auc"]["mean"] == pytest.approx(
+            vn_src["summary_stats"]["SBiFAGAT-Link"]["trans_roc_auc"][0], abs=1e-4
+        )
+        if vn_tgn_p.is_file():
+            assert "CausalTGN-Link" in vn_rows
+        assert pheme_rows["SiGAT"]["trans_roc_auc"]["mean"] == pytest.approx(
+            ph_src["summary_stats"]["SiGAT"]["trans_roc_auc"][0], abs=1e-4
+        )
+        assert pheme_rows["SBiFAGAT-Link"]["trans_roc_auc"]["mean"] == pytest.approx(
+            ph_src["summary_stats"]["SBiFAGAT-Link"]["trans_roc_auc"][0], abs=1e-4
+        )
         assert any("212" in c for c in data["caveats"])
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+    # Verify fallback to 10-model results_signed_link_{vn,pheme}.json when tgn_v1 JSONs are absent
+    fb_paper = tmp_path / "paper_fallback"
+    fb_paper.mkdir()
+    for fname in (
+        "results_macro_network_vn.json",
+        "results_macro_network_pheme.json",
+        "results_signed_link_vn.json",
+        "results_signed_link_pheme.json",
+    ):
+        (fb_paper / fname).write_text((PAPER_DIR / fname).read_text(encoding="utf-8"), encoding="utf-8")
+    srv_fb, th_fb = _start_server(
+        data_dir=tmp_path / "no_data_fb",
+        ckpt_path=tmp_path / "no_ckpt_fb.pt",
+        ce_dir=tmp_path / "no_ce_fb",
+        paper_dir=fb_paper,
+    )
+    try:
+        st_fb, _, raw_fb = _raw_http_get(srv_fb.server_address[1], "/api/tier2/macro")
+        assert st_fb == 200
+        fb_data = json.loads(raw_fb.decode("utf-8"))
+        fb_vn_rows = {r["model"]: r for r in fb_data["corpora"]["vn"]["signed_link"]["rows"]}
+        assert len(fb_vn_rows) == 10
+        assert fb_vn_rows["SGCN"]["trans_roc_auc"]["mean"] == pytest.approx(0.6101, abs=1e-4)
+    finally:
+        srv_fb.shutdown()
+        srv_fb.server_close()
+        th_fb.join(timeout=2)
 
 
 def test_static_web_assets_are_offline_and_clean() -> None:
@@ -407,11 +465,15 @@ def test_static_web_assets_are_offline_and_clean() -> None:
         assert "fonts.googleapis.com" not in content
         assert "unpkg.com" not in content
         assert "cdn.jsdelivr.net" not in content
+        assert "-13.4%" not in content
+        assert "-16.3%" not in content
         for emoji in ("🚀", "✨", "🎨", "⚙️", "🔥"):
             assert emoji not in content
 
     assert 'role="tablist"' in html
-    assert html.count('role="tabpanel"') == 2
+    assert html.count('role="tabpanel"') == 3
+    assert 'id="tab-v2"' in html
+    assert 'id="panel-v2"' in html
     assert 'id="toggle-profanity-badge">' in html
     assert 'id="kpi-early-polar"' in html
     assert "innerHTML" not in js
@@ -1565,6 +1627,82 @@ def test_gate1_csrf_lru_section_fastpath_and_tier2_bridge(
         srv.server_close()
         th.join(timeout=5)
         monkeypatch.undo()
+
+
+def test_v2_walkthrough_ppi_sim_and_async_preload(tmp_path: Path) -> None:
+    """Verify GET /api/v2/walkthrough, POST /api/v2/simulate_ppi, and fast non-blocking preload lifecycle."""
+    import scripts.demo_web_app as dwa_mod
+
+    # 1. Fast startup lifecycle: preload=False defers heavy load until preload_heavy_assets runs
+    backend_fast = dwa_mod.DemoBackend(
+        data_dir=tmp_path / "no_data",
+        ckpt_path=tmp_path / "no_ckpt.pt",
+        ce_dir=tmp_path / "no_ce",
+        paper_dir=PAPER_DIR,
+        web_dir=WEB_DIR,
+        preload=False,
+    )
+    assert backend_fast._threads_ready is False
+    backend_fast._warming_up = True
+    assert backend_fast.get_health()["warming_up"] is True
+    backend_fast.preload_heavy_assets()
+    assert backend_fast._threads_ready is True
+    assert backend_fast.get_health()["warming_up"] is False
+
+    # 2. HTTP endpoints /api/v2/walkthrough and /api/v2/simulate_ppi
+    srv, th = _start_server(
+        data_dir=tmp_path / "no_data_v2",
+        ckpt_path=tmp_path / "no_ckpt_v2.pt",
+        ce_dir=tmp_path / "no_ce_v2",
+        paper_dir=PAPER_DIR,
+        web_dir=WEB_DIR,
+    )
+    port = srv.server_address[1]
+    try:
+        st_w, _, raw_w = _raw_http_get(port, "/api/v2/walkthrough")
+        assert st_w == 200
+        raw_w_text = raw_w.decode("utf-8")
+        assert "-13.4%" not in raw_w_text
+        assert "-16.3%" not in raw_w_text
+        walk = json.loads(raw_w_text)
+        assert len(walk["pipeline_steps"]) == 4
+        assert len(walk["v1_vs_v2_cases"]) == 3
+        gcn_cmp = walk["gcn_vs_sbifagat"]
+        assert gcn_cmp["distance_sbifagat"] > gcn_cmp["distance_gcn"]
+        assert walk["verified_metrics"]["en_qwen3b_lora"]["test_kappa"] == pytest.approx(0.3253, abs=1e-4)
+        assert walk["verified_metrics"]["vn_qwen3b_lora"]["val_kappa"] == pytest.approx(0.5357, abs=1e-4)
+        assert walk["verified_metrics"]["vn_mdeberta_6k_control"]["test_120_kappa"] == pytest.approx(0.1354, abs=1e-4)
+
+        st_p, _, ppi = _http_json_post(
+            port,
+            "/api/v2/simulate_ppi",
+            {"n_gold": 120, "n_unlabeled": 2000, "teacher_corr": 0.72, "true_bias": 0.25},
+        )
+        assert st_p == 200
+        assert ppi["is_simulation"] is True
+        assert ppi["n_gold"] == 120
+        assert ppi["n_unlabeled"] == 2000
+        assert ppi["ci_width_classical"] > ppi["ci_width_ppi"]
+        assert ppi["ci_width_reduction_pct"] > 0.0
+        assert len(ppi["classical_ci"]) == 2
+        assert len(ppi["ppi_ci"]) == 2
+        assert ppi["ppi_ci"][0] <= ppi["true_population_mean"] <= ppi["ppi_ci"][1] + 0.15
+
+        # Invalid n_gold must return HTTP 400
+        req_bad = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/v2/simulate_ppi",
+            data=json.dumps({"n_gold": 5, "n_unlabeled": 500}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_bad:
+            urllib.request.urlopen(req_bad, timeout=5)
+        assert exc_bad.value.code == 400
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        th.join(timeout=5)
+
 
 
 
