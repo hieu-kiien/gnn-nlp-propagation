@@ -9,11 +9,12 @@ Tài liệu này hướng dẫn từng bước để **Vũ Ngọc Anh Thuyên** 
 Mở **PowerShell** hoặc **Git Bash** tại ổ đĩa còn trống ít nhất **5 GB** (ví dụ `D:\`):
 
 ```powershell
-git clone https://github.com/hieukien11706/Graph-Neural-Networks-and-Natural-Language-Processing-in-Modeling-Opinion-Polarization-and-Info.git 4_AI
+git clone https://github.com/hieu-kiien/gnn-nlp-propagation.git 4_AI
 cd 4_AI
-git checkout feat/v2-gate2-teacher-and-data
-git pull origin feat/v2-gate2-teacher-and-data
+git checkout main
+git pull origin main
 ```
+*(Ghi chú: Nhánh `main` đã đồng bộ đầy đủ với nhánh làm việc `feat/v2-gate2-teacher-and-data`.)*
 
 > [!NOTE]
 > Nhờ `git clone`, bạn **đã có sẵn** toàn bộ mã nguồn (`src/`, `scripts/`, `web_demo/`), toàn bộ bảng số liệu (`results/*.json`, `results/figures/`), và trọn bộ hồ sơ bảo vệ (`docs/defense_pack_v2/`). Bạn **KHÔNG** cần chép tay các thư mục đó.
@@ -110,10 +111,13 @@ python -m pip install --upgrade pip
 2. **Bấm `F5`** để trình chiếu toàn màn hình — không giảng ở chế độ Edit để các hiệu ứng **Morph** (`!!accent_spine`, `!!hero_tag`, `!!flow_card`) và **animation phân tầng** hoạt động mượt mà.
 3. **Kiểm tra Font chữ trên máy lạ:** Bộ slide chỉ dùng 3 font chuẩn có sẵn trên mọi máy Windows 10/11 (**`Cambria`**, **`Segoe UI`**, **`Bahnschrift`**). Nếu mang sang macOS hoặc máy thiếu font khiến xô chữ, mở sẵn thư mục dự phòng **`docs\defense_pack_v2\slides\preview_png\`** (`Slide1.PNG` đến `Slide14.PNG` chuẩn Full HD 1920×1080).
 
-### 4.2. Biên dịch Báo cáo Kỹ thuật LaTeX trên Overleaf
-1. Nén toàn bộ thư mục **`docs\defense_pack_v2\latex\`** (gồm `main.tex`, `references.bib`, `README_COMPILE.md` và thư mục `figures\`) thành tệp `defense_pack_v2_latex.zip`.
+### 4.2. Báo cáo Kỹ thuật PDF & Biên dịch LaTeX (Chuẩn SIC-AI-N05)
+> **Bản PDF in ấn sẵn:** Nhóm đã biên dịch hoàn chỉnh thành [`Group11_SIC_AI_N05_Report_V2.pdf`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/Group11_SIC_AI_N05_Report_V2.pdf) (kèm bản dự phòng [`BaoCao_SBiFAGAT_Nhom11_InAn.pdf`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/BaoCao_SBiFAGAT_Nhom11_InAn.pdf)), giữ nguyên trang bìa Samsung Innovation Campus, ảnh nhóm ở Chương 5 và bảng chấm điểm CA ở Chương 6.
+
+Nếu cần chỉnh sửa thêm bằng LaTeX trên Overleaf:
+1. Nén toàn bộ thư mục **`docs\defense_pack_v2\latex\`** (gồm `sicaireport.cls`, `main.tex`, `chapter01..06.tex`, `appendices.tex`, `references.bib` và thư mục `figures\`) thành tệp `.zip`.
 2. Truy cập [Overleaf](https://www.overleaf.com/) $\to$ **New Project $\to$ Upload Project** $\to$ tải tệp `.zip` lên.
-3. Ở góc trái trên bấm **Menu $\to$ Compiler**, đảm bảo đang chọn **`pdfLaTeX`** (mặc định của Overleaf).
+3. Ở góc trái trên bấm **Menu $\to$ Compiler**, chọn **`XeLaTeX`** (bắt buộc vì mẫu `sicaireport.cls` dùng `fontspec` + `biber`).
 4. Bấm **Recompile** để xuất tệp PDF báo cáo hoàn chỉnh.
 
 ---

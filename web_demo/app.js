@@ -2647,22 +2647,24 @@
       const pb = vm.vn_pilot_baseline_140 || {};
       const pf = vm.vn_pilot_frontier_140 || {};
       const vq = vm.vn_qwen3b_lora || {};
+      const md6 = vm.vn_mdeberta_6k_control || {};
       const eq = vm.en_qwen3b_lora || {};
       const iaa = vm.dual_human_iaa || {};
 
       const rows = [
         ["VN Pilot 140 cặp (Stance κ / Macro-F1)", `κ=${fmtNum(pb.kappa, 3)} · F1=${fmtNum(pb.macro_f1, 3)}`, `κ=${fmtNum(pf.kappa, 3)} · F1=${fmtNum(pf.macro_f1, 3)}`, "Target-Aware đạt κ ≥ 0.40 (PASS Pilot)"],
         ["Lỗi đảo cực 'chửi bên thứ 3 để ủng hộ'", `${fmtPct(pb.support_uncivil_flip_rate, 1)} bị lật thành Phản đối`, `${fmtPct(pf.support_uncivil_flip_rate, 1)} (0 ca đảo cực)`, "Xử lý triệt để lỗi Target-Misattribution"],
-        ["Tương quan cấp cây (30 cây VN Test)", `r=${fmtNum(pb.tree_30_pearson_r, 3)} · ρ=${fmtNum(pb.tree_30_spearman_r, 4)}`, `r=${fmtNum(pf.tree_30_pearson_r, 3)} · ρ=${fmtNum(pf.tree_30_spearman_r, 3)}`, "Tăng ~12× (Gate V2 mục tiêu r ≥ 0.25)"],
+        ["Tương quan cấp cây (30 cây VN Test)", `r=${fmtNum(pb.tree_30_pearson_r, 3)} · ρ=${fmtNum(pb.tree_30_spearman_r, 4)}`, `r=${fmtNum(vq.tree_30_pearson_r ?? pf.tree_30_pearson_r, 4)} (Qwen3B) · ρ=${fmtNum(vq.tree_30_spearman_r ?? pf.tree_30_spearman_r, 4)}`, "Vượt cổng 30 cây ≥0.25 (hơn Frontier 0.3348)"],
         ["EN RumourEval SDQC (Qwen2.5-3B LoRA)", "mDeBERTa V1: κ = -0.015", `Test κ=${fmtNum(eq.test_kappa, 4)} · F1=${fmtNum(eq.test_macro_f1, 4)}`, `PASS Gate EN (κ ≥ 0.30, F1 ≥ 0.50)`],
-        ["VN Qwen2.5-3B FP16 LoRA (Epoch 2.0 · 337/337)", "mDeBERTa V1: κ = 0.100", `val_κ = ${fmtNum(vq.val_kappa, 4)} · val_F1 = ${fmtNum(vq.val_macro_f1 || 0.6895, 4)}`, "Hoàn tất Epoch 2.0 (0 lỗi) · đang sang Cell 4/5"],
+        ["VN Qwen2.5-3B FP16 LoRA (6k · Cell 4)", "mDeBERTa V1: κ = 0.100", `Test120 κ=${fmtNum(vq.test_120_kappa, 4)} · F1=${fmtNum(vq.test_120_macro_f1, 4)} · flip ${fmtPct(vq.support_uncivil_flip_rate, 1)}`, "Đạt 79% trần IAA 0.462 · cứu 6/7 ca đảo cực"],
+        ["Đối chứng mDeBERTa-v3 279M (FP32 full 6k)", "mDeBERTa zero-shot: κ = 0.100", `Test120 κ=${fmtNum(md6.test_120_kappa ?? 0.1354, 4)} · 30 cây r=${fmtNum(md6.tree_30_pearson_r ?? -0.0325, 4)}`, `FAIL Gate (đảo cực ${fmtPct(md6.support_uncivil_flip_rate ?? 0.8571, 1)})`],
         ["Độ đồng thuận 2 người chấm (Dual-Human IAA)", "V1 ban đầu: 1 người duyệt nhãn bạc", `120 cặp QWK=${fmtNum(iaa.pairs_120_stance_qwk, 3)} · 30 cây QWK=${fmtNum(iaa.trees_30_qwk, 3)}`, `Hostility κ=${fmtNum(iaa.pairs_120_hostility_kappa, 3)} · 96.7% lệch ≤ 1 bậc`],
       ];
       for (const [k, v1, v2, st] of rows) {
         const tr = el("tr");
         tr.appendChild(el("th", { scope: "row" }, k));
         tr.appendChild(el("td", { className: "tabular" }, v1));
-        tr.appendChild(el("td", { className: "tabular cell-best" }, v2));
+        tr.appendChild(el("td", { className: String(st).startsWith("FAIL") ? "tabular" : "tabular cell-best" }, v2));
         tr.appendChild(el("td", {}, st));
         tbody.appendChild(tr);
       }

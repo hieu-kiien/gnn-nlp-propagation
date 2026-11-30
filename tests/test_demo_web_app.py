@@ -1670,7 +1670,9 @@ def test_v2_walkthrough_ppi_sim_and_async_preload(tmp_path: Path) -> None:
         gcn_cmp = walk["gcn_vs_sbifagat"]
         assert gcn_cmp["distance_sbifagat"] > gcn_cmp["distance_gcn"]
         assert walk["verified_metrics"]["en_qwen3b_lora"]["test_kappa"] == pytest.approx(0.3253, abs=1e-4)
-        assert walk["verified_metrics"]["vn_qwen3b_lora"]["val_kappa"] == pytest.approx(0.5357, abs=1e-4)
+        assert walk["verified_metrics"]["vn_qwen3b_lora"]["val_kappa"] == pytest.approx(0.5440, abs=1e-4)
+        assert walk["verified_metrics"]["vn_qwen3b_lora"]["test_120_kappa"] == pytest.approx(0.3640, abs=1e-4)
+        assert walk["verified_metrics"]["vn_qwen3b_lora"]["tree_30_pearson_r"] == pytest.approx(0.3500, abs=1e-4)
         assert walk["verified_metrics"]["vn_mdeberta_6k_control"]["test_120_kappa"] == pytest.approx(0.1354, abs=1e-4)
 
         st_p, _, ppi = _http_json_post(
