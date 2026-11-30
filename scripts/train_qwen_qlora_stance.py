@@ -1192,7 +1192,9 @@ class StanceV2Adapter:
                 str(root_texts[i]) if root_texts is not None else "",
                 str(parent_texts[i]),
                 str(reply_texts[i]),
-                len(str(parent_texts[i])) + len(str(reply_texts[i])),
+                (len(str(root_texts[i])) if root_texts is not None else 0)
+                + len(str(parent_texts[i]))
+                + len(str(reply_texts[i])),
             )
             for i in range(n)
         ]
