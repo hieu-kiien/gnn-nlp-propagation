@@ -726,8 +726,8 @@ def _build_training_model_and_tok(
         return model, tok, abc_ids, [0, 1, 2]
 
     model = AutoModelForSequenceClassification.from_pretrained(
-        model_name, num_labels=3, ignore_mismatched_sizes=True
-    ).to(device)
+        model_name, num_labels=3, ignore_mismatched_sizes=True, torch_dtype=torch.float32
+    ).float().to(device)
     remap = resolve_nli_label_remap(model.config)
     return model, tok, None, remap
 
@@ -987,6 +987,7 @@ def train_stance_v2_model(
             if hasattr(tok, "save_pretrained"):
                 tok.save_pretrained(out_path)
 
+    non_finite_streak = 0
     for epoch in range(1, n_epochs + 1):
         train_sampler.set_epoch(epoch)
         model.train()
@@ -1015,8 +1016,20 @@ def train_stance_v2_model(
                 loss_ce = F.cross_entropy(s_logits, t_lbl, weight=w_ce_t)
                 loss = 0.35 * loss_kl + 0.65 * loss_ce
 
+            loss_val = float(loss.item())
+            if not math.isfinite(loss_val):
+                non_finite_streak += 1
+                optimizer.zero_grad(set_to_none=True)
+                limit = 10 if use_scaler else 3
+                if non_finite_streak >= limit:
+                    raise FloatingPointError(
+                        f"Aborting {backend} training after {non_finite_streak} consecutive non-finite losses."
+                    )
+                continue
+            non_finite_streak = 0
+
             scaler.scale(loss / float(accum)).backward()
-            total_loss += float(loss.item()) * len(t_lbl)
+            total_loss += loss_val * len(t_lbl)
             seen_samples += len(t_lbl)
             if batch_idx % accum == 0 or batch_idx == n_batches:
                 scaler.unscale_(optimizer)
@@ -1146,7 +1159,9 @@ class StanceV2Adapter:
             self.label_remap = [0, 1, 2]
         else:
             self.abc_ids = None
-            self.model = AutoModelForSequenceClassification.from_pretrained(self.ckpt_dir).to(self.device)
+            self.model = AutoModelForSequenceClassification.from_pretrained(
+                self.ckpt_dir, torch_dtype=torch.float32
+            ).float().to(self.device)
             self.label_remap = list(self.meta.get("label_remap") or resolve_nli_label_remap(self.model.config))
         self.model.eval()
         self._remap_t = torch.tensor(self.label_remap, dtype=torch.long, device=self.device)

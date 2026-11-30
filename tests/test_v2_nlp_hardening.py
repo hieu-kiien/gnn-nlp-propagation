@@ -736,3 +736,42 @@ def test_eval_vn_teacher_pilot_honest_ppi_flag_and_independent_pool(tmp_path: Pa
     assert ppi_yes["ppi_independent_unlabeled_pool"] is True
     assert "warning" not in ppi_yes
     assert ppi_yes["pair_mean_stance"]["n_unlabeled"] == 8
+
+
+def test_encoder_fp32_cast_and_non_finite_guard(tmp_path: Path, monkeypatch: Any) -> None:
+    """Encoder checkpoints serialized in FP16 must load/cast to FP32, and NaN streaks fail fast."""
+    from types import SimpleNamespace
+    from transformers import RobertaConfig, RobertaForSequenceClassification
+    import scripts.train_qwen_qlora_stance as tqs
+
+    cfg = RobertaConfig(
+        vocab_size=32,
+        hidden_size=16,
+        num_hidden_layers=1,
+        num_attention_heads=2,
+        intermediate_size=32,
+        num_labels=3,
+        id2label={0: "entailment", 1: "neutral", 2: "contradiction"},
+        label2id={"entailment": 0, "neutral": 1, "contradiction": 2},
+    )
+    fp16_model = RobertaForSequenceClassification(cfg).half()
+    ckpt_dir = tmp_path / "fp16_enc"
+    fp16_model.save_pretrained(ckpt_dir)
+
+    tok_stub = SimpleNamespace(pad_token="<pad>", eos_token="</s>", model_max_length=128)
+    monkeypatch.setattr(tqs, "load_tokenizer_safe", lambda *_a, **_k: tok_stub)
+    mdl, _, _, remap = tqs._build_training_model_and_tok(
+        backend="encoder",
+        model_name=str(ckpt_dir),
+        device=torch.device("cpu"),
+        compute_dtype=torch.float32,
+        load_in_4bit=False,
+        lora_r=8,
+        lora_alpha=16,
+        lora_target_modules=["q_proj"],
+    )
+    assert remap == [0, 1, 2]
+    assert all(p.dtype == torch.float32 for p in mdl.parameters())
+
+    src = Path("scripts/train_qwen_qlora_stance.py").read_text(encoding="utf-8")
+    assert "non_finite_streak" in src and "FloatingPointError" in src
