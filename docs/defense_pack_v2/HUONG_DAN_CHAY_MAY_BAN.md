@@ -21,9 +21,21 @@ git pull origin main
 
 ---
 
-## Bước 2: Chép các Tệp Nặng KHÔNG có trên GitHub (Qua USB hoặc Google Drive)
+## Bước 2: Tải Trọng Số Chạy AI & Dữ Liệu Huấn Luyện (1 Lệnh Tự Động từ GitHub Releases)
 
-Do tệp `.gitignore` chặn đẩy trọng số mô hình và dữ liệu lớn lên Public GitHub (`checkpoints/`, `*.pt`, `*.parquet`), bạn **bắt buộc chép thủ công** các thư mục/tệp sau từ máy gốc của Hiếu Kiên sang đúng vị trí tương ứng bên trong thư mục `4_AI\`:
+Do GitHub chặn đẩy trực tiếp tệp > 100 MB vào Git commit (`dual_head_weights.pt` nặng 376–479 MB, `nlp_features.pt` nặng 290 MB), **toàn bộ trọng số AI và dữ liệu đã được gắn lên GitHub Releases** tại repo này. Sau khi `git clone`, máy bạn **chỉ cần chạy đúng 1 lệnh** (không cần chép USB nếu có Internet):
+
+```powershell
+# Tải gói VN + báo sống + en_debate (~705 MB):
+powershell -ExecutionPolicy Bypass -File scripts\download_demo_assets.ps1
+
+# Hoặc tải ĐẦY ĐỦ cả EN (Guardian/HN/PHEME) + Bộ dữ liệu train V2 (~1.57 GB):
+powershell -ExecutionPolicy Bypass -File scripts\download_demo_assets.ps1 -All
+```
+
+> Xem đầy đủ link tải thủ công và nguồn web công khai các bộ dữ liệu gốc (Arctic Shift Reddit, Figshare PHEME, HuggingFace UIT-ViHSD, Qwen/ViSoBERT) tại [`docs/DATA_AND_WEIGHTS.md`](file:///d:/1. LapTrinh/4_AI/docs/DATA_AND_WEIGHTS.md).
+
+Nếu chép offline qua USB/Drive (khi phòng thi mất mạng), đặt đúng cấu trúc thư mục bên dưới trong `4_AI\`:
 
 ### 2.1. Thư mục `checkpoints\` (Tổng ~905 MB bắt buộc cho Demo VN + EN)
 
