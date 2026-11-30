@@ -1,0 +1,102 @@
+% ==============================================================================
+% SAMSUNG INNOVATION CAMPUS - AI COURSE
+% CAPSTONE PROJECT FINAL REPORT
+% Compiler: XeLaTeX | Bibliography: Biber (IEEE style)
+% ==============================================================================
+
+\documentclass{sicaireport}
+
+\input{metadata}
+\input{preamble}
+
+\begin{document}
+
+% ------------------------------------------------------------------------------
+% 1. COVER PAGE & TITLE PAGE
+% ------------------------------------------------------------------------------
+\makecoverpage
+\maketitledetailpage
+
+% ------------------------------------------------------------------------------
+% 2. FRONT MATTER
+% ------------------------------------------------------------------------------
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+\renewcommand{\contentsname}{Content}
+\tableofcontents
+\clearpage
+
+\listoffigures
+\clearpage
+
+\listoftables
+\clearpage
+
+\chapter*{List of Abbreviations}
+\addcontentsline{toc}{chapter}{List of Abbreviations}
+\begin{table}[htbp]
+    \renewcommand{\arraystretch}{1.28}
+    \small
+    \begin{tabularx}{\textwidth}{p{3.4cm} X}
+        \toprule
+        \textbf{Abbreviation} & \textbf{Full Definition / Description} \\
+        \midrule
+        \textbf{AI / ML / DL}  & Artificial Intelligence / Machine Learning / Deep Learning \\
+        \textbf{AURC / E-AURC} & Area Under Risk--Coverage Curve / Excess AURC \\
+        \textbf{BFS / DAG}     & Breadth-First Search / Directed Acyclic Graph \\
+        \textbf{BCE / KL}      & Binary Cross-Entropy / Kullback--Leibler Divergence \\
+        \textbf{CE}            & Cross-Encoder (\texttt{DualHeadCrossEncoder}) \\
+        \textbf{EDA}           & Exploratory Data Analysis \\
+        \textbf{E2E}           & End-to-End Inference Pipeline \\
+        \textbf{FAGCN}         & Frequency-Adaptive Graph Convolutional Network \\
+        \textbf{GATv2 / GCN}   & Graph Attention Network v2 / Graph Convolutional Network \\
+        \textbf{GNN / Dir-GNN} & Graph Neural Network / Directed Graph Neural Network \\
+        \textbf{IAA}           & Inter-Annotator Agreement \\
+        \textbf{LOO}           & Leave-One-Event-Out Cross-Validation \\
+        \textbf{MSLE / RMSE}   & Mean Squared Logarithmic Error / Root Mean Squared Error \\
+        \textbf{MVP}           & Minimum Viable Product (Offline-First Web Demo) \\
+        \textbf{NLI / NLP}     & Natural Language Inference / Natural Language Processing \\
+        \textbf{NLL / $\beta$-NLL} & Negative Log-Likelihood / Beta-Weighted Heteroscedastic NLL \\
+        \textbf{PICP@90\%}     & Prediction Interval Coverage Probability at 90\% Nominal Level \\
+        \textbf{ROC-AUC / PR-AUC} & Area Under Receiver Operating Characteristic / Precision--Recall Curve \\
+        \textbf{RWC}           & Random Walk Controversy \\
+        \textbf{SBi-FAGAT}     & Stance-Guided Bidirectional Frequency-Adaptive Graph Attention Network \\
+        \textbf{SDGNN / SGCN / SiGAT} & Signed Directed GNN / Signed GCN / Signed Graph Attention Network \\
+        \textbf{SHA-256}       & Secure Hash Algorithm 256-bit (Salted Pseudonymization) \\
+        \textbf{SIC}           & Samsung Innovation Campus \\
+        \textbf{UMAP}          & Uniform Manifold Approximation and Projection \\
+        \textbf{UPFD}          & User Preference-aware Fake News Detection Benchmark \\
+        \textbf{VRAM}          & Video Random Access Memory \\
+        \textbf{WCC}           & Weakly Connected Component \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+\clearpage
+
+% ------------------------------------------------------------------------------
+% 3. MAIN MATTER
+% ------------------------------------------------------------------------------
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\input{chapter01}
+\input{chapter02}
+\input{chapter03}
+\input{chapter04}
+\input{chapter05}
+\input{chapter06}
+
+% ------------------------------------------------------------------------------
+% 4. BIBLIOGRAPHY (IEEE Reference Style via BibLaTeX/Biber)
+% ------------------------------------------------------------------------------
+\clearpage
+\printbibliography[heading=bibintoc,title={References}]
+
+% ------------------------------------------------------------------------------
+% 5. APPENDICES
+% ------------------------------------------------------------------------------
+\clearpage
+\input{appendices}
+
+\end{document}

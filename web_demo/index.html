@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SBi-FAGAT · Phân tích Tranh cãi &amp; Dự báo sớm Mạng xã hội</title>
+  <title>SBi-FAGAT · Phân tích Phân cực &amp; Lan truyền Mạng xã hội</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -14,35 +14,37 @@
       <div class="header-top">
         <div class="brand">
           <div class="brand-mark" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="5" r="2.2"></circle>
-              <circle cx="6" cy="18" r="2.2"></circle>
-              <circle cx="18" cy="18" r="2.2"></circle>
-              <path d="M10.8 6.9L7.1 16.1"></path>
-              <path d="M13.2 6.9L16.9 16.1"></path>
+              <circle cx="5.5" cy="18" r="2.2"></circle>
+              <circle cx="18.5" cy="18" r="2.2"></circle>
+              <path d="M10.7 6.9 6.6 16"></path>
+              <path d="M13.3 6.9 17.4 16"></path>
+              <path d="M7.7 18h8.6" stroke-dasharray="2.5 2.5"></path>
             </svg>
           </div>
-          <div>
+          <div class="brand-copy">
             <h1>SBi-FAGAT</h1>
-            <p class="subtitle">Phân tích tranh cãi &amp; dự báo sớm bình luận mạng xã hội</p>
+            <p class="subtitle">Mô hình hóa Phân cực Quan điểm &amp; Dự báo sớm Lan truyền (2 Tầng)</p>
           </div>
         </div>
 
-        <div class="health-strip" role="status" aria-live="polite">
-          <span class="status-dot" id="health-dot"></span>
-          <span id="health-text">Đang tải...</span>
-        </div>
-      </div>
-
-      <nav class="tablist-row" aria-label="Chế độ xem chính">
-        <div class="tablist" role="tablist" aria-label="Phân tầng hệ thống">
+        <nav class="tablist" role="tablist" aria-label="Phân tầng hệ thống">
           <button
             type="button"
             role="tab"
             id="tab-tier1"
             aria-selected="true"
             tabindex="0">
-            Phân tích Bài viết
+            <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v6"></path>
+              <circle cx="12" cy="11" r="2"></circle>
+              <path d="M10.5 12.5 6 18"></path>
+              <path d="M13.5 12.5 18 18"></path>
+              <circle cx="5" cy="19" r="2"></circle>
+              <circle cx="19" cy="19" r="2"></circle>
+            </svg>
+            <span>1. Phân tích Bài viết</span>
           </button>
           <button
             type="button"
@@ -50,10 +52,36 @@
             id="tab-tier2"
             aria-selected="false"
             tabindex="-1">
-            Bản đồ Cộng đồng
+            <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="6" cy="7" r="2.5"></circle>
+              <circle cx="18" cy="7" r="2.5"></circle>
+              <circle cx="6" cy="17" r="2.5"></circle>
+              <circle cx="18" cy="17" r="2.5"></circle>
+              <path d="M8.5 7h7"></path>
+              <path d="M8.5 17h7"></path>
+              <path d="M7.8 8.8 16.2 15.2"></path>
+            </svg>
+            <span>2. Bản đồ Cộng đồng</span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-v2"
+            aria-selected="false"
+            tabindex="-1">
+            <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 17l5-5 4 3 7-8"></path>
+              <path d="M16 7h4v4"></path>
+            </svg>
+            <span>3. Cơ chế &amp; Nâng cấp V2</span>
+          </button>
+        </nav>
+
+        <div class="health-strip" role="status" aria-live="polite">
+          <span class="status-dot" id="health-dot" data-ready="warn"></span>
+          <span id="health-text">Đang nạp mô hình...</span>
         </div>
-      </nav>
+      </div>
     </header>
 
     <main id="main-content">
@@ -64,20 +92,41 @@
       <div id="panel-tier1" role="tabpanel" aria-labelledby="tab-tier1" tabindex="0">
         <div class="panel-body">
 
-          <!-- REGION 1: MINIMALIST INPUT -->
-          <section class="card hero-input-card" aria-label="Nhập bài viết cần phân tích">
-            <div class="mode-row">
+          <!-- COMPACT 1-ROW CONTROL BAR -->
+          <section class="card hero-input-card" aria-label="Chọn bài viết hoặc dán liên kết">
+            <div class="toolbar-top-row">
               <div class="segmented-group" role="group" aria-label="Chọn nguồn dữ liệu">
-                <button type="button" id="mode-sandbox-btn" class="seg-btn" aria-pressed="true">
-                  Dán link bài viết
+                <button type="button" id="mode-real-btn" class="seg-btn" aria-pressed="true">
+                  10 bài kiểm chứng thật
                 </button>
-                <button type="button" id="mode-real-btn" class="seg-btn" aria-pressed="false">
-                  10 bài thật (nhiều bình luận)
+                <button type="button" id="mode-sandbox-btn" class="seg-btn" aria-pressed="false">
+                  Dán link / Văn bản
                 </button>
+              </div>
+
+              <div class="provenance-badges">
+                <span class="badge-provenance badge-real" id="tab1-provenance-badge">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 6 9 17l-5-5"></path>
+                  </svg>
+                  <span>AI chạy thật V1 + β-NLL</span>
+                </span>
+                <span class="pill tabular" id="unc-model-pill" hidden>β-NLL: Đang kiểm tra</span>
               </div>
             </div>
 
-            <div id="sandbox-controls-block" class="sandbox-block">
+            <div id="real-selector-block" class="real-selector-block">
+              <div class="real-select-row">
+                <label for="thread-select" class="hero-field-label">
+                  Bài mẫu thật (<span id="thread-count-label">10</span> bài Test VN đối chứng sớm K=20):
+                </label>
+                <select id="thread-select" class="select-control real-select-control">
+                  <option value="">Đang nạp danh sách 10 bài kiểm chứng thật...</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="sandbox-controls-block" class="sandbox-block" hidden>
               <form id="sandbox-form" class="unified-form">
                 <div class="link-hero-row">
                   <input
@@ -85,8 +134,11 @@
                     type="text"
                     class="text-input link-hero-input"
                     aria-label="Dán link báo Việt Nam (VnExpress, Dân Trí, Tuổi Trẻ), báo quốc tế (The Guardian, Hacker News, VnExpress EN) hoặc Reddit"
-                    placeholder="Dán link báo Việt Nam (VnExpress, Dân Trí, Tuổi Trẻ), báo quốc tế (The Guardian, Hacker News, VnExpress EN) hoặc Reddit...">
+                    placeholder="Dán link VnExpress, Dân Trí, Tuổi Trẻ, The Guardian, Hacker News hoặc Reddit...">
                   <button type="submit" id="btn-run-custom" class="btn-primary btn-hero">Phân tích</button>
+                  <button type="button" id="btn-quick-vnexpress" class="btn-outline btn-sm" title="Thử nhanh bài báo VnExpress VinFast vs Dat Bike">
+                    Thử nhanh: VnExpress VinFast vs Dat Bike
+                  </button>
                 </div>
 
                 <div id="social-url-guide" class="social-guide-box" role="status" hidden>
@@ -100,7 +152,7 @@
                 </div>
 
                 <details id="paste-drawer" class="inline-alt-drawer">
-                  <summary class="inline-alt-summary">Hoặc dán trực tiếp nội dung / dựng cây trả lời / tải tệp (.json, .txt)</summary>
+                  <summary class="inline-alt-summary">Hoặc dán trực tiếp văn bản / dựng cây trả lời / tải tệp (.json, .txt)</summary>
                   <div class="inline-alt-body">
                     <div class="reply-builder-row" aria-label="Thêm nhanh bình luận theo nhánh">
                       <select id="rb-parent-select" class="select-control rb-select" aria-label="Chọn bình luận được trả lời">
@@ -143,135 +195,16 @@
                 <div id="mega-progress-meta" class="field-hint tabular"></div>
               </div>
             </div>
-
-            <div id="real-selector-block" class="real-selector-block" hidden>
-              <label for="thread-select" class="hero-field-label">
-                Chọn bài mẫu thật (<span id="thread-count-label">10</span> bài đã có kết quả cuối kỳ để đối chứng dự báo sớm)
-              </label>
-              <select id="thread-select" class="select-control"></select>
-            </div>
-
-            <!-- Collapsed Technical & Examiner Controls -->
-            <details id="advanced-drawer" class="advanced-drawer">
-              <summary class="advanced-summary">Tùy chọn nâng cao &amp; Thông số Hội đồng</summary>
-              <div class="advanced-body">
-                <div class="adv-grid-2">
-                  <div class="field-stack">
-                    <label for="sb-title" class="field-label">Tiêu đề bài gốc (tùy chọn)</label>
-                    <input id="sb-title" type="text" class="text-input" placeholder="Để trống nếu tự tách từ dòng đầu">
-                  </div>
-                  <div class="field-stack">
-                    <label for="sb-root-text" class="field-label">Nội dung bài gốc (tùy chọn)</label>
-                    <input id="sb-root-text" type="text" class="text-input" placeholder="Để trống nếu đã dán chung ở trên">
-                  </div>
-                </div>
-
-                <div class="sandbox-fieldsets">
-                  <fieldset class="junk-mode-fieldset">
-                    <legend class="field-label">Xử lý bình luận rác</legend>
-                    <div class="radio-inline-group">
-                      <label class="radio-inline">
-                        <input type="radio" name="junk_mode" id="junk-contract" value="contract" checked>
-                        <span>Xóa rác &amp; nối lại nhánh (Path Contraction)</span>
-                      </label>
-                      <label class="radio-inline">
-                        <input type="radio" name="junk_mode" id="junk-prune" value="prune">
-                        <span>Cắt bỏ kèm nhánh con (Prune)</span>
-                      </label>
-                    </div>
-                  </fieldset>
-
-                  <fieldset class="junk-mode-fieldset">
-                    <legend class="field-label">Cửa sổ phân tích</legend>
-                    <div class="radio-inline-group">
-                      <label class="radio-inline">
-                        <input type="radio" name="analysis_mode" id="analysis-early" value="early" checked>
-                        <span>Dự báo sớm (20 BL đầu)</span>
-                      </label>
-                      <label class="radio-inline">
-                        <input type="radio" name="analysis_mode" id="analysis-full" value="full">
-                        <span>Đọc toàn chuỗi (tối đa 500 BL)</span>
-                      </label>
-                    </div>
-                  </fieldset>
-                </div>
-
-                <div class="preset-actions">
-                  <span class="field-label">Mẫu kiểm thử:</span>
-                  <button type="button" id="btn-preset-large" class="btn-outline btn-sm">Mẫu 42 BL (AI)</button>
-                  <button type="button" id="btn-preset-1" class="btn-outline btn-sm">Mẫu 1: Camera AI</button>
-                  <button type="button" id="btn-preset-2" class="btn-outline btn-sm">Mẫu 2: Văn phòng 5 ngày</button>
-                </div>
-
-                <div id="mega-scan-panel" class="mega-scan-panel">
-                  <div class="mega-controls-row">
-                    <div class="field-stack mega-select-wrap">
-                      <label for="mega-max-comments" class="field-label">Trần số bình luận</label>
-                      <select id="mega-max-comments" class="select-control">
-                        <option value="500">500 bình luận</option>
-                        <option value="2000" selected>2.000 bình luận</option>
-                        <option value="5000">5.000 bình luận</option>
-                        <option value="10000">10.000 bình luận</option>
-                      </select>
-                    </div>
-                    <fieldset class="junk-mode-fieldset">
-                      <legend class="field-label">Chiến lược quét bài lớn</legend>
-                      <div class="radio-inline-group">
-                        <label class="radio-inline">
-                          <input type="radio" name="mega_strategy" id="mega-strat-stratified" value="stratified" checked>
-                          <span>Phân tầng nhanh (600 mẫu + CI 95%)</span>
-                        </label>
-                        <label class="radio-inline">
-                          <input type="radio" name="mega_strategy" id="mega-strat-full" value="full">
-                          <span>Quét sâu toàn bộ 100%</span>
-                        </label>
-                      </div>
-                    </fieldset>
-                    <div class="mega-actions-row">
-                      <button type="button" id="btn-mega-run" class="btn-outline btn-sm">Chạy Job nền</button>
-                      <button type="button" id="btn-mega-stress" class="btn-outline btn-sm">Kiểm tải Stress (2k–10k)</button>
-                    </div>
-                  </div>
-                </div>
-
-                <form id="topic-reclassify-form" class="topic-custom-form">
-                  <label for="sb-custom-topics" class="field-label">Tùy chỉnh danh sách chủ đề (ngăn cách dấu phẩy)</label>
-                  <div class="topic-input-row">
-                    <input id="sb-custom-topics" type="text" class="text-input" placeholder="Ví dụ: Giao thông, Luật pháp, Đời sống">
-                    <button type="submit" id="btn-reclassify-topic" class="btn-outline btn-sm">Phân loại lại</button>
-                  </div>
-                </form>
-
-                <div class="adv-tech-grid">
-                  <span><span id="adv-early-k-label">Phân cực sớm (K=20):</span> <strong id="kpi-early-polar" class="tabular">—</strong></span>
-                  <span>Dự báo cuối kỳ: <strong id="kpi-pred-polar" class="tabular">—</strong></span>
-                  <span>Thực tế sau đó: <strong id="kpi-actual-polar" class="tabular">—</strong></span>
-                  <span>Trạng thái: <strong id="kpi-regime">—</strong></span>
-                  <span>Cửa sổ: <strong id="kpi-k-obs" class="tabular">—</strong></span>
-                  <span>β-NLL: <strong id="kpi-confidence" class="tabular">—</strong></span>
-                </div>
-
-                <div id="topic-secondary-line" class="field-hint">Chưa có chủ đề phụ.</div>
-                <ul id="topic-bars-list" class="topic-bars-list"></ul>
-
-                <div class="honesty-banner" id="honesty-banner" role="status">
-                  <div id="honesty-text">Đang kiểm tra nguồn trọng số AI...</div>
-                </div>
-
-                <div class="meta-pills">
-                  <span class="pill tabular" id="pill-nlp-backend">nlp: —</span>
-                  <span class="pill tabular" id="pill-cascade-id">id: —</span>
-                  <span class="pill tabular" id="topic-backend-pill">topic: —</span>
-                </div>
-              </div>
-            </details>
           </section>
 
-          <!-- REGION 2: CLEAN RESULTS -->
+          <!-- POST CONTEXT HEADER -->
           <section class="card post-context-bar" aria-label="Bài viết đang phân tích">
             <div class="post-context-top">
               <div class="post-context-head">
-                <h2 id="root-title-display" class="post-title-main">—</h2>
+                <div class="post-title-row">
+                  <h2 id="root-title-display" class="post-title-main">Đang nạp bài kiểm chứng mặc định...</h2>
+                  <span class="badge-tag badge-neutral" id="story-label-badge" hidden>—</span>
+                </div>
                 <p id="root-text-display" class="root-preview-text">—</p>
               </div>
               <div class="post-context-badges">
@@ -283,7 +216,8 @@
             </div>
           </section>
 
-          <section class="verdict-grid" aria-label="Kết luận nhanh">
+          <!-- 3 PLAIN-VIETNAMESE VERDICT CARDS -->
+          <section class="verdict-grid" aria-label="Ba kết luận chính">
             <article class="card verdict-card">
               <div class="verdict-card-head">
                 <h2 class="kpi-label" id="verdict-polar-label">Mức độ chia rẽ 2 phe</h2>
@@ -291,35 +225,28 @@
               </div>
               <div class="verdict-big-row">
                 <span class="verdict-big-num tabular" id="verdict-polar-100">—</span>
-                <span class="verdict-unit" id="verdict-polar-unit">điểm</span>
+                <span class="verdict-unit" id="verdict-polar-unit">/ 100 điểm chia rẽ</span>
               </div>
               <div class="polar-meter-track" aria-hidden="true">
                 <div class="polar-meter-fill" id="verdict-polar-meter"></div>
               </div>
-              <div class="kpi-sub" id="verdict-polar-sub">—</div>
-              <details class="inline-help-tip">
-                <summary>Giải thích chỉ số này &amp; mốc Top 10% (Q90)</summary>
-                <p class="inline-help-body">
-                  Thang <code>[0–1]</code> quy chiếu lập trường mọi bình luận về bài gốc (nên phản bác một phản bác được tính đảo chiều) rồi đo độ phân tán và cân bằng hai phe, ngoài thực tế hiếm khi vượt <code>0.30</code>.
-                  Mốc tham chiếu chuẩn: tập Việt Nam đạt <code>Q90 = 0.150</code> (Q50 = 0.093, Q75 = 0.120); tập quốc tế Twitter PHEME đạt <code>Q90 = 0.134</code> (Q50 = 0.064, Q75 = 0.097).
-                </p>
-              </details>
+              <div class="kpi-sub" id="verdict-polar-sub">Thang 0–100 chuẩn hóa (mốc Top 10% = 15/100)</div>
             </article>
 
             <article class="card verdict-card">
               <div class="verdict-card-head">
-                <h2 class="kpi-label" id="verdict-forecast-label">Dự báo quy mô (từ 20 BL đầu)</h2>
+                <h2 class="kpi-label" id="verdict-forecast-label">Dự báo quy mô (20 BL đầu)</h2>
                 <span class="badge-tag badge-neutral" id="forecast-proof-badge">—</span>
               </div>
               <div class="forecast-compare-row">
                 <div class="fc-box">
                   <span class="fc-box-lbl" id="kpi-pred-label">AI dự báo</span>
-                  <div class="fc-box-val tabular"><span id="kpi-pred-replies">—</span> <small>bình luận</small></div>
+                  <div class="fc-box-val tabular"><span id="kpi-pred-replies">—</span> <small>BL</small></div>
                 </div>
                 <div class="fc-vs" aria-hidden="true">vs</div>
                 <div class="fc-box">
                   <span class="fc-box-lbl" id="kpi-actual-label">Thực tế</span>
-                  <div class="fc-box-val tabular"><span id="kpi-actual-replies">—</span> <small>bình luận</small></div>
+                  <div class="fc-box-val tabular"><span id="kpi-actual-replies">—</span> <small>BL</small></div>
                 </div>
               </div>
               <p class="kpi-sub" id="forecast-explain-note" hidden></p>
@@ -328,7 +255,11 @@
 
             <article class="card verdict-card">
               <div class="verdict-card-head">
-                <h2 class="kpi-label">Phân bổ lập trường &amp; Chủ đề</h2>
+                <h2 class="kpi-label">Độ tự tin AI (β-NLL) &amp; Lập trường</h2>
+                <span class="badge-tag badge-neutral" id="unc-confidence-band">—</span>
+              </div>
+              <div class="unc-summary-line">
+                <span class="kpi-sub tabular" id="unc-sigma-line">Đang nạp độ bất định β-NLL...</span>
                 <span class="kpi-sub"><strong id="kpi-authors" class="tabular">—</strong> người</span>
               </div>
               <div class="topic-primary-row">
@@ -345,48 +276,8 @@
             </article>
           </section>
 
-          <section class="contraction-strip" id="contraction-strip" hidden aria-label="Kết quả dọn bình luận rác">
-            <div class="contraction-header">
-              <span id="contraction-plain-summary">Đã lọc bình luận thừa và giữ nguyên mạch trả lời.</span>
-              <span class="contraction-inline-nums tabular">
-                Gốc <strong id="cs-raw">0</strong> · Giữ <strong id="cs-kept">0</strong> · Xóa ngọn <strong id="cs-dropped">0</strong> · Gỡ nút giữa <strong id="cs-contracted">0</strong> · Nối mạch <strong id="cs-relinked">0</strong> (<span id="contraction-mode-tag">nối nhánh</span>)
-              </span>
-            </div>
-            <div class="preserved-row">
-              <span class="field-hint">Câu ngắn giữ lại:</span>
-              <div id="preserved-stances-pills" class="stance-chips"></div>
-            </div>
-          </section>
-
-          <section class="card understanding-card" id="ai-understanding-card" aria-label="Hai luồng ý kiến và diễn biến">
-            <div class="panel-heading-row">
-              <h2 class="section-heading">Hai luồng ý kiến chính</h2>
-              <div class="meta-pills">
-                <span class="pill" id="large-scope-pill" hidden>—</span>
-                <span class="pill tabular" id="large-scale-badge" hidden>—</span>
-                <span class="badge-tag badge-neutral" id="large-archetype-badge" hidden>—</span>
-                <span class="pill tabular" id="large-trend-badge" hidden>—</span>
-                <span class="pill tabular" id="mega-coverage-badge" hidden>—</span>
-              </div>
-            </div>
-
-            <p id="large-summary-text" class="summary-lead-box" hidden></p>
-
-            <div class="understanding-grid">
-              <div id="arguments-columns" class="arguments-columns"></div>
-
-              <div>
-                <h3 class="arg-group-title">Diễn biến mức chia rẽ qua từng mốc bình luận</h3>
-                <figure class="trajectory-figure">
-                  <svg id="trajectory-svg" class="trajectory-svg" role="img" aria-label="Biểu đồ diễn biến tranh cãi"></svg>
-                  <figcaption id="trajectory-caption" class="trajectory-caption">—</figcaption>
-                </figure>
-              </div>
-            </div>
-          </section>
-
-          <!-- REGION 3: CLEAN TREE & COMMENTS -->
-          <section class="workspace-grid" aria-label="Sơ đồ luồng hội thoại">
+          <!-- MAIN 2-COLUMN WORKSPACE -->
+          <section class="workspace-grid" aria-label="Sơ đồ luồng hội thoại và lập luận">
             <div class="card graph-stage-card">
               <div class="stage-toolbar">
                 <div class="segmented-group" role="group" aria-label="Kiểu hiển thị đồ thị">
@@ -408,7 +299,7 @@
                     <span role="separator" aria-orientation="vertical" class="toolbar-sep"></span>
                     <div role="group" aria-label="Khung nhìn">
                       <button type="button" id="btn-graph-zoom-fit" class="btn-outline btn-sm" title="Thu vừa toàn cảnh vào khung">Vừa khung</button>
-                      <button type="button" id="btn-graph-fullscreen" class="btn-primary btn-sm" title="Mở sơ đồ phóng to toàn màn hình">Phóng to toàn màn hình</button>
+                      <button type="button" id="btn-graph-fullscreen" class="btn-primary btn-sm" title="Mở sơ đồ phóng to toàn màn hình">Toàn màn hình</button>
                     </div>
                   </div>
 
@@ -428,11 +319,6 @@
                 <span class="pill" id="topology-status-pill" hidden>—</span>
               </div>
 
-              <details id="gnn-proof-drawer" class="gnn-proof-drawer" hidden>
-                <summary class="gnn-proof-summary">Kiểm chứng: Mô hình có thực sự dùng cấu trúc nhánh trả lời không?</summary>
-                <div id="gnn-proof-body" class="gnn-proof-body"></div>
-              </details>
-
               <div id="hotspot-branch-bar" class="hotspot-branch-bar" hidden></div>
 
               <div class="svg-viewport">
@@ -440,62 +326,222 @@
               </div>
             </div>
 
-            <aside class="card inspector-card" aria-label="Chi tiết bình luận">
-              <div>
-                <h2 class="section-heading">Chi tiết bình luận</h2>
+            <aside class="card inspector-card" aria-label="Tóm tắt 2 luồng, chi tiết và điểm châm ngòi">
+              <div id="ai-understanding-card" class="understanding-compact">
+                <div class="panel-heading-row">
+                  <h2 class="section-heading">Tóm tắt 2 luồng ý kiến</h2>
+                  <div class="meta-pills">
+                    <span class="pill" id="large-scope-pill" hidden>—</span>
+                    <span class="pill tabular" id="large-scale-badge" hidden>—</span>
+                    <span class="badge-tag badge-neutral" id="large-archetype-badge" hidden>—</span>
+                    <span class="pill tabular" id="large-trend-badge" hidden>—</span>
+                    <span class="pill tabular" id="mega-coverage-badge" hidden>—</span>
+                  </div>
+                </div>
+                <p id="large-summary-text" class="summary-lead-box" hidden></p>
+                <div id="arguments-columns" class="arguments-columns"></div>
+              </div>
+
+              <div class="inspector-divider">
+                <h2 class="section-heading">Chi tiết bình luận đang chọn</h2>
                 <div id="node-inspector-body" class="inspector-detail">
                   <p class="muted-note">Nhấn vào một ô trên sơ đồ để đọc chi tiết.</p>
                 </div>
               </div>
 
               <div class="inspector-divider">
-                <h2 class="section-heading">Bình luận tác động mạnh ở cửa sổ đầu</h2>
+                <h2 class="section-heading">Top 5 bình luận châm ngòi (|γ_uv|)</h2>
                 <ol id="trigger-edges-list" class="trigger-list"></ol>
               </div>
             </aside>
           </section>
 
-          <section class="card mega-comments-card" id="mega-comments-section" hidden aria-label="Danh sách bình luận">
-            <div class="panel-heading-row">
-              <h2 class="section-heading">Danh sách toàn bộ bình luận</h2>
-              <span class="pill tabular" id="mega-comments-total-pill">0 bình luận</span>
-            </div>
+          <!-- SINGLE COLLAPSED COUNCIL & ADVANCED TOOLS DRAWER -->
+          <details id="council-tools-drawer" class="card advanced-drawer">
+            <summary class="advanced-summary">Soi sâu Hội đồng &amp; Công cụ nâng cao (Path Contraction, Kiểm chứng GNN, Biểu đồ diễn biến, Mega-Thread 10k, Bảng bình luận)</summary>
+            <div class="advanced-body">
 
-            <div id="active-branch-note" class="active-branch-note" hidden></div>
-            <div id="stance-filter-chips" class="stance-filter-chips" role="group" aria-label="Lọc nhanh lập trường"></div>
+              <section class="contraction-strip" id="contraction-strip" hidden aria-label="Kết quả dọn bình luận rác">
+                <div class="contraction-header">
+                  <span id="contraction-plain-summary">Đã lọc bình luận thừa và giữ nguyên mạch trả lời.</span>
+                  <span class="contraction-inline-nums tabular">
+                    Gốc <strong id="cs-raw">0</strong> · Giữ <strong id="cs-kept">0</strong> · Xóa ngọn <strong id="cs-dropped">0</strong> · Gỡ nút giữa <strong id="cs-contracted">0</strong> · Nối mạch <strong id="cs-relinked">0</strong> (<span id="contraction-mode-tag">nối nhánh</span>)
+                  </span>
+                </div>
+                <div class="preserved-row">
+                  <span class="field-hint">Câu ngắn giữ lại:</span>
+                  <div id="preserved-stances-pills" class="stance-chips"></div>
+                </div>
+              </section>
 
-            <search>
-              <div class="mega-filter-bar">
-                <select id="mega-stance-filter" class="select-control mega-filter-select" aria-label="Lọc theo lập trường">
-                  <option value="all">Tất cả lập trường</option>
-                  <option value="support">Tán thành</option>
-                  <option value="oppose">Phản đối</option>
-                  <option value="neutral">Trung lập</option>
-                  <option value="uncivil">Công kích</option>
-                  <option value="unscored">Chưa chấm</option>
-                </select>
-                <input id="mega-search-input" type="search" class="text-input mega-search-input" placeholder="Tìm theo từ khóa trong bình luận...">
-                <div class="mega-pager">
-                  <button type="button" id="mega-prev-page" class="btn-outline btn-sm">Trước</button>
-                  <span id="mega-page-info" class="tabular field-label">1 / 1</span>
-                  <button type="button" id="mega-next-page" class="btn-outline btn-sm">Sau</button>
+              <div class="council-split-2">
+                <div id="gnn-proof-drawer" class="gnn-proof-drawer" hidden>
+                  <div class="gnn-proof-summary">Kiểm chứng cấu trúc GNN: Mô hình có thực sự dùng cây trả lời?</div>
+                  <div id="gnn-proof-body" class="gnn-proof-body"></div>
+                </div>
+
+                <div>
+                  <h3 class="arg-group-title">Diễn biến mức chia rẽ qua từng mốc bình luận</h3>
+                  <figure class="trajectory-figure">
+                    <svg id="trajectory-svg" class="trajectory-svg" role="img" aria-label="Biểu đồ diễn biến tranh cãi"></svg>
+                    <figcaption id="trajectory-caption" class="trajectory-caption">—</figcaption>
+                  </figure>
                 </div>
               </div>
-            </search>
 
-            <div class="table-scroll">
-              <table class="metrics-table mega-comments-table">
-                <thead>
-                  <tr>
-                    <th scope="col">#</th>
-                    <th scope="col">Lập trường &amp; Tầng</th>
-                    <th scope="col">Nội dung bình luận</th>
-                  </tr>
-                </thead>
-                <tbody id="mega-comments-tbody"></tbody>
-              </table>
+              <div class="adv-grid-2">
+                <div class="field-stack">
+                  <label for="sb-title" class="field-label">Tiêu đề bài gốc (tùy chọn)</label>
+                  <input id="sb-title" type="text" class="text-input" placeholder="Để trống nếu tự tách từ dòng đầu">
+                </div>
+                <div class="field-stack">
+                  <label for="sb-root-text" class="field-label">Nội dung bài gốc (tùy chọn)</label>
+                  <input id="sb-root-text" type="text" class="text-input" placeholder="Để trống nếu đã dán chung ở trên">
+                </div>
+              </div>
+
+              <div class="sandbox-fieldsets">
+                <fieldset class="junk-mode-fieldset">
+                  <legend class="field-label">Xử lý bình luận rác</legend>
+                  <div class="radio-inline-group">
+                    <label class="radio-inline">
+                      <input type="radio" name="junk_mode" id="junk-contract" value="contract" checked>
+                      <span>Xóa rác &amp; nối lại nhánh (Path Contraction)</span>
+                    </label>
+                    <label class="radio-inline">
+                      <input type="radio" name="junk_mode" id="junk-prune" value="prune">
+                      <span>Cắt bỏ kèm nhánh con (Prune)</span>
+                    </label>
+                  </div>
+                </fieldset>
+
+                <fieldset class="junk-mode-fieldset">
+                  <legend class="field-label">Cửa sổ phân tích</legend>
+                  <div class="radio-inline-group">
+                    <label class="radio-inline">
+                      <input type="radio" name="analysis_mode" id="analysis-early" value="early" checked>
+                      <span>Dự báo sớm (20 BL đầu)</span>
+                    </label>
+                    <label class="radio-inline">
+                      <input type="radio" name="analysis_mode" id="analysis-full" value="full">
+                      <span>Đọc toàn chuỗi (tối đa 500 BL)</span>
+                    </label>
+                  </div>
+                </fieldset>
+              </div>
+
+              <div class="preset-actions">
+                <span class="field-label">Mẫu kiểm thử Sandbox:</span>
+                <button type="button" id="btn-preset-large" class="btn-outline btn-sm">Mẫu 42 BL (AI)</button>
+                <button type="button" id="btn-preset-1" class="btn-outline btn-sm">Mẫu 1: Camera AI</button>
+                <button type="button" id="btn-preset-2" class="btn-outline btn-sm">Mẫu 2: Văn phòng 5 ngày</button>
+              </div>
+
+              <div id="mega-scan-panel" class="mega-scan-panel">
+                <div class="mega-controls-row">
+                  <div class="field-stack mega-select-wrap">
+                    <label for="mega-max-comments" class="field-label">Trần số bình luận (Mega-Thread)</label>
+                    <select id="mega-max-comments" class="select-control">
+                      <option value="500">500 bình luận</option>
+                      <option value="2000" selected>2.000 bình luận</option>
+                      <option value="5000">5.000 bình luận</option>
+                      <option value="10000">10.000 bình luận</option>
+                    </select>
+                  </div>
+                  <fieldset class="junk-mode-fieldset">
+                    <legend class="field-label">Chiến lược quét bài lớn</legend>
+                    <div class="radio-inline-group">
+                      <label class="radio-inline">
+                        <input type="radio" name="mega_strategy" id="mega-strat-stratified" value="stratified" checked>
+                        <span>Phân tầng nhanh (600 mẫu + CI 95%)</span>
+                      </label>
+                      <label class="radio-inline">
+                        <input type="radio" name="mega_strategy" id="mega-strat-full" value="full">
+                        <span>Quét sâu toàn bộ 100%</span>
+                      </label>
+                    </div>
+                  </fieldset>
+                  <div class="mega-actions-row">
+                    <button type="button" id="btn-mega-run" class="btn-outline btn-sm">Chạy Job nền</button>
+                    <button type="button" id="btn-mega-stress" class="btn-outline btn-sm">Kiểm tải Stress (2k–10k)</button>
+                  </div>
+                </div>
+              </div>
+
+              <form id="topic-reclassify-form" class="topic-custom-form">
+                <label for="sb-custom-topics" class="field-label">Tùy chỉnh danh sách chủ đề (ngăn cách dấu phẩy)</label>
+                <div class="topic-input-row">
+                  <input id="sb-custom-topics" type="text" class="text-input" placeholder="Ví dụ: Giao thông, Luật pháp, Đời sống">
+                  <button type="submit" id="btn-reclassify-topic" class="btn-outline btn-sm">Phân loại lại</button>
+                </div>
+              </form>
+
+              <div id="topic-secondary-line" class="field-hint">Chưa có chủ đề phụ.</div>
+              <ul id="topic-bars-list" class="topic-bars-list"></ul>
+
+              <div class="adv-tech-grid">
+                <span><span id="adv-early-k-label">Phân cực sớm (K=20):</span> <strong id="kpi-early-polar" class="tabular">—</strong></span>
+                <span>Dự báo cuối kỳ (y_polar): <strong id="kpi-pred-polar" class="tabular">—</strong></span>
+                <span>Thực tế sau đó: <strong id="kpi-actual-polar" class="tabular">—</strong></span>
+                <span>Trạng thái (Q50/Q90): <strong id="kpi-regime">—</strong></span>
+                <span>Cửa sổ: <strong id="kpi-k-obs" class="tabular">—</strong></span>
+                <span>Độ bất định β-NLL (σ): <strong id="kpi-confidence" class="tabular">—</strong></span>
+              </div>
+
+              <div class="honesty-banner" id="honesty-banner" role="status">
+                <div id="honesty-text">Đang kiểm tra nguồn trọng số AI...</div>
+              </div>
+
+              <div class="meta-pills">
+                <span class="pill tabular" id="pill-nlp-backend">nlp: —</span>
+                <span class="pill tabular" id="pill-cascade-id">id: —</span>
+                <span class="pill tabular" id="topic-backend-pill">topic: —</span>
+              </div>
+
+              <section class="mega-comments-card" id="mega-comments-section" hidden aria-label="Danh sách toàn bộ bình luận">
+                <div class="panel-heading-row">
+                  <h3 class="section-heading">Danh sách toàn bộ bình luận</h3>
+                  <span class="pill tabular" id="mega-comments-total-pill">0 bình luận</span>
+                </div>
+
+                <div id="active-branch-note" class="active-branch-note" hidden></div>
+                <div id="stance-filter-chips" class="stance-filter-chips" role="group" aria-label="Lọc nhanh lập trường"></div>
+
+                <search>
+                  <div class="mega-filter-bar">
+                    <select id="mega-stance-filter" class="select-control mega-filter-select" aria-label="Lọc theo lập trường">
+                      <option value="all">Tất cả lập trường</option>
+                      <option value="support">Tán thành</option>
+                      <option value="oppose">Phản đối</option>
+                      <option value="neutral">Trung lập</option>
+                      <option value="uncivil">Công kích</option>
+                      <option value="unscored">Chưa chấm</option>
+                    </select>
+                    <input id="mega-search-input" type="search" class="text-input mega-search-input" placeholder="Tìm theo từ khóa trong bình luận...">
+                    <div class="mega-pager">
+                      <button type="button" id="mega-prev-page" class="btn-outline btn-sm">Trước</button>
+                      <span id="mega-page-info" class="tabular field-label">1 / 1</span>
+                      <button type="button" id="mega-next-page" class="btn-outline btn-sm">Sau</button>
+                    </div>
+                  </div>
+                </search>
+
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Bảng bình luận phân trang">
+                  <table class="metrics-table mega-comments-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">#</th>
+                        <th scope="col">Lập trường &amp; Tầng</th>
+                        <th scope="col">Nội dung bình luận</th>
+                      </tr>
+                    </thead>
+                    <tbody id="mega-comments-tbody"></tbody>
+                  </table>
+                </div>
+              </section>
+
             </div>
-          </section>
+          </details>
 
         </div>
       </div>
@@ -505,29 +551,39 @@
         <div class="panel-body">
 
           <section class="card control-header-card">
-            <div class="scope-banner-t2">
-              <strong>Bản đồ Cộng đồng (Tầng 2 — Vĩ mô) giải quyết bài toán gì?</strong> Khác với Tab 1 (phân tích từng bài viết lẻ), phần này ghép lịch sử bình luận xuyên suốt hàng nghìn bài viết thành một mạng lưới người dùng (cạnh xanh = hay tán thành, cạnh đỏ = hay phản đối) để kiểm chứng 2 câu hỏi lớn: <strong>(1) Cộng đồng có bị đóng kín thành 2 "phòng vang" thù địch cố định hay không?</strong> và <strong>(2) AI có dự đoán trước được cặp người dùng nào dễ đối đầu nhau trong tương lai không?</strong> (Số liệu cố định trên tập <em>r/vozforums VN</em> và <em>Twitter PHEME</em>.)
-            </div>
-            <div class="mode-row">
+            <div class="toolbar-top-row">
               <div class="segmented-group" role="group" aria-label="Chọn tập dữ liệu">
                 <button type="button" id="corpus-vn-btn" class="seg-btn" aria-pressed="true">
-                  Việt Nam (Reddit)
+                  Việt Nam (13.718 users)
                 </button>
                 <button type="button" id="corpus-pheme-btn" class="seg-btn" aria-pressed="false">
-                  Quốc tế (Twitter PHEME)
+                  Quốc tế (PHEME)
                 </button>
                 <button type="button" id="corpus-live-btn" class="seg-btn" aria-pressed="false">
                   Phiên Live từ Tab 1
                 </button>
               </div>
-              <div id="live-t2-scope-group" class="segmented-group" hidden role="group" aria-label="Phạm vi phiên Live">
-                <button type="button" id="live-t2-scope-current" class="seg-btn" aria-pressed="false">
-                  Bài vừa phân tích
-                </button>
-                <button type="button" id="live-t2-scope-session" class="seg-btn" aria-pressed="true">
-                  Gộp toàn bộ phiên Tab 1
-                </button>
+
+              <div class="provenance-badges">
+                <span class="badge-provenance badge-real">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 6 9 17l-5-5"></path>
+                  </svg>
+                  <span>Dữ liệu kiểm chứng thật</span>
+                </span>
+                <span class="badge-provenance badge-sim">
+                  <span>CausalTGN-Link Preview</span>
+                </span>
               </div>
+            </div>
+
+            <div id="live-t2-scope-group" class="segmented-group" hidden role="group" aria-label="Phạm vi phiên Live">
+              <button type="button" id="live-t2-scope-current" class="seg-btn" aria-pressed="false">
+                Bài vừa phân tích
+              </button>
+              <button type="button" id="live-t2-scope-session" class="seg-btn" aria-pressed="true">
+                Gộp toàn bộ phiên Tab 1
+              </button>
             </div>
 
             <div id="tier2-plain-summary" class="honesty-banner" data-tone="verified">
@@ -545,27 +601,27 @@
 
           <section class="kpi-grid" aria-label="Chỉ số cộng đồng toàn cục">
             <article class="card kpi-card">
-              <h2 class="kpi-label">Mức tách 2 phe cố định (Q_signed)</h2>
-              <div class="kpi-value tabular" id="t2-q-signed">—</div>
-              <div class="kpi-sub" id="t2-q-sub">—</div>
-            </article>
-
-            <article class="card kpi-card">
-              <h2 class="kpi-label">Nguy cơ "phòng vang" khép kín (RWC)</h2>
-              <div class="kpi-value tabular" id="t2-rwc">—</div>
-              <div class="kpi-sub" id="t2-camps">—</div>
-            </article>
-
-            <article class="card kpi-card">
-              <h2 class="kpi-label">Cấu trúc đa phe dây chuyền (Davis)</h2>
+              <h2 class="kpi-label">Đa phe dây chuyền (Davis)</h2>
               <div class="kpi-value tabular" id="t2-z-score">—</div>
               <div class="kpi-sub" id="t2-triads">—</div>
             </article>
 
             <article class="card kpi-card">
-              <h2 class="kpi-label">Chênh lệch đối đầu giữa 2 phe</h2>
+              <h2 class="kpi-label">Không phải phòng vang (RWC)</h2>
+              <div class="kpi-value tabular" id="t2-rwc">—</div>
+              <div class="kpi-sub" id="t2-camps">—</div>
+            </article>
+
+            <article class="card kpi-card">
+              <h2 class="kpi-label">Đối đầu giữa 2 phe</h2>
               <div class="kpi-value tabular" id="t2-cross-delta">—</div>
               <div class="kpi-sub" id="t2-neg-rates">—</div>
+            </article>
+
+            <article class="card kpi-card">
+              <h2 class="kpi-label">Thành phần liên thông (WCC &amp; Q_signed)</h2>
+              <div class="kpi-value tabular" id="t2-q-signed">—</div>
+              <div class="kpi-sub" id="t2-q-sub">—</div>
             </article>
           </section>
 
@@ -585,46 +641,168 @@
             </div>
           </article>
 
-          <details class="card advanced-drawer">
-            <summary class="advanced-summary">Xem bảng đối chiếu 10 mô hình &amp; chi tiết khoa học (Hội đồng)</summary>
-            <div class="advanced-body">
-              <div class="table-scroll">
-                <table class="metrics-table" aria-describedby="signed-link-splits-note">
-                  <caption>Bảng đối sánh 10 mô hình Dự báo Liên kết Có dấu (5 seeds)</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Mô hình</th>
-                      <th scope="col" class="sortable-th" data-metric="roc_auc" aria-sort="none">
-                        <button type="button" class="sort-btn" data-metric="roc_auc">ROC-AUC</button>
-                      </th>
-                      <th scope="col" class="sortable-th" data-metric="pr_auc" aria-sort="none">
-                        <button type="button" class="sort-btn" data-metric="pr_auc">PR-AUC</button>
-                      </th>
-                      <th scope="col" class="sortable-th" data-metric="macro_f1" aria-sort="none">
-                        <button type="button" class="sort-btn" data-metric="macro_f1">Macro-F1</button>
-                      </th>
-                      <th scope="col" class="sortable-th" data-metric="trans_roc_auc" aria-sort="none">
-                        <button type="button" class="sort-btn" data-metric="trans_roc_auc">Trans. ROC-AUC</button>
-                      </th>
-                      <th scope="col" class="sortable-th" data-metric="trans_pr_auc" aria-sort="none">
-                        <button type="button" class="sort-btn" data-metric="trans_pr_auc">Trans. PR-AUC</button>
-                      </th>
-                      <th scope="col" class="sortable-th" data-metric="trans_macro_f1" aria-sort="none">
-                        <button type="button" class="sort-btn" data-metric="trans_macro_f1">Trans. Macro-F1</button>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody id="signed-link-tbody"></tbody>
-                </table>
-              </div>
-              <p class="table-footnote tabular" id="signed-link-splits-note"></p>
-              <ul class="caveat-list" id="tier2-caveats-list"></ul>
+          <section class="card" aria-label="Bảng đối chiếu 11 mô hình thật">
+            <div class="panel-heading-row">
+              <h2 class="section-heading" id="t2-benchmark-heading">Bảng đối chiếu 11 mô hình Dự báo Liên kết Có dấu (5 seeds)</h2>
               <div class="meta-pills">
                 <span class="pill tabular" id="tier2-source-pill">nguồn nhãn cạnh: —</span>
                 <span class="pill tabular" id="tier2-wcc-pill">WCC: —</span>
               </div>
             </div>
-          </details>
+            <p class="field-hint" id="causal-tgn-note">
+              CausalTGN-Link kết hợp suy giảm tương tác theo thời gian exp(-Δt/τ), neo cặp Bayesian và mất mát cân bằng cấu trúc (không rò rỉ tương lai).
+            </p>
+            <div class="table-scroll" tabindex="0" role="region" aria-labelledby="t2-benchmark-heading">
+              <table class="metrics-table" aria-describedby="signed-link-splits-note">
+                <thead>
+                  <tr>
+                    <th scope="col">Mô hình</th>
+                    <th scope="col" class="sortable-th" data-metric="roc_auc" aria-sort="none">
+                      <button type="button" class="sort-btn" data-metric="roc_auc">ROC-AUC</button>
+                    </th>
+                    <th scope="col" class="sortable-th" data-metric="pr_auc" aria-sort="none">
+                      <button type="button" class="sort-btn" data-metric="pr_auc">PR-AUC</button>
+                    </th>
+                    <th scope="col" class="sortable-th" data-metric="macro_f1" aria-sort="none">
+                      <button type="button" class="sort-btn" data-metric="macro_f1">Macro-F1</button>
+                    </th>
+                    <th scope="col" class="sortable-th" data-metric="trans_roc_auc" aria-sort="none">
+                      <button type="button" class="sort-btn" data-metric="trans_roc_auc">Trans. ROC-AUC</button>
+                    </th>
+                    <th scope="col" class="sortable-th" data-metric="unseen_pair_trans_roc_auc" aria-sort="none">
+                      <button type="button" class="sort-btn" data-metric="unseen_pair_trans_roc_auc">Unseen-Pair Trans.</button>
+                    </th>
+                    <th scope="col" class="sortable-th" data-metric="unseen_roc_auc" aria-sort="none">
+                      <button type="button" class="sort-btn" data-metric="unseen_roc_auc">Unseen-User ROC</button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody id="signed-link-tbody"></tbody>
+              </table>
+            </div>
+            <p class="table-footnote tabular" id="signed-link-splits-note"></p>
+            <details class="advanced-drawer">
+              <summary class="advanced-summary">Xem diễn giải kiểm định thống kê &amp; giới hạn dữ liệu (Caveats)</summary>
+              <div class="advanced-body">
+                <ul class="caveat-list" id="tier2-caveats-list"></ul>
+              </div>
+            </details>
+          </section>
+
+        </div>
+      </div>
+
+      <!-- TAB 3: HOW IT WORKS & V2 UPGRADE -->
+      <div id="panel-v2" role="tabpanel" aria-labelledby="tab-v2" hidden="until-found">
+        <div class="panel-body">
+
+          <section class="card control-header-card">
+            <div class="toolbar-top-row">
+              <div>
+                <h2 class="section-heading">Cách SBi-FAGAT hoạt động &amp; Lộ trình nâng cấp V2</h2>
+                <p class="field-hint">Giải thích trực quan kiến trúc truyền tin có dấu, bằng chứng Pilot V1 → V2 thật và mô phỏng cơ chế PPI++.</p>
+              </div>
+              <div class="provenance-badges">
+                <span class="badge-provenance badge-sim">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <path d="M12 8v4l2.5 2.5"></path>
+                  </svg>
+                  <span>Trực quan cơ chế &amp; Mô phỏng V2 trên Pilot thật</span>
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <!-- MỤC 1: 4-STEP INTERACTIVE PIPELINE -->
+          <section class="card" aria-label="Sơ đồ luồng 4 bước tương tác">
+            <div class="panel-heading-row">
+              <h2 class="section-heading">1. Luồng xử lý 4 bước từ văn bản thô đến dự báo</h2>
+              <span class="pill">Nhấn từng bước để xem dữ liệu biến đổi</span>
+            </div>
+            <div id="v2-steps-bar" class="v2-steps-bar" role="group" aria-label="Chọn bước xử lý"></div>
+            <div id="v2-step-detail" class="v2-step-detail"></div>
+          </section>
+
+          <!-- MỤC 2: GCN VS SBI-FAGAT SVG SIMULATION -->
+          <section class="card" aria-label="Mô phỏng GCN thường vs SBi-FAGAT">
+            <div class="panel-heading-row">
+              <div>
+                <h2 class="section-heading">2. Tại sao cần van đổi dấu? GCN thường làm nhòe 2 phe vs SBi-FAGAT tách 2 phe</h2>
+                <p class="field-hint">Tính trực tiếp khoảng cách vector giữa 2 phe trên cây 5 nút trước và sau 2 bước truyền tin.</p>
+              </div>
+              <div class="segmented-group" role="group" aria-label="Chọn trạng thái truyền tin">
+                <button type="button" id="v2-gcn-before-btn" class="seg-btn" aria-pressed="true">Trước truyền tin</button>
+                <button type="button" id="v2-gcn-std-btn" class="seg-btn" aria-pressed="false">Sau GCN thường</button>
+                <button type="button" id="v2-gcn-sbif-btn" class="seg-btn" aria-pressed="false">Sau SBi-FAGAT</button>
+              </div>
+            </div>
+            <div class="v2-math-grid">
+              <svg id="v2-math-svg" class="v2-math-svg" role="img" aria-label="Mô phỏng không gian biểu diễn 2 phe trước và sau truyền tin"></svg>
+              <div id="v2-math-metrics" class="v2-math-metrics"></div>
+            </div>
+          </section>
+
+          <!-- MỤC 3: V1 VS V2 TEACHER REAL CASES & BENCHMARK SUMMARY -->
+          <section class="card" aria-label="So sánh V1 vs V2 Teacher trên dữ liệu thật">
+            <div class="panel-heading-row">
+              <h2 class="section-heading">3. So sánh V1 Zero-Shot vs V2 Target-Aware trên 3 ca thực tế &amp; Số liệu đã đạt</h2>
+              <span class="badge-provenance badge-real">Dữ liệu Audit &amp; Pilot thật</span>
+            </div>
+
+            <div id="v2-cases-grid" class="v2-cases-grid"></div>
+
+            <div class="table-scroll v2-summary-table-wrap" tabindex="0" role="region" aria-label="Bảng tổng kết số liệu V1 vs V2">
+              <table class="metrics-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Hạng mục kiểm định thật</th>
+                    <th scope="col">V1 (Zero-Shot NLI)</th>
+                    <th scope="col">V2 (Target-Aware / Qwen LoRA)</th>
+                    <th scope="col">Ngưỡng Gate / Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody id="v2-summary-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- MỤC 4: INTERACTIVE PPI++ LAB -->
+          <section class="card" aria-label="Phòng thí nghiệm PPI++ tương tác">
+            <div class="panel-heading-row">
+              <div>
+                <h2 class="section-heading">4. Phòng thí nghiệm PPI++ tương tác (Prediction-Powered Inference)</h2>
+                <p class="field-hint" id="ppi-sim-warning">Gọi hàm thật <code>ppi_mean_ci</code> trên 2 tập mẫu RNG độc lập (không trùng mẫu) để quan sát hiệu lực thu hẹp khoảng tin cậy.</p>
+              </div>
+              <span class="badge-provenance badge-sim">Mô phỏng cơ chế PPI++</span>
+            </div>
+
+            <div class="ppi-lab-grid">
+              <div class="ppi-controls">
+                <div class="ppi-slider-row">
+                  <label for="ppi-corr-slider" class="field-label">Tương quan Teacher–Người (r): <strong id="ppi-corr-val" class="tabular">0.65</strong></label>
+                  <input id="ppi-corr-slider" type="range" min="0" max="0.95" step="0.05" value="0.65">
+                </div>
+                <div class="ppi-slider-row">
+                  <label for="ppi-unl-slider" class="field-label">Số mẫu Unlabeled máy gán (N): <strong id="ppi-unl-val" class="tabular">3.000</strong></label>
+                  <input id="ppi-unl-slider" type="range" min="200" max="10000" step="200" value="3000">
+                </div>
+                <div class="ppi-slider-row">
+                  <label for="ppi-bias-slider" class="field-label">Độ lệch hệ thống của Teacher (Bias): <strong id="ppi-bias-val" class="tabular">+0.12</strong></label>
+                  <input id="ppi-bias-slider" type="range" min="-0.3" max="0.3" step="0.03" value="0.12">
+                </div>
+                <div class="ppi-slider-row">
+                  <label for="ppi-gold-slider" class="field-label">Số mẫu Người chấm tay (n_gold): <strong id="ppi-gold-val" class="tabular">250</strong></label>
+                  <input id="ppi-gold-slider" type="range" min="50" max="600" step="50" value="250">
+                </div>
+              </div>
+
+              <div class="ppi-viz-box">
+                <svg id="ppi-ci-svg" class="ppi-ci-svg" role="img" aria-label="So sánh khoảng tin cậy Classical vs Naive ML vs PPI++"></svg>
+                <div id="ppi-stats-strip" class="ppi-stats-strip"></div>
+              </div>
+            </div>
+          </section>
 
         </div>
       </div>
@@ -665,7 +843,7 @@
     </dialog>
 
     <footer class="site-footer">
-      SBi-FAGAT · Nhóm 11 SIC-AI-N05 · Chạy cục bộ, giả danh hóa người dùng bằng mã băm SHA-256.
+      SBi-FAGAT · Nhóm 11 SIC-AI-N05 (Vũ Hiếu Kiên &amp; Vũ Ngọc Anh Thuyên) · Chạy cục bộ 127.0.0.1, giả danh hóa SHA-256.
     </footer>
   </div>
 

@@ -1,0 +1,102 @@
+\appendix
+\chapter{Core Implementation Excerpts}
+\label{app:code}
+
+This appendix presents verified implementation excerpts directly from the repository modules powering Tier~1 message passing, $\beta$-NLL uncertainty calibration, and concise-hypothesis Zero-Shot NLI topic classification.
+
+\begin{lstlisting}[language=Python, caption={Edge Basis Construction (\texttt{\_edge\_basis}) in \texttt{src/models/sbi\_fagat.py}}, label={lst:sbifagat_gate}]
+def _edge_basis(self, edge_attr: Tensor) -> Tensor:
+    if self.edge_dim == 0 or edge_attr.size(1) == 0:
+        return edge_attr.new_zeros((edge_attr.size(0), 2))
+    if self.edge_dim == 2 and edge_attr.size(1) >= 2:
+        s = edge_attr[:, 0:1]
+        h = edge_attr[:, 1:2]
+        return torch.cat([s, h, s * h, s.abs()], dim=-1)
+    return torch.cat([edge_attr, edge_attr.abs()], dim=-1)
+\end{lstlisting}
+
+\begin{lstlisting}[language=Python, caption={Detached-Residual $\beta$-NLL Heteroscedastic Loss in \texttt{src/training/metrics.py}}, label={lst:beta_nll}]
+if lambda_uncertainty > 0.0 and "size_logvar" in outputs and "polar_logvar" in outputs:
+    # Seitzer et al. (ICLR 2022) beta-NLL with detached residuals
+    s_lv = outputs["size_logvar"].view(-1).clamp(-6.0, 3.0)
+    p_lv = outputs["polar_logvar"].view(-1).clamp(-11.0, -2.0)
+    err_size_sq = (y_size_pred.detach() - y_size) ** 2
+    err_polar_sq = (y_polar_pred.detach() - y_polar) ** 2
+    w_s = torch.exp(float(beta_nll) * s_lv).detach() if beta_nll > 0.0 else 1.0
+    w_p = torch.exp(float(beta_nll) * p_lv).detach() if beta_nll > 0.0 else 1.0
+    nll_size = 0.5 * w_s * (torch.exp(-s_lv) * err_size_sq + s_lv)
+    nll_polar = 0.5 * w_p * (torch.exp(-p_lv) * err_polar_sq + p_lv)
+    total_loss = total_loss + float(lambda_uncertainty) * (nll_size.mean() + nll_polar.mean())
+\end{lstlisting}
+
+\begin{lstlisting}[language=Python, escapeinside={(@}{@)}, caption={Concise-Hypothesis Zero-Shot Topic NLI Scoring in \texttt{src/nlp/topic\_post\_analyzer.py}}, label={lst:topic_nli}]
+if lang == "en":
+    hypotheses = [f"This text is about {c['label']}." for c in candidates]
+else:
+    hypotheses = [f"(@\textrm{\ttfamily Văn bản này nói về}@) {c['label']}." for c in candidates]
+enc = tok(  # ... moved .to(device) inside torch.no_grad()
+    [context_text] * len(candidates),
+    hypotheses,
+    padding=True,
+    truncation=True,
+    max_length=192,
+    return_tensors="pt",
+)
+diff = logits[:, ent_idx] - logits[:, con_idx]
+scores = F.softmax(diff / 1.5, dim=0).detach().cpu().tolist()
+\end{lstlisting}
+
+\chapter{Hyperparameter \& Reproducibility Configurations}
+\label{app:hyperparameters}
+
+\begin{table}[htbp]
+    \centering
+    \caption{Experimental Hyperparameters and Hardware Settings (Strict 5-Seed Protocol)}
+    \label{tab:hyperparameters}
+    \small
+    \renewcommand{\arraystretch}{1.10}
+    \begin{tabularx}{\textwidth}{l l X}
+        \toprule
+        \textbf{Component / Parameter} & \textbf{Selected Value} & \textbf{Design Justification \& Anti-Leakage Constraint} \\
+        \midrule
+        Official Random Seeds   & \texttt{[42, 100, 2024, 777, 999]} & Fixed 5-seed protocol across all main, ablation, uncertainty, and Tier~2 runs \\
+        Hidden Dimension $d$    & $64$ ($48$ sem. $+ 16$ struct.) & Capacity parity across all 17 Tier~1 and 11 Tier~2 neural models \\
+        GNN Layers / $\varepsilon$ & $L=2$, $\varepsilon = 0.5$, $\text{dropout}=0.1$ & Two-hop directional mixing (TD + BU) with root residual anchoring \\
+        Observation Horizon $K$ & $K=20$ (VN), $K=10$ (PHEME) & Chronological prefix truncation $t \le t_K$; future target edges $t > t_K$ \\
+        Min Replies Cohort      & $\ge 25$ (VN), $\ge 15$ (PHEME) & Matches 100\% pre-extracted Teacher edge coverage in \texttt{nlp\_features.pt} \\
+        Optimizer / LR / EMA    & AdamW, $\mathrm{lr}=10^{-3}$, EMA $0.985$ & Weight decay $10^{-4}$, 100 max epochs, Early Stopping patience $=10$ \\
+        $\beta$-NLL Uncertainty & $\beta = 0.5$, $\lambda_u = 0.1$ & Shared two-output head over detached embeddings; $\log\hat{\sigma}_{\text{size}}^2 \in [-6, 3]$, $\log\hat{\sigma}_{\text{polar}}^2 \in [-11, -2]$ \\
+        Cross-Encoder Distill.  & $T = 2.0$, $T^2\cdot\mathrm{KL}_T + 0.5\,\mathrm{L1} + \mathrm{BCE}$ & Segment-isolated reply hostility head; Teacher NLI + UIT-ViHSD / RoBERTa \\
+        Zero-Shot Topic NLI     & \texttt{max\_length=192} (\texttt{160} eval) & Concise NLI hypotheses (\texttt{192} default in module, \texttt{160} CLI override in batch benchmark) \\
+        Verified Compute Env.   & GTX 1660 SUPER 6\,GB / Kaggle T4$\times$2 & FP16 AMP Transformer scoring decoupled from GNN training on \texttt{.pt} caches \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\chapter{Reproducibility CLI \& Verification Audit Ledger}
+\label{app:verification_ledger}
+
+Every quantitative table in Chapter~\ref{chap:results} can be reproduced without external network calls once preprocessed caches reside under \texttt{data/processed/}:
+
+\begin{lstlisting}[language=bash, aboveskip=3pt, belowskip=2pt, basicstyle=\ttfamily\scriptsize, caption={Canonical Verification and Reproduction Commands}, label={lst:repro_cli}]
+# 1. Full 397-Test Zero-Leakage, Mathematical & E2E Software Gate
+python -m pytest -q
+
+# 2. Strict JSON Finiteness & Tier 2 Null-Graph Invariant Validator
+python -m scripts.run_m5_local_audits --validate-results
+
+# 3. 5-Seed beta-NLL Selective Abstention Benchmark (VN + PHEME)
+python -u -m scripts.eval_uncertainty_abstention
+
+# 4. Dynamic-Batched Zero-Shot Topic & Large-Post Trajectory Benchmark
+python -u -m scripts.eval_large_post_topic --batch-size 128 --max-length 160
+
+# 5. Full E2E Latency Profile (SpanPool + DualHeadCE + SBiFAGAT on CUDA)
+python -u -m scripts.benchmark_efficiency --include-e2e --use-cascade-stats --k-horizon 20
+
+# 6. Offline-First Loopback Web Demo Server
+python scripts/demo_web_app.py --port 8765
+
+# 7. Hostility-Gated Target Router Diagnostic Audit (VN Audited Pairs)
+python -u -m scripts.eval_hostility_router_audit
+\end{lstlisting}
