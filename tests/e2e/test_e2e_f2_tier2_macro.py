@@ -525,6 +525,7 @@ def test_f2_t2_all_tier2_link_models_fair_2d_and_parallel_edges() -> None:
         "SiGAT",
         "SDGNN",
         "SBiFAGAT-Link",
+        "CausalTGN-Link",
     )
     torch.manual_seed(42)
     x = torch.randn((8, 20), dtype=torch.float32)
@@ -552,7 +553,7 @@ def test_f2_t2_all_tier2_link_models_fair_2d_and_parallel_edges() -> None:
 
     query_pairs = torch.tensor([[0, 2, 4], [1, 5, 7]], dtype=torch.long)
     gnn_models = {m for m in target_models if m != "UserTextMLP"}
-    continuous_2d_models = {"BiEdgeGATv2-Link", "SBiFAGAT-Link"}
+    continuous_2d_models = {"BiEdgeGATv2-Link", "SBiFAGAT-Link", "CausalTGN-Link"}
 
     # Perturbed continuous 2D attributes: (a) magnitude-only s_uv shift (sign preserved), (b) h_uv hostility shift
     attr_s_mag = base_edge_attr.clone()

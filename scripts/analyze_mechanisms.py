@@ -41,7 +41,7 @@ from src.data.pyg_dataset import (
     _compute_full_tree_polarization,
     _compute_root_aligned_stances_and_orientations,
 )
-from src.models.sbi_fagat import SBiFAGAT
+from src.models.sbi_fagat import SBiFAGAT, load_sbifagat_from_checkpoint_payload
 from src.training.reporting import _sanitize_json_value
 from src.utils.visualize import plot_counterfactual_interventions
 
@@ -61,27 +61,9 @@ def load_sbifagat_checkpoint(
 ) -> tuple[SBiFAGAT, dict[str, Any]]:
     """Reconstruct and load a trained `SBiFAGAT` checkpoint with `strict=True`."""
     payload = torch.load(Path(ckpt_path), map_location="cpu", weights_only=False)
-    cfg = dict(payload.get("config") or {})
-    state_dict = payload["model_state_dict"]
-    in_dim = int(payload.get("in_dim", TOTAL_NODE_FEATURE_DIM))
-    num_cls = int(payload.get("num_rumor_classes", 4))
-    has_persist = (
-        bool(cfg["use_polar_persistence_anchor"])
-        if "use_polar_persistence_anchor" in cfg
-        else ("head.persist_weight" in state_dict)
+    model = load_sbifagat_from_checkpoint_payload(
+        payload, default_in_dim=TOTAL_NODE_FEATURE_DIM
     )
-    model = SBiFAGAT(
-        in_dim=in_dim,
-        hidden_dim=int(cfg.get("hidden_dim", 64)),
-        edge_dim=int(cfg.get("edge_dim", 2)),
-        num_rumor_classes=num_cls,
-        eps=float(cfg.get("eps", 0.5)),
-        dropout=float(cfg.get("dropout", 0.1)),
-        use_cascade_stats=bool(cfg.get("use_cascade_stats", True)),
-        predict_uncertainty=bool(cfg.get("predict_uncertainty", False)),
-        use_polar_persistence_anchor=has_persist,
-    )
-    model.load_state_dict(state_dict, strict=True)
     target_device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = model.to(target_device)
     model.eval()

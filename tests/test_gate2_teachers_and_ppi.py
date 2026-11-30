@@ -635,4 +635,94 @@ def test_dual_ce_student_adapter_applies_neutral_logit_bias_and_root_texts() -> 
     assert stub_model.seen_lengths[0] > stub_model.seen_lengths[1]
 
 
+def test_build_vn_v2_feature_bank_preserves_src_and_writes_bfs_root_stance(tmp_path: Path) -> None:
+    from datetime import datetime, timezone
+    import pyarrow as pa
+    from scripts.build_vn_v2_features import build_vn_v2_feature_bank
+    from src.data.schema import EDGES_ARROW_SCHEMA, NODES_ARROW_SCHEMA, save_cascade_parquet
+
+    src_dir = tmp_path / "vn_v1"
+    dst_dir = tmp_path / "vn_v2"
+    ts0 = datetime(2026, 1, 1, 0, 0, tzinfo=timezone.utc)
+    ts1 = datetime(2026, 1, 1, 0, 5, tzinfo=timezone.utc)
+    ts2 = datetime(2026, 1, 1, 0, 10, tzinfo=timezone.utc)
+    nodes_tbl = pa.Table.from_pylist(
+        [
+            {"node_id": "r1", "cascade_id": "c1", "topic_id": "t1", "parent_id": None, "user_id_hash": "u0", "created_at_utc": ts0, "text": "Root post", "is_root": True, "lang": "vi", "source_dataset": "test_v2", "rumor_label": None},
+            {"node_id": "c1_1", "cascade_id": "c1", "topic_id": "t1", "parent_id": "r1", "user_id_hash": "u1", "created_at_utc": ts1, "text": "Oppose root", "is_root": False, "lang": "vi", "source_dataset": "test_v2", "rumor_label": None},
+            {"node_id": "c1_2", "cascade_id": "c1", "topic_id": "t1", "parent_id": "c1_1", "user_id_hash": "u2", "created_at_utc": ts2, "text": "Support parent oppose", "is_root": False, "lang": "vi", "source_dataset": "test_v2", "rumor_label": None},
+        ],
+        schema=NODES_ARROW_SCHEMA,
+    )
+    edges_tbl = pa.Table.from_pylist(
+        [
+            {"edge_id": "e1", "cascade_id": "c1", "source_id": "r1", "target_id": "c1_1", "created_at_utc": ts1, "time_delay_sec": 300.0, "edge_type": "reply"},
+            {"edge_id": "e2", "cascade_id": "c1", "source_id": "c1_1", "target_id": "c1_2", "created_at_utc": ts2, "time_delay_sec": 300.0, "edge_type": "reply"},
+        ],
+        schema=EDGES_ARROW_SCHEMA,
+    )
+    save_cascade_parquet(nodes_tbl, edges_tbl, output_dir=src_dir, validate=True)
+    (src_dir / "topic_splits.json").write_text(json.dumps({"train": ["t1"], "val": [], "test": []}), encoding="utf-8")
+
+    orig_emb = torch.randn((3, 768), dtype=torch.float32)
+    orig_ea = torch.zeros((2, 2), dtype=torch.float32)
+    torch.save(
+        {
+            "dataset": "vn",
+            "lang": "vi",
+            "edge_dim": 2,
+            "node_embeddings": orig_emb,
+            "node_id_to_idx": {"r1": 0, "c1_1": 1, "c1_2": 2},
+            "edge_attr": orig_ea,
+            "edge_id_to_idx": {"e1": 0, "e2": 1},
+        },
+        src_dir / "nlp_features.pt",
+    )
+
+    class _Tok:
+        pad_token_id = 1
+        cls_token_id = 0
+        sep_token_id = 2
+
+        def encode(self, text: str, add_special_tokens: bool = False) -> list[int]:
+            return [10 + (len(w) % 10) for w in str(text).split()] or [11]
+
+        def __call__(self, text_a: str, text_b: str | None = None, add_special_tokens: bool = True, **_kwargs):
+            ids = self.encode(text_a, False) + ([2, 2] + self.encode(text_b, False) if text_b is not None else [])
+            return {"input_ids": ([0] + ids + [2]) if add_special_tokens else ids}
+
+    class _StubModel(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.encoder = SimpleNamespace(config=SimpleNamespace(model_type="xlm-roberta", max_position_embeddings=514, pad_token_id=1))
+
+        def forward(self, input_ids, **_kwargs):
+            bsz = int(input_ids.shape[0])
+            # Batch length sorted: shorter e1 ("Oppose root") vs longer e2 ("Support parent oppose")
+            logits = torch.tensor([[-3.0, -1.0, 3.0], [3.0, -1.0, -3.0]][:bsz], dtype=torch.float32)
+            probs = torch.softmax(logits, dim=-1)
+            return {"stance_logits": logits, "stance_probs": probs, "s_uv": probs[:, 0] - probs[:, 2], "h_uv": torch.full((bsz,), 0.25)}
+
+    summary = build_vn_v2_feature_bank(
+        src_dir=src_dir,
+        dst_dir=dst_dir,
+        ce_dir=tmp_path / "dummy_ce",
+        batch_size=8,
+        scorer_bundle=(_StubModel(), _Tok(), {"include_root_context": True, "neutral_logit_bias": 0.0}),
+    )
+    assert summary["num_edges"] == 2
+    assert (dst_dir / "topic_splits.json").is_file()
+    v2_feats = torch.load(dst_dir / "nlp_features.pt", map_location="cpu", weights_only=False)
+    assert torch.allclose(v2_feats["node_embeddings"], orig_emb)
+    assert v2_feats["edge_pred_label"]["e1"] == "oppose"
+    assert v2_feats["edge_pred_label"]["e2"] == "support"
+    # e1 opposes root -> c1_1 root stance < 0; e2 supports c1_1 -> c1_2 also root-aligned < 0!
+    assert v2_feats["node_root_stance"]["c1_1"] < -0.5
+    assert v2_feats["node_root_stance"]["c1_2"] < -0.5
+    assert v2_feats["teacher_edge_stance"] == v2_feats["edge_stance"]
+    # Source untouched
+    v1_feats = torch.load(src_dir / "nlp_features.pt", map_location="cpu", weights_only=False)
+    assert torch.allclose(v1_feats["edge_attr"], orig_ea)
+
+
 

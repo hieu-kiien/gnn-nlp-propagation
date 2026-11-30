@@ -57,7 +57,7 @@ from src.data.pyg_dataset import (
     compute_causal_structural_node_features,
     compute_early_cascade_burst_stats,
 )
-from src.models.sbi_fagat import SBiFAGAT
+from src.models.sbi_fagat import SBiFAGAT, load_sbifagat_from_checkpoint_payload
 from src.nlp.discourse_labels import _heuristic_behavior_fallback
 from src.nlp.dual_edge_scorer import (
     DualHeadCrossEncoder,
@@ -3252,26 +3252,10 @@ def predict_live_cascade(
             raise ValueError(f"Tệp checkpoint GNN tại '{gnn_path}' bị lỗi hoặc không thể đọc: {exc}") from exc
         if not isinstance(payload, Mapping) or "model_state_dict" not in payload:
             raise ValueError(f"Checkpoint GNN tại '{gnn_path}' thiếu trường 'model_state_dict'.")
-        cfg = payload.get("config", {})
-        state_dict = payload["model_state_dict"]
-        target_edge_dim = int(cfg.get("edge_dim", 2))
-        has_persist = (
-            bool(cfg["use_polar_persistence_anchor"])
-            if "use_polar_persistence_anchor" in cfg
-            else ("head.persist_weight" in state_dict)
+        gnn_model = load_sbifagat_from_checkpoint_payload(
+            payload, default_in_dim=TOTAL_NODE_FEATURE_DIM
         )
-        gnn_model = SBiFAGAT(
-            in_dim=int(payload.get("in_dim", TOTAL_NODE_FEATURE_DIM)),
-            hidden_dim=int(cfg.get("hidden_dim", 64)),
-            edge_dim=target_edge_dim,
-            num_rumor_classes=int(payload.get("num_rumor_classes", 4)),
-            eps=float(cfg.get("eps", 0.5)),
-            dropout=float(cfg.get("dropout", 0.1)),
-            use_cascade_stats=bool(cfg.get("use_cascade_stats", True)),
-            predict_uncertainty=bool(cfg.get("predict_uncertainty", False)),
-            use_polar_persistence_anchor=has_persist,
-        )
-        gnn_model.load_state_dict(state_dict, strict=True)
+        target_edge_dim = int(getattr(gnn_model, "edge_dim", 2))
         checkpoint_loaded = True
     else:
         is_demo_post = bool(is_demo or str(post.get("id", "")).startswith("demo_"))

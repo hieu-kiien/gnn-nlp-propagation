@@ -280,6 +280,173 @@ def attach_early_k_persistence_to_result(
     return result
 
 
+def _build_model_factories(
+    args: argparse.Namespace,
+    *,
+    in_dim: int,
+    h_dim: int,
+    edge_dim: int,
+    num_cls: int,
+    use_stats: bool,
+    use_unc: bool,
+) -> dict[str, Any]:
+    """Construct the ordered dictionary of benchmark model factories."""
+    model_factories: dict[str, Any] = {
+        "TextMLP": lambda: TextMLP(
+            in_dim=in_dim,
+            hidden_dim=h_dim,
+            num_rumor_classes=num_cls,
+            dropout=args.dropout,
+            use_cascade_stats=use_stats,
+            predict_uncertainty=use_unc,
+        ),
+        "TemporalStanceMLP": lambda: TemporalStanceMLP(
+            in_dim=in_dim,
+            hidden_dim=h_dim,
+            edge_dim=edge_dim,
+            num_rumor_classes=num_cls,
+            dropout=args.dropout,
+            use_cascade_stats=use_stats,
+            predict_uncertainty=use_unc,
+        ),
+        "StandardGCN": lambda: StandardGCN(
+            in_dim=in_dim,
+            hidden_dim=h_dim,
+            num_rumor_classes=num_cls,
+            dropout=args.dropout,
+            use_cascade_stats=use_stats,
+            predict_uncertainty=use_unc,
+        ),
+        "StandardGATv2": lambda: StandardGATv2(
+            in_dim=in_dim,
+            hidden_dim=h_dim,
+            num_rumor_classes=num_cls,
+            dropout=args.dropout,
+            use_cascade_stats=use_stats,
+            predict_uncertainty=use_unc,
+        ),
+        "EdgeGATv2": lambda: EdgeGATv2(
+            in_dim=in_dim,
+            hidden_dim=h_dim,
+            edge_dim=edge_dim,
+            num_rumor_classes=num_cls,
+            dropout=args.dropout,
+            use_cascade_stats=use_stats,
+            predict_uncertainty=use_unc,
+            use_tabular_anchor=bool(args.use_tabular_anchor),
+        ),
+        "BiEdgeGATv2": lambda: BiEdgeGATv2(
+            in_dim=in_dim,
+            hidden_dim=h_dim,
+            edge_dim=edge_dim,
+            num_rumor_classes=num_cls,
+            eps=args.eps,
+            dropout=args.dropout,
+            use_cascade_stats=use_stats,
+            predict_uncertainty=use_unc,
+            use_tabular_anchor=bool(args.use_tabular_anchor),
+        ),
+        "FAGCN": lambda: FAGCNBaseline(
+            in_dim=in_dim,
+            hidden_dim=h_dim,
+            num_rumor_classes=num_cls,
+            eps=args.eps,
+            dropout=args.dropout,
+            use_cascade_stats=use_stats,
+            predict_uncertainty=use_unc,
+            use_tabular_anchor=bool(args.use_tabular_anchor),
+        ),
+        "BiGCN": lambda: BiGCN(
+            in_dim=in_dim,
+            hidden_dim=h_dim,
+            num_rumor_classes=num_cls,
+            dropout=args.dropout,
+            use_cascade_stats=use_stats,
+            predict_uncertainty=use_unc,
+        ),
+    }
+    if not args.skip_sota:
+        model_factories.update(
+            {
+                "Calibrated Early-K Persistence": lambda: CalibratedEarlyKPersistence(
+                    num_rumor_classes=num_cls,
+                ),
+                "Ridge": lambda: RidgeBaseline(
+                    num_rumor_classes=num_cls,
+                ),
+                "LightGBM": lambda: LightGBMBaseline(
+                    num_rumor_classes=num_cls,
+                ),
+                "FriedkinJohnsen": lambda: FriedkinJohnsenGNN(
+                    in_dim=in_dim,
+                    hidden_dim=h_dim,
+                    edge_dim=edge_dim,
+                    num_rumor_classes=num_cls,
+                    dropout=args.dropout,
+                    use_cascade_stats=use_stats,
+                    predict_uncertainty=use_unc,
+                    use_tabular_anchor=bool(args.use_tabular_anchor),
+                ),
+                "CasCN": lambda: CasCN(
+                    in_dim=in_dim,
+                    hidden_dim=h_dim,
+                    num_rumor_classes=num_cls,
+                    dropout=args.dropout,
+                    use_cascade_stats=use_stats,
+                    predict_uncertainty=use_unc,
+                ),
+                "CasFlow": lambda: CasFlow(
+                    in_dim=in_dim,
+                    hidden_dim=h_dim,
+                    edge_dim=edge_dim,
+                    num_rumor_classes=num_cls,
+                    dropout=args.dropout,
+                    use_cascade_stats=use_stats,
+                    predict_uncertainty=use_unc,
+                    tier2_prior_dim=TIER2_PRIOR_DIM,
+                ),
+            }
+        )
+    if bool(args.use_tabular_anchor):
+        model_factories["SBiFAGAT (w/o Anchor)"] = lambda: SBiFAGAT(
+            in_dim=in_dim,
+            hidden_dim=h_dim,
+            edge_dim=edge_dim,
+            num_rumor_classes=num_cls,
+            eps=args.eps,
+            dropout=args.dropout,
+            use_cascade_stats=use_stats,
+            predict_uncertainty=use_unc,
+            use_tabular_anchor=False,
+        )
+    model_factories["SBiFAGAT"] = lambda: SBiFAGAT(
+        in_dim=in_dim,
+        hidden_dim=h_dim,
+        edge_dim=edge_dim,
+        num_rumor_classes=num_cls,
+        eps=args.eps,
+        dropout=args.dropout,
+        use_cascade_stats=use_stats,
+        predict_uncertainty=use_unc,
+        use_tabular_anchor=bool(args.use_tabular_anchor),
+    )
+    if args.include_tier2_prior:
+        model_factories["SBiFAGAT + Tier2Prior"] = lambda: SBiFAGAT(
+            in_dim=in_dim,
+            hidden_dim=h_dim,
+            edge_dim=edge_dim,
+            num_rumor_classes=num_cls,
+            eps=args.eps,
+            dropout=args.dropout,
+            use_cascade_stats=use_stats,
+            predict_uncertainty=use_unc,
+            use_tier2_prior=True,
+            tier2_prior_dim=TIER2_PRIOR_DIM,
+            use_tabular_anchor=bool(args.use_tabular_anchor),
+        )
+    return model_factories
+
+
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -294,6 +461,7 @@ def main() -> None:
     parser.add_argument("--use-cascade-stats", action="store_true")
     parser.add_argument("--predict-uncertainty", action="store_true")
     parser.add_argument("--include-tier2-prior", action="store_true", help="Enable strictly causal pre-root_ts Tier 2 user prior bridge.")
+    parser.add_argument("--use-tabular-anchor", action="store_true", help="Enable Train-fitted Ridge-anchored residual forecasting on SBiFAGAT.")
     parser.add_argument("--skip-sota", action="store_true", help="Run only the core 8 neural models without tabular/SOTA cascade baselines.")
     parser.add_argument("--lambda-uncertainty", type=float, default=None)
     parser.add_argument("--epochs", type=int, default=100)
@@ -354,141 +522,15 @@ def main() -> None:
     )
     num_cls = 2 if args.label_scheme == "binary" else 4
     lgb_backend = LightGBMBaseline(num_rumor_classes=num_cls).backend_name
-    model_factories: dict[str, Any] = {
-        "TextMLP": lambda: TextMLP(
-            in_dim=in_dim,
-            hidden_dim=h_dim,
-            num_rumor_classes=num_cls,
-            dropout=args.dropout,
-            use_cascade_stats=use_stats,
-            predict_uncertainty=use_unc,
-        ),
-        "TemporalStanceMLP": lambda: TemporalStanceMLP(
-            in_dim=in_dim,
-            hidden_dim=h_dim,
-            edge_dim=edge_dim,
-            num_rumor_classes=num_cls,
-            dropout=args.dropout,
-            use_cascade_stats=use_stats,
-            predict_uncertainty=use_unc,
-        ),
-        "StandardGCN": lambda: StandardGCN(
-            in_dim=in_dim,
-            hidden_dim=h_dim,
-            num_rumor_classes=num_cls,
-            dropout=args.dropout,
-            use_cascade_stats=use_stats,
-            predict_uncertainty=use_unc,
-        ),
-        "StandardGATv2": lambda: StandardGATv2(
-            in_dim=in_dim,
-            hidden_dim=h_dim,
-            num_rumor_classes=num_cls,
-            dropout=args.dropout,
-            use_cascade_stats=use_stats,
-            predict_uncertainty=use_unc,
-        ),
-        "EdgeGATv2": lambda: EdgeGATv2(
-            in_dim=in_dim,
-            hidden_dim=h_dim,
-            edge_dim=edge_dim,
-            num_rumor_classes=num_cls,
-            dropout=args.dropout,
-            use_cascade_stats=use_stats,
-            predict_uncertainty=use_unc,
-        ),
-        "BiEdgeGATv2": lambda: BiEdgeGATv2(
-            in_dim=in_dim,
-            hidden_dim=h_dim,
-            edge_dim=edge_dim,
-            num_rumor_classes=num_cls,
-            eps=args.eps,
-            dropout=args.dropout,
-            use_cascade_stats=use_stats,
-            predict_uncertainty=use_unc,
-        ),
-        "FAGCN": lambda: FAGCNBaseline(
-            in_dim=in_dim,
-            hidden_dim=h_dim,
-            num_rumor_classes=num_cls,
-            eps=args.eps,
-            dropout=args.dropout,
-            use_cascade_stats=use_stats,
-            predict_uncertainty=use_unc,
-        ),
-        "BiGCN": lambda: BiGCN(
-            in_dim=in_dim,
-            hidden_dim=h_dim,
-            num_rumor_classes=num_cls,
-            dropout=args.dropout,
-            use_cascade_stats=use_stats,
-            predict_uncertainty=use_unc,
-        ),
-    }
-    if not args.skip_sota:
-        model_factories.update(
-            {
-                "Calibrated Early-K Persistence": lambda: CalibratedEarlyKPersistence(
-                    num_rumor_classes=num_cls,
-                ),
-                "Ridge": lambda: RidgeBaseline(
-                    num_rumor_classes=num_cls,
-                ),
-                "LightGBM": lambda: LightGBMBaseline(
-                    num_rumor_classes=num_cls,
-                ),
-                "FriedkinJohnsen": lambda: FriedkinJohnsenGNN(
-                    in_dim=in_dim,
-                    hidden_dim=h_dim,
-                    edge_dim=edge_dim,
-                    num_rumor_classes=num_cls,
-                    dropout=args.dropout,
-                    use_cascade_stats=use_stats,
-                    predict_uncertainty=use_unc,
-                ),
-                "CasCN": lambda: CasCN(
-                    in_dim=in_dim,
-                    hidden_dim=h_dim,
-                    num_rumor_classes=num_cls,
-                    dropout=args.dropout,
-                    use_cascade_stats=use_stats,
-                    predict_uncertainty=use_unc,
-                ),
-                "CasFlow": lambda: CasFlow(
-                    in_dim=in_dim,
-                    hidden_dim=h_dim,
-                    edge_dim=edge_dim,
-                    num_rumor_classes=num_cls,
-                    dropout=args.dropout,
-                    use_cascade_stats=use_stats,
-                    predict_uncertainty=use_unc,
-                    tier2_prior_dim=TIER2_PRIOR_DIM,
-                ),
-            }
-        )
-    model_factories["SBiFAGAT"] = lambda: SBiFAGAT(
+    model_factories = _build_model_factories(
+        args,
         in_dim=in_dim,
-        hidden_dim=h_dim,
+        h_dim=h_dim,
         edge_dim=edge_dim,
-        num_rumor_classes=num_cls,
-        eps=args.eps,
-        dropout=args.dropout,
-        use_cascade_stats=use_stats,
-        predict_uncertainty=use_unc,
+        num_cls=num_cls,
+        use_stats=use_stats,
+        use_unc=use_unc,
     )
-    if args.include_tier2_prior:
-        model_factories["SBiFAGAT + Tier2Prior"] = lambda: SBiFAGAT(
-            in_dim=in_dim,
-            hidden_dim=h_dim,
-            edge_dim=edge_dim,
-            num_rumor_classes=num_cls,
-            eps=args.eps,
-            dropout=args.dropout,
-            use_cascade_stats=use_stats,
-            predict_uncertainty=use_unc,
-            use_tier2_prior=True,
-            tier2_prior_dim=TIER2_PRIOR_DIM,
-        )
 
     if args.eval_protocol == "inductive":
         custom_splits: dict[str, set[str]] | None = None
@@ -769,6 +811,7 @@ def main() -> None:
             "label_scheme": args.label_scheme,
             "use_cascade_stats": use_stats,
             "include_tier2_prior": bool(args.include_tier2_prior),
+            "use_tabular_anchor": bool(args.use_tabular_anchor),
             "lightgbm_backend": lgb_backend,
             "early_k_persistence": result.get("early_k_persistence"),
         },
@@ -792,6 +835,9 @@ def main() -> None:
                     "predict_uncertainty": use_unc,
                     "use_polar_persistence_anchor": bool(
                         getattr(result["models"]["SBiFAGAT"], "use_polar_persistence_anchor", False)
+                    ),
+                    "use_tabular_anchor": bool(
+                        getattr(result["models"]["SBiFAGAT"], "use_tabular_anchor", False)
                     ),
                 },
                 "model_state_dict": result["models"]["SBiFAGAT"].state_dict(),

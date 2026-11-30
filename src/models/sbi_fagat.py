@@ -23,7 +23,7 @@ Implements the core architecture specified in `docs/math_spec.md` using
 from __future__ import annotations
 
 import math
-from typing import Any, Literal
+from typing import Any, Literal, Mapping
 
 import torch
 import torch.nn as nn
@@ -92,6 +92,9 @@ class StanceGuidedFAConv(MessagePassing):
         nn.init.xavier_uniform_(self.att[:, :node_att_dim], gain=0.2)
         if self.edge_dim > 0:
             nn.init.xavier_uniform_(self.att[:, node_att_dim:], gain=0.2)
+            if self.gate_mode == "tanh":
+                with torch.no_grad():
+                    self.att[:, node_att_dim].fill_(0.2)
 
         with torch.no_grad():
             self.cos_weight.fill_(0.10)
@@ -260,6 +263,7 @@ class SBiFAGAT(nn.Module):
         mask_topology_stats: bool = False,
         use_tier2_prior: bool = False,
         tier2_prior_dim: int = 7,
+        use_tabular_anchor: bool = False,
     ) -> None:
         super().__init__()
         if readout_mode not in {"attention", "mean"}:
@@ -281,14 +285,18 @@ class SBiFAGAT(nn.Module):
         self.use_camp_dipole = bool(use_camp_dipole)
         self.use_dual_channel = bool(use_dual_channel)
         self.mask_semantic_stats = bool(mask_semantic_stats)
+        if self.ablate_stance and self.ablate_hostility:
+            self.mask_semantic_stats = True
         self.mask_topology_stats = bool(mask_topology_stats)
         self.use_tier2_prior = bool(use_tier2_prior)
         self.tier2_prior_dim = int(tier2_prior_dim)
+        self.use_tabular_anchor = bool(use_tabular_anchor)
         self.use_polar_persistence_anchor = (
             bool(not self.use_latent_edge_mlp)
             if use_polar_persistence_anchor is None
             else bool(use_polar_persistence_anchor)
         )
+        eff_persist = bool(self.use_polar_persistence_anchor and not self.ablate_stance)
 
         self.input_proj = TwoStreamNodeStem(
             in_dim=in_dim, hidden_dim=hidden_dim, dropout=dropout
@@ -389,7 +397,8 @@ class SBiFAGAT(nn.Module):
             predict_uncertainty=self.predict_uncertainty,
             mask_semantic_stats=self.mask_semantic_stats,
             mask_topology_stats=self.mask_topology_stats,
-            use_polar_persistence_anchor=self.use_polar_persistence_anchor,
+            use_polar_persistence_anchor=eff_persist,
+            use_tabular_anchor=self.use_tabular_anchor,
         )
 
     def _prepare_edge_attr(
@@ -599,7 +608,11 @@ class SBiFAGAT(nn.Module):
         else:
             graph_emb = self.readout_norm(base_emb)
         c_stats = getattr(data, "cascade_stats", None) if self.use_cascade_stats else None
-        early_yp = getattr(data, "early_y_polar", None) if self.use_polar_persistence_anchor else None
+        early_yp = (
+            getattr(data, "early_y_polar", None)
+            if (self.use_polar_persistence_anchor and not self.ablate_stance)
+            else None
+        )
         outputs = self.head(graph_emb, node_emb, cascade_stats=c_stats, early_y_polar=early_yp)
         return outputs, gamma_td_layers, gamma_bu_layers
 
@@ -715,3 +728,50 @@ class SBiFAGAT(nn.Module):
             "gamma_td_layers": gamma_td_layers,
             "gamma_bu_layers": gamma_bu_layers,
         }
+
+
+def load_sbifagat_from_checkpoint_payload(
+    payload: Mapping[str, Any],
+    *,
+    default_in_dim: int = 770,
+    default_hidden_dim: int = 64,
+    default_edge_dim: int = 2,
+    default_use_cascade_stats: bool = True,
+    default_predict_uncertainty: bool = False,
+) -> SBiFAGAT:
+    """Reconstruct and strictly load a V1 or V2 `SBiFAGAT` checkpoint payload."""
+    if not isinstance(payload, Mapping) or "model_state_dict" not in payload:
+        raise ValueError("Checkpoint payload missing 'model_state_dict'.")
+    cfg = dict(payload.get("config") or {})
+    state_dict = payload["model_state_dict"]
+    has_persist = (
+        bool(cfg["use_polar_persistence_anchor"])
+        if "use_polar_persistence_anchor" in cfg
+        else ("head.persist_weight" in state_dict)
+    )
+    has_tab_anchor = (
+        bool(cfg["use_tabular_anchor"])
+        if "use_tabular_anchor" in cfg
+        else ("head.size_res_scale" in state_dict or "head.anchor_size_w" in state_dict)
+    )
+    has_tier2_prior = (
+        bool(cfg["use_tier2_prior"])
+        if "use_tier2_prior" in cfg
+        else ("tier2_prior_proj.0.weight" in state_dict or "tier2_prior_gate" in state_dict)
+    )
+    model = SBiFAGAT(
+        in_dim=int(payload.get("in_dim", default_in_dim)),
+        hidden_dim=int(cfg.get("hidden_dim", default_hidden_dim)),
+        edge_dim=int(cfg.get("edge_dim", default_edge_dim)),
+        num_rumor_classes=int(payload.get("num_rumor_classes", 4)),
+        eps=float(cfg.get("eps", 0.5)),
+        dropout=float(cfg.get("dropout", 0.1)),
+        use_cascade_stats=bool(cfg.get("use_cascade_stats", default_use_cascade_stats)),
+        predict_uncertainty=bool(cfg.get("predict_uncertainty", default_predict_uncertainty)),
+        use_polar_persistence_anchor=has_persist,
+        use_tier2_prior=has_tier2_prior,
+        use_tabular_anchor=has_tab_anchor,
+    )
+    model.load_state_dict(state_dict, strict=True)
+    return model
+

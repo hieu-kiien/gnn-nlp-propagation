@@ -29,6 +29,8 @@ from src.data.schema import load_cascade_parquet
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+plt.rcParams["pdf.fonttype"] = 42
+plt.rcParams["ps.fonttype"] = 42
 
 
 def _ts_seconds(val: Any) -> float:
@@ -445,6 +447,171 @@ def _compute_q_signed_from_arrays(
     return q_signed, q_pos, q_neg
 
 
+def _extract_k_core_subgraph(
+    n_nodes: int,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_signs: np.ndarray,
+    edge_weights: np.ndarray,
+    k: int,
+    *,
+    q_n_perm: int = 99,
+    seed: int = 42,
+) -> dict[str, Any]:
+    """Peel nodes with unweighted degree < k, take core LCC, and compute Q_signed + null test."""
+    k_int = max(1, int(k))
+    eu = np.asarray(edge_u, dtype=np.int64)
+    ev = np.asarray(edge_v, dtype=np.int64)
+    es = np.asarray(edge_signs, dtype=np.int8)
+    ew = np.asarray(edge_weights, dtype=np.float64)
+
+    empty_result: dict[str, Any] = {
+        "k": k_int,
+        "num_nodes": 0,
+        "num_edges": 0,
+        "gomez_q_signed": 0.0,
+        "q_pos": 0.0,
+        "q_neg": 0.0,
+        "null_mean": 0.0,
+        "null_std": 0.0,
+        "z_score": 0.0,
+        "p_value": 1.0,
+        "q_signed_null_perms": 0,
+        "camp_sizes": [0, 0],
+        "spectral_bipartition_eigenvector": "empty",
+    }
+    if int(n_nodes) < 2 or eu.size == 0:
+        return empty_result
+
+    adj_sets: dict[int, set[int]] = defaultdict(set)
+    for u_raw, v_raw in zip(eu.tolist(), ev.tolist()):
+        if u_raw != v_raw and 0 <= u_raw < int(n_nodes) and 0 <= v_raw < int(n_nodes):
+            adj_sets[u_raw].add(v_raw)
+            adj_sets[v_raw].add(u_raw)
+
+    alive: set[int] = set(adj_sets.keys())
+    queue: deque[int] = deque(u for u in sorted(alive) if len(adj_sets[u]) < k_int)
+    in_queue: set[int] = set(queue)
+    while queue:
+        u = queue.popleft()
+        if u not in alive:
+            continue
+        alive.remove(u)
+        for v in list(adj_sets[u]):
+            if v in alive:
+                adj_sets[v].discard(u)
+                if len(adj_sets[v]) < k_int and v not in in_queue:
+                    queue.append(v)
+                    in_queue.add(v)
+        adj_sets[u].clear()
+
+    core_adj = {u: adj_sets[u] for u in alive if adj_sets[u]}
+    core_lcc = _largest_connected_component_nodes(core_adj)
+    n_core = len(core_lcc)
+    if n_core < 2:
+        return empty_result
+
+    local_map = {u: idx for idx, u in enumerate(core_lcc)}
+    c_eu_list: list[int] = []
+    c_ev_list: list[int] = []
+    c_es_list: list[int] = []
+    c_ew_list: list[float] = []
+    seen_pairs: set[tuple[int, int]] = set()
+    for u_raw, v_raw, s_val, w_val in zip(eu.tolist(), ev.tolist(), es.tolist(), ew.tolist()):
+        lu = local_map.get(u_raw)
+        lv = local_map.get(v_raw)
+        if lu is None or lv is None or lu == lv:
+            continue
+        pk = (lu, lv) if lu < lv else (lv, lu)
+        if pk in seen_pairs:
+            continue
+        seen_pairs.add(pk)
+        c_eu_list.append(lu)
+        c_ev_list.append(lv)
+        c_es_list.append(int(s_val))
+        c_ew_list.append(float(w_val))
+
+    if not c_eu_list:
+        return empty_result
+
+    c_eu = np.asarray(c_eu_list, dtype=np.int64)
+    c_ev = np.asarray(c_ev_list, dtype=np.int64)
+    c_es = np.asarray(c_es_list, dtype=np.int8)
+    c_ew = np.asarray(c_ew_list, dtype=np.float64)
+
+    w_safe = np.maximum(c_ew, 1e-6)
+    abs_deg = np.bincount(c_eu, weights=w_safe, minlength=n_core) + np.bincount(
+        c_ev, weights=w_safe, minlength=n_core
+    )
+    inv_sqrt_d = np.where(abs_deg > 1e-12, 1.0 / np.sqrt(np.maximum(abs_deg, 1e-12)), 0.0)
+
+    core_camps, core_fallback = _signed_spectral_bipartition_from_arrays(
+        n_core,
+        c_eu,
+        c_ev,
+        c_es,
+        c_ew,
+        inv_sqrt_d=inv_sqrt_d,
+    )
+    q_signed, q_pos, q_neg = _compute_q_signed_from_arrays(
+        core_camps,
+        c_eu,
+        c_ev,
+        c_es,
+        c_ew,
+    )
+
+    eff_perm = max(0, int(q_n_perm))
+    null_mean = 0.0
+    null_std = 0.0
+    z_score = 0.0
+    p_value = 1.0
+    if eff_perm > 0:
+        q_rng = np.random.default_rng(int(seed) + 1000 + k_int)
+        q_null_vals = np.empty(eff_perm, dtype=np.float64)
+        perm_signs = c_es.copy()
+        for p_i in range(eff_perm):
+            q_rng.shuffle(perm_signs)
+            perm_camps, _ = _signed_spectral_bipartition_from_arrays(
+                n_core,
+                c_eu,
+                c_ev,
+                perm_signs,
+                c_ew,
+                inv_sqrt_d=inv_sqrt_d,
+            )
+            q_null, _, _ = _compute_q_signed_from_arrays(
+                perm_camps,
+                c_eu,
+                c_ev,
+                perm_signs,
+                c_ew,
+            )
+            q_null_vals[p_i] = q_null
+        null_mean = float(q_null_vals.mean())
+        null_std = float(q_null_vals.std(ddof=1)) if eff_perm >= 2 else 0.0
+        z_score = float((q_signed - null_mean) / max(null_std, 1e-8))
+        p_value = float((1 + int((q_null_vals >= q_signed).sum())) / float(1 + eff_perm))
+
+    return {
+        "k": k_int,
+        "num_nodes": int(n_core),
+        "num_edges": int(c_eu.size),
+        "gomez_q_signed": float(q_signed),
+        "q_pos": float(q_pos),
+        "q_neg": float(q_neg),
+        "null_mean": float(null_mean),
+        "null_std": float(null_std),
+        "z_score": float(z_score),
+        "p_value": float(p_value),
+        "q_signed_null_perms": int(eff_perm),
+        "camp_sizes": [int((core_camps == 0).sum()), int((core_camps == 1).sum())],
+        "spectral_bipartition_eigenvector": (
+            "evecs[:, 1] (fallback)" if core_fallback else "evecs[:, 0] (smallest)"
+        ),
+    }
+
+
 def compute_signed_network_stats_from_interactions(
     interactions: Sequence[Mapping[str, Any]],
     *,
@@ -586,6 +753,19 @@ def compute_signed_network_stats_from_interactions(
             "camp_sizes": [0, 0],
             "structural_balance": None,
             "polarization": None,
+            "k_core_polarization": {
+                f"{k_val}-core": _extract_k_core_subgraph(
+                    0,
+                    np.empty(0, dtype=np.int64),
+                    np.empty(0, dtype=np.int64),
+                    np.empty(0, dtype=np.int8),
+                    np.empty(0, dtype=np.float64),
+                    k=k_val,
+                    q_n_perm=0,
+                    seed=seed,
+                )
+                for k_val in (2, 3)
+            },
         }
         if include_camp_map:
             insufficient_out["user_camp_map"] = {}
@@ -833,6 +1013,19 @@ def compute_signed_network_stats_from_interactions(
             "within_camp_uncivil_rate": float(within_unc / max(1, within_tot)),
             "cross_camp_uncivil_rate": float(cross_unc / max(1, cross_tot)),
         },
+        "k_core_polarization": {
+            f"{k_val}-core": _extract_k_core_subgraph(
+                n_wcc,
+                lcc_edge_u,
+                lcc_edge_v,
+                lcc_edge_signs,
+                lcc_edge_weights,
+                k=k_val,
+                q_n_perm=q_n_perm,
+                seed=seed,
+            )
+            for k_val in (2, 3)
+        },
     }
     if include_camp_map:
         out["user_camp_map"] = {idx_to_user[u]: int(c) for u, c in camp_of_user.items()}
@@ -870,9 +1063,10 @@ def compute_macro_signed_network_stats(
     num_null_perms: int = 100,
     num_q_null_perms: int | None = None,
     seed: int = 42,
+    prefer_teacher: bool = True,
 ) -> dict[str, Any]:
     """Compute macro social network polarization metrics (Balance, Weak Balance, Q_signed, RWC)."""
-    rec = build_user_interaction_records(data_dir, prefer_teacher=True)
+    rec = build_user_interaction_records(data_dir, prefer_teacher=prefer_teacher)
     interactions: list[dict[str, Any]] = rec["interactions"]
     if not interactions:
         raise ValueError(f"No valid user-user interactions found in '{data_dir}'")

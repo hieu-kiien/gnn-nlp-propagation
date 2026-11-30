@@ -1,6 +1,6 @@
 {
   "rumoureval_sdqc": {
-    "rumoureval_json": "C:\\Users\\hieuk\\AppData\\Local\\Temp\\tmp1ki0tg7y.json",
+    "rumoureval_json": "data/raw/rumoureval2019/test_split.json",
     "num_samples": 1675,
     "sdqc_distribution": {
       "support": 104,

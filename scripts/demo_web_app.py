@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import math
 import os
 import re
@@ -79,7 +80,7 @@ from src.data.user_network import (  # noqa: E402
     build_user_interaction_records,
     compute_signed_network_stats_from_interactions,
 )
-from src.models.sbi_fagat import SBiFAGAT  # noqa: E402
+from src.models.sbi_fagat import SBiFAGAT, load_sbifagat_from_checkpoint_payload  # noqa: E402
 from src.nlp.topic_post_analyzer import (  # noqa: E402
     analyze_large_thread_dynamics,
     classify_post_topics,
@@ -1577,6 +1578,7 @@ class DemoBackend:
         self._inference_lock = threading.RLock()
         self._gnn_model: SBiFAGAT | None = None
         self._gnn_ckpt_loaded = False
+        self._gnn_load_error: str | None = None
         self._ce_model: Any = None
         self._ce_tok: Any = None
         self._ce_load_attempted = False
@@ -1627,36 +1629,24 @@ class DemoBackend:
         if not self.ckpt_path.is_file():
             self._gnn_model = None
             self._gnn_ckpt_loaded = False
+            self._gnn_load_error = None
             return
         try:
             import torch
 
             payload = torch.load(self.ckpt_path, map_location="cpu", weights_only=False)
-            cfg = payload.get("config", {})
-            state_dict = payload["model_state_dict"]
-            has_persist = (
-                bool(cfg["use_polar_persistence_anchor"])
-                if "use_polar_persistence_anchor" in cfg
-                else ("head.persist_weight" in state_dict)
-            )
-            model = SBiFAGAT(
-                in_dim=int(payload.get("in_dim", 770)),
-                hidden_dim=int(cfg.get("hidden_dim", 64)),
-                edge_dim=int(cfg.get("edge_dim", 2)),
-                num_rumor_classes=int(payload.get("num_rumor_classes", 4)),
-                eps=float(cfg.get("eps", 0.5)),
-                dropout=float(cfg.get("dropout", 0.1)),
-                use_cascade_stats=bool(cfg.get("use_cascade_stats", True)),
-                predict_uncertainty=bool(cfg.get("predict_uncertainty", False)),
-                use_polar_persistence_anchor=has_persist,
-            )
-            model.load_state_dict(state_dict, strict=True)
+            model = load_sbifagat_from_checkpoint_payload(payload, default_in_dim=770)
             model.eval()
             self._gnn_model = model
             self._gnn_ckpt_loaded = True
-        except Exception:
+            self._gnn_load_error = None
+        except Exception as exc:
             self._gnn_model = None
             self._gnn_ckpt_loaded = False
+            self._gnn_load_error = f"{type(exc).__name__}: {exc}"
+            logging.getLogger(__name__).warning(
+                "Failed to load SBiFAGAT checkpoint %s: %s", self.ckpt_path, self._gnn_load_error
+            )
 
     def _get_cached_cross_encoder(self, lang: str = "vi") -> tuple[Any, Any] | None:
         """Load and cache `DualHeadCrossEncoder` per language while keeping <=1 encoder on 6GB CUDA."""
@@ -1756,6 +1746,7 @@ class DemoBackend:
             "status": "ok",
             "real_vn_data_available": real_avail,
             "gnn_checkpoint_loaded": self._gnn_ckpt_loaded,
+            "gnn_load_error": self._gnn_load_error,
             "cross_encoder_loaded": live_ce,
             "en_gnn_checkpoint_loaded": self.en_gnn_checkpoint_available,
             "en_cross_encoder_loaded": self.en_cross_encoder_available,

@@ -1,0 +1,132 @@
+{
+  "input_csv": "scratch\\audit_merged\\human_audit_vi_120.csv",
+  "unadjudicated_disagreements": {
+    "stance": 42,
+    "hostility": 7,
+    "behavior_5class": 0
+  },
+  "stance": {
+    "num_samples": 120,
+    "labels": [
+      "support",
+      "neutral",
+      "oppose"
+    ],
+    "agreement_rate": 0.65,
+    "cohen_kappa_unweighted": 0.46205571565802106,
+    "cohen_kappa_quadratic": 0.558303886925795,
+    "landis_koch_band": "Moderate (0.41 - 0.60)",
+    "confusion_matrix": [
+      [
+        41,
+        11,
+        10
+      ],
+      [
+        7,
+        17,
+        11
+      ],
+      [
+        1,
+        2,
+        20
+      ]
+    ]
+  },
+  "hostility": {
+    "num_samples": 120,
+    "labels": [
+      "clean",
+      "uncivil"
+    ],
+    "agreement_rate": 0.9416666666666667,
+    "cohen_kappa_unweighted": 0.710344827586207,
+    "cohen_kappa_quadratic": 0.710344827586207,
+    "landis_koch_band": "Substantial (0.61 - 0.80)",
+    "confusion_matrix": [
+      [
+        103,
+        7
+      ],
+      [
+        0,
+        10
+      ]
+    ]
+  },
+  "annotation_protocol": "dual_annotator",
+  "machine_vs_gold": {
+    "adjudication_summary": {
+      "stance": {
+        "total_matched_rows": 120,
+        "unadjudicated_disagreements": 42,
+        "adjudication_coverage": 0.65
+      },
+      "hostility": {
+        "total_matched_rows": 120,
+        "unadjudicated_disagreements": 7,
+        "adjudication_coverage": 0.9416666666666667
+      }
+    },
+    "stance": {
+      "num_samples": 78,
+      "total_matched_rows": 120,
+      "unadjudicated_disagreements": 42,
+      "adjudication_coverage": 0.65,
+      "macro_f1": 0.4044795783926219,
+      "accuracy": 0.4230769230769231,
+      "weighted_macro_f1": 0.27693824011204615,
+      "weighted_accuracy": 0.2910805407936077,
+      "cohen_kappa_unweighted": 0.1409691629955947,
+      "pearson_r": 0.2477396080484653,
+      "spearman_r": 0.25704668466049396,
+      "confusion_matrix": [
+        [
+          18,
+          12,
+          11
+        ],
+        [
+          5,
+          7,
+          5
+        ],
+        [
+          2,
+          10,
+          8
+        ]
+      ]
+    },
+    "hostility": {
+      "num_samples": 113,
+      "total_matched_rows": 120,
+      "unadjudicated_disagreements": 7,
+      "adjudication_coverage": 0.9416666666666667,
+      "hostility_threshold": 0.5,
+      "positive_prevalence_unweighted": 0.08849557522123894,
+      "positive_prevalence_weighted": 0.009204837102088678,
+      "macro_f1": 0.6075070028011205,
+      "accuracy": 0.7256637168141593,
+      "uncivil_precision": 0.24390243902439024,
+      "uncivil_recall": 1.0,
+      "uncivil_f1": 0.39215686274509803,
+      "weighted_macro_f1": 0.6895539902623554,
+      "weighted_accuracy": 0.971640374590115,
+      "weighted_uncivil_precision": 0.24504109699838303,
+      "weighted_uncivil_recall": 1.0,
+      "weighted_uncivil_f1": 0.3936273229681209,
+      "roc_auc": 0.986888056525716,
+      "pr_auc": 0.2993172456928712,
+      "weighted_roc_auc": 0.986888056525716,
+      "weighted_pr_auc": 0.2993172456928712,
+      "unweighted_roc_auc": 0.8864077669902912,
+      "unweighted_pr_auc": 0.36156251939432715,
+      "roc_pr_auc_weighting_note": "roc_auc/pr_auc/weighted_* use inverse-propensity sampling_weight reflecting natural population prevalence (where rare positives yield lower PR-AUC despite high ROC-AUC); unweighted_* reflect the stratified audit sample.",
+      "cohen_kappa_unweighted": 0.2913210600849686,
+      "pearson_r": 0.43761590828207514,
+      "spearman_r": 0.3801838337262902
+    }
+  }
+}

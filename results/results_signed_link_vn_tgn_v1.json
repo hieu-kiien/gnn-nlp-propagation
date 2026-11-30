@@ -1,0 +1,2038 @@
+{
+  "seeds": [
+    42,
+    100,
+    2024,
+    777,
+    999
+  ],
+  "reference_model": "SBiFAGAT-Link",
+  "comparator_model": "CausalTGN-Link",
+  "summary_stats": {
+    "UserTextMLP": {
+      "roc_auc": [
+        0.5906006620126582,
+        0.005783069026909837
+      ],
+      "pr_auc": [
+        0.8469169061995487,
+        0.0030653467116189513
+      ],
+      "macro_f1": [
+        0.5361777194582159,
+        0.007648147497307349
+      ],
+      "trans_roc_auc": [
+        0.6060248579873458,
+        0.019565272391143466
+      ],
+      "trans_pr_auc": [
+        0.8809045721076256,
+        0.007530387746952836
+      ],
+      "trans_macro_f1": [
+        0.5497698068288333,
+        0.015125186278448742
+      ],
+      "unseen_pair_trans_roc_auc": [
+        0.5989150227032696,
+        0.019463965082268865
+      ],
+      "unseen_pair_trans_pr_auc": [
+        0.8785160813818402,
+        0.007329140352003981
+      ],
+      "unseen_pair_trans_macro_f1": [
+        0.545862573902597,
+        0.01627756474725877
+      ],
+      "unseen_roc_auc": [
+        0.5773637005767551,
+        0.009589130896138514
+      ],
+      "unseen_pr_auc": [
+        0.8234034634911366,
+        0.006086218044508406
+      ],
+      "unseen_macro_f1": [
+        0.5212618688451229,
+        0.01595074264264703
+      ]
+    },
+    "PriorPairSignPersistence": {
+      "roc_auc": [
+        0.5906929607569981,
+        0.0
+      ],
+      "pr_auc": [
+        0.847178116826921,
+        0.0
+      ],
+      "macro_f1": [
+        0.5533531676037704,
+        0.0
+      ],
+      "trans_roc_auc": [
+        0.629622627349559,
+        0.0
+      ],
+      "trans_pr_auc": [
+        0.8903909511839305,
+        1.2412670766236366e-16
+      ],
+      "trans_macro_f1": [
+        0.576798435751223,
+        0.0
+      ],
+      "unseen_pair_trans_roc_auc": [
+        0.6235443311208246,
+        0.0
+      ],
+      "unseen_pair_trans_pr_auc": [
+        0.8893075841565874,
+        0.0
+      ],
+      "unseen_pair_trans_macro_f1": [
+        0.5741919746310525,
+        0.0
+      ],
+      "unseen_roc_auc": [
+        0.5755001974426999,
+        0.0
+      ],
+      "unseen_pr_auc": [
+        0.8290599253202767,
+        0.0
+      ],
+      "unseen_macro_f1": [
+        0.5437147213662532,
+        0.0
+      ]
+    },
+    "StandardGCN": {
+      "roc_auc": [
+        0.5642697488154785,
+        0.02343997966332647
+      ],
+      "pr_auc": [
+        0.839045965338736,
+        0.007274711348105402
+      ],
+      "macro_f1": [
+        0.5200712356964374,
+        0.01840391367790774
+      ],
+      "trans_roc_auc": [
+        0.5780345102295295,
+        0.015775540748667237
+      ],
+      "trans_pr_auc": [
+        0.8743775481198657,
+        0.003711160756454229
+      ],
+      "trans_macro_f1": [
+        0.5198666469245368,
+        0.023104457624469662
+      ],
+      "unseen_pair_trans_roc_auc": [
+        0.5723494992946183,
+        0.014992821285587871
+      ],
+      "unseen_pair_trans_pr_auc": [
+        0.8724890330661971,
+        0.003536282633991698
+      ],
+      "unseen_pair_trans_macro_f1": [
+        0.5171328949253465,
+        0.023319037195179002
+      ],
+      "unseen_roc_auc": [
+        0.5425076891417638,
+        0.04347101710421373
+      ],
+      "unseen_pr_auc": [
+        0.8092874336299362,
+        0.020995235334337576
+      ],
+      "unseen_macro_f1": [
+        0.49924157559317595,
+        0.03307346349011103
+      ]
+    },
+    "StandardGATv2": {
+      "roc_auc": [
+        0.5584009890243588,
+        0.0116817165170205
+      ],
+      "pr_auc": [
+        0.8370586226948007,
+        0.003484357407481864
+      ],
+      "macro_f1": [
+        0.47703643868257906,
+        0.056467364766391116
+      ],
+      "trans_roc_auc": [
+        0.5839693114118136,
+        0.006424155208827006
+      ],
+      "trans_pr_auc": [
+        0.8777710081524133,
+        0.002168555926955293
+      ],
+      "trans_macro_f1": [
+        0.5392844440418354,
+        0.014017220491097498
+      ],
+      "unseen_pair_trans_roc_auc": [
+        0.5771208091460641,
+        0.006876016973019594
+      ],
+      "unseen_pair_trans_pr_auc": [
+        0.8757804008976201,
+        0.003087583053463641
+      ],
+      "unseen_pair_trans_macro_f1": [
+        0.5329089779009853,
+        0.01089999530116279
+      ],
+      "unseen_roc_auc": [
+        0.5323974660593219,
+        0.02398982354136046
+      ],
+      "unseen_pr_auc": [
+        0.8018392335531963,
+        0.012225280434986979
+      ],
+      "unseen_macro_f1": [
+        0.40712886504235923,
+        0.11889465896615872
+      ]
+    },
+    "SGCN": {
+      "roc_auc": [
+        0.5655115875041631,
+        0.0076505971124945105
+      ],
+      "pr_auc": [
+        0.8379511888192859,
+        0.00394816534739176
+      ],
+      "macro_f1": [
+        0.536627199412565,
+        0.007756616152045443
+      ],
+      "trans_roc_auc": [
+        0.6164855909111902,
+        0.013980882892568592
+      ],
+      "trans_pr_auc": [
+        0.8839864198099876,
+        0.004320613046763826
+      ],
+      "trans_macro_f1": [
+        0.5548963227335921,
+        0.012990218893839734
+      ],
+      "unseen_pair_trans_roc_auc": [
+        0.6090210226878512,
+        0.015095113795760255
+      ],
+      "unseen_pair_trans_pr_auc": [
+        0.8813035119915067,
+        0.004517162413889517
+      ],
+      "unseen_pair_trans_macro_f1": [
+        0.5494085390019451,
+        0.013672159472844508
+      ],
+      "unseen_roc_auc": [
+        0.5459382977658386,
+        0.009726618187808744
+      ],
+      "unseen_pr_auc": [
+        0.8124201238924659,
+        0.005580069857019985
+      ],
+      "unseen_macro_f1": [
+        0.5218346735873449,
+        0.01243804896512458
+      ]
+    },
+    "FAGCN": {
+      "roc_auc": [
+        0.5849301270999477,
+        0.010721558817094932
+      ],
+      "pr_auc": [
+        0.84627543713604,
+        0.005769756916054625
+      ],
+      "macro_f1": [
+        0.5388861525346877,
+        0.007218562837771312
+      ],
+      "trans_roc_auc": [
+        0.5836746062901215,
+        0.005889014201534188
+      ],
+      "trans_pr_auc": [
+        0.8757426095736726,
+        0.005274868869736324
+      ],
+      "trans_macro_f1": [
+        0.53793229678826,
+        0.00816623188759302
+      ],
+      "unseen_pair_trans_roc_auc": [
+        0.5778355959511862,
+        0.006440859952424449
+      ],
+      "unseen_pair_trans_pr_auc": [
+        0.8734417955747226,
+        0.005269896597899693
+      ],
+      "unseen_pair_trans_macro_f1": [
+        0.5351150567684119,
+        0.005757788170983923
+      ],
+      "unseen_roc_auc": [
+        0.5801059850166019,
+        0.01160609454885196
+      ],
+      "unseen_pr_auc": [
+        0.8262499101293276,
+        0.008062223342612895
+      ],
+      "unseen_macro_f1": [
+        0.5325900548676311,
+        0.01802761307583465
+      ]
+    },
+    "BiEdgeGATv2-Link": {
+      "roc_auc": [
+        0.5709880062991868,
+        0.01781916462991572
+      ],
+      "pr_auc": [
+        0.8411383339216117,
+        0.0059955600607727415
+      ],
+      "macro_f1": [
+        0.5229972130850605,
+        0.023374589688646117
+      ],
+      "trans_roc_auc": [
+        0.5835960952292985,
+        0.0054031317762030595
+      ],
+      "trans_pr_auc": [
+        0.8752076796305562,
+        0.002136895211179956
+      ],
+      "trans_macro_f1": [
+        0.540292720843653,
+        0.007617365420484869
+      ],
+      "unseen_pair_trans_roc_auc": [
+        0.5754732224766222,
+        0.00525049726061822
+      ],
+      "unseen_pair_trans_pr_auc": [
+        0.8726474901249247,
+        0.0025896364316477702
+      ],
+      "unseen_pair_trans_macro_f1": [
+        0.5340657058005638,
+        0.005176266272562985
+      ],
+      "unseen_roc_auc": [
+        0.5549549218849938,
+        0.029024838149028256
+      ],
+      "unseen_pr_auc": [
+        0.815188110593349,
+        0.013363970879120715
+      ],
+      "unseen_macro_f1": [
+        0.5028565976627519,
+        0.046705958579926786
+      ]
+    },
+    "SiGAT": {
+      "roc_auc": [
+        0.5672456671406197,
+        0.019992970341614753
+      ],
+      "pr_auc": [
+        0.837828065211033,
+        0.008571672666074372
+      ],
+      "macro_f1": [
+        0.5089694437067415,
+        0.04806831914628174
+      ],
+      "trans_roc_auc": [
+        0.6011104119521544,
+        0.011780513750681577
+      ],
+      "trans_pr_auc": [
+        0.8767310813979154,
+        0.006031976066164376
+      ],
+      "trans_macro_f1": [
+        0.540588393888839,
+        0.02439682949530938
+      ],
+      "unseen_pair_trans_roc_auc": [
+        0.5945072735262148,
+        0.011347302791023103
+      ],
+      "unseen_pair_trans_pr_auc": [
+        0.8746527537424074,
+        0.006081370175007511
+      ],
+      "unseen_pair_trans_macro_f1": [
+        0.5369162155105859,
+        0.025636453173542573
+      ],
+      "unseen_roc_auc": [
+        0.5563707028403939,
+        0.019680884963796462
+      ],
+      "unseen_pr_auc": [
+        0.8170700200892824,
+        0.008653843893368025
+      ],
+      "unseen_macro_f1": [
+        0.4741603271534407,
+        0.1111103628775764
+      ]
+    },
+    "SDGNN": {
+      "roc_auc": [
+        0.5820505706269717,
+        0.010775056577380801
+      ],
+      "pr_auc": [
+        0.8471563793411887,
+        0.004383002990805395
+      ],
+      "macro_f1": [
+        0.5362095167539445,
+        0.00624632999347902
+      ],
+      "trans_roc_auc": [
+        0.5959872765898491,
+        0.0046728381564370945
+      ],
+      "trans_pr_auc": [
+        0.8816470127769958,
+        0.0037522925816484334
+      ],
+      "trans_macro_f1": [
+        0.5303103003389644,
+        0.03145770014601314
+      ],
+      "unseen_pair_trans_roc_auc": [
+        0.5899209818296755,
+        0.005633865750909081
+      ],
+      "unseen_pair_trans_pr_auc": [
+        0.8794770252558319,
+        0.004698188914800593
+      ],
+      "unseen_pair_trans_macro_f1": [
+        0.5262043447451015,
+        0.029943383282826443
+      ],
+      "unseen_roc_auc": [
+        0.5762321926150868,
+        0.014136736213440325
+      ],
+      "unseen_pr_auc": [
+        0.8285082789813402,
+        0.008042238896329995
+      ],
+      "unseen_macro_f1": [
+        0.5339309299816574,
+        0.01001644923942563
+      ]
+    },
+    "SBiFAGAT-Link": {
+      "roc_auc": [
+        0.5902865700818763,
+        0.010339765994525936
+      ],
+      "pr_auc": [
+        0.8480425046127772,
+        0.003020807169103835
+      ],
+      "macro_f1": [
+        0.5164734085846303,
+        0.04744166108541105
+      ],
+      "trans_roc_auc": [
+        0.6040664111208608,
+        0.02041101784129923
+      ],
+      "trans_pr_auc": [
+        0.881047219656789,
+        0.007309942203741207
+      ],
+      "trans_macro_f1": [
+        0.5539698101292418,
+        0.01723499560605117
+      ],
+      "unseen_pair_trans_roc_auc": [
+        0.5956704209933934,
+        0.020472326641725287
+      ],
+      "unseen_pair_trans_pr_auc": [
+        0.8782678128503759,
+        0.007384260069367049
+      ],
+      "unseen_pair_trans_macro_f1": [
+        0.5482811719385692,
+        0.01849090220143967
+      ],
+      "unseen_roc_auc": [
+        0.5758069399718575,
+        0.021669171050355242
+      ],
+      "unseen_pr_auc": [
+        0.8227697218833064,
+        0.011364139297884074
+      ],
+      "unseen_macro_f1": [
+        0.4807032088748714,
+        0.10371673919543421
+      ]
+    },
+    "CausalTGN-Link": {
+      "roc_auc": [
+        0.5883709517008329,
+        0.019480946806826462
+      ],
+      "pr_auc": [
+        0.8488110002521326,
+        0.006419794570589617
+      ],
+      "macro_f1": [
+        0.543360612239604,
+        0.01136141522331301
+      ],
+      "trans_roc_auc": [
+        0.5978510483535768,
+        0.007895611364273008
+      ],
+      "trans_pr_auc": [
+        0.8802672260159294,
+        0.0017568415441972648
+      ],
+      "trans_macro_f1": [
+        0.52997183594813,
+        0.03549296611421853
+      ],
+      "unseen_pair_trans_roc_auc": [
+        0.5900733134438816,
+        0.006476449266916298
+      ],
+      "unseen_pair_trans_pr_auc": [
+        0.8767609822027296,
+        0.0015481978385588596
+      ],
+      "unseen_pair_trans_macro_f1": [
+        0.5252521216278477,
+        0.03575081737481406
+      ],
+      "unseen_roc_auc": [
+        0.5884319045155979,
+        0.01753168511249464
+      ],
+      "unseen_pr_auc": [
+        0.8332612160225654,
+        0.006294330810734336
+      ],
+      "unseen_macro_f1": [
+        0.5467137865207551,
+        0.011847036956341197
+      ]
+    }
+  },
+  "p_values": {
+    "roc_auc": 0.8325848580228405,
+    "pr_auc": 0.7829614239973716,
+    "macro_f1": 0.2875044896623559,
+    "trans_roc_auc": 0.5073253503618805,
+    "trans_pr_auc": 0.8285484016656045,
+    "trans_macro_f1": 0.09663712059484093,
+    "unseen_pair_trans_roc_auc": 0.5691205297597706,
+    "unseen_pair_trans_pr_auc": 0.7023659304268096,
+    "unseen_pair_trans_macro_f1": 0.11615125601004589,
+    "unseen_roc_auc": 0.4432678161013447,
+    "unseen_pr_auc": 0.18709364660535346,
+    "unseen_macro_f1": 0.21215246524774908
+  },
+  "adjusted_p_values": {
+    "roc_auc": 1.0,
+    "pr_auc": 1.0,
+    "macro_f1": 1.0,
+    "trans_roc_auc": 1.0,
+    "trans_pr_auc": 1.0,
+    "trans_macro_f1": 1.0,
+    "unseen_pair_trans_roc_auc": 1.0,
+    "unseen_pair_trans_pr_auc": 1.0,
+    "unseen_pair_trans_macro_f1": 1.0,
+    "unseen_roc_auc": 1.0,
+    "unseen_pr_auc": 1.0,
+    "unseen_macro_f1": 1.0
+  },
+  "bootstrap_p_values": {
+    "roc_auc": 0.8125,
+    "pr_auc": 0.8125,
+    "macro_f1": 0.3125,
+    "trans_roc_auc": 0.6875,
+    "trans_pr_auc": 0.875,
+    "trans_macro_f1": 0.25,
+    "unseen_pair_trans_roc_auc": 0.6875,
+    "unseen_pair_trans_pr_auc": 0.8125,
+    "unseen_pair_trans_macro_f1": 0.25,
+    "unseen_roc_auc": 0.5,
+    "unseen_pr_auc": 0.1875,
+    "unseen_macro_f1": 0.1875
+  },
+  "adjusted_bootstrap_p_values": {
+    "roc_auc": 1.0,
+    "pr_auc": 1.0,
+    "macro_f1": 1.0,
+    "trans_roc_auc": 1.0,
+    "trans_pr_auc": 1.0,
+    "trans_macro_f1": 1.0,
+    "unseen_pair_trans_roc_auc": 1.0,
+    "unseen_pair_trans_pr_auc": 1.0,
+    "unseen_pair_trans_macro_f1": 1.0,
+    "unseen_roc_auc": 1.0,
+    "unseen_pr_auc": 1.0,
+    "unseen_macro_f1": 1.0
+  },
+  "nonparametric_test_label": "Exact Perm",
+  "wilcoxon_p_values": {
+    "roc_auc": 1.0,
+    "pr_auc": 0.8125,
+    "macro_f1": 0.3125,
+    "trans_roc_auc": 0.8125,
+    "trans_pr_auc": 1.0,
+    "trans_macro_f1": 0.3125,
+    "unseen_pair_trans_roc_auc": 0.8125,
+    "unseen_pair_trans_pr_auc": 1.0,
+    "unseen_pair_trans_macro_f1": 0.3125,
+    "unseen_roc_auc": 0.625,
+    "unseen_pr_auc": 0.1875,
+    "unseen_macro_f1": 0.1875
+  },
+  "adjusted_wilcoxon_p_values": {
+    "roc_auc": 1.0,
+    "pr_auc": 1.0,
+    "macro_f1": 1.0,
+    "trans_roc_auc": 1.0,
+    "trans_pr_auc": 1.0,
+    "trans_macro_f1": 1.0,
+    "unseen_pair_trans_roc_auc": 1.0,
+    "unseen_pair_trans_pr_auc": 1.0,
+    "unseen_pair_trans_macro_f1": 1.0,
+    "unseen_roc_auc": 1.0,
+    "unseen_pr_auc": 1.0,
+    "unseen_macro_f1": 1.0
+  },
+  "cluster_paired_p_values": null,
+  "raw_results": {
+    "UserTextMLP": [
+      {
+        "roc_auc": 0.5914698018641447,
+        "pr_auc": 0.8468506394047925,
+        "macro_f1": 0.5453395895165345,
+        "trans_roc_auc": 0.6120572207084469,
+        "trans_pr_auc": 0.8851219991809991,
+        "trans_macro_f1": 0.5495321805866558,
+        "unseen_pair_trans_roc_auc": 0.6041282175813502,
+        "unseen_pair_trans_pr_auc": 0.8826491043502094,
+        "unseen_pair_trans_macro_f1": 0.5434443179377081,
+        "unseen_roc_auc": 0.5871019304890461,
+        "unseen_pr_auc": 0.8283241530744804,
+        "unseen_macro_f1": 0.5428719886924221
+      },
+      {
+        "roc_auc": 0.5833043817878725,
+        "pr_auc": 0.842228626279544,
+        "macro_f1": 0.524766012408671,
+        "trans_roc_auc": 0.5820613771763727,
+        "trans_pr_auc": 0.8697527110273495,
+        "trans_macro_f1": 0.5295747347288168,
+        "unseen_pair_trans_roc_auc": 0.5757294726211677,
+        "unseen_pair_trans_pr_auc": 0.867793029843541,
+        "unseen_pair_trans_macro_f1": 0.5257587712031914,
+        "unseen_roc_auc": 0.5744295574502639,
+        "unseen_pr_auc": 0.8205386211345085,
+        "unseen_macro_f1": 0.5045064736044851
+      },
+      {
+        "roc_auc": 0.591175055348431,
+        "pr_auc": 0.8468828912104253,
+        "macro_f1": 0.5376122222942361,
+        "trans_roc_auc": 0.6349278968272295,
+        "trans_pr_auc": 0.8898718036526907,
+        "trans_macro_f1": 0.5697800103139896,
+        "unseen_pair_trans_roc_auc": 0.6281836613551038,
+        "unseen_pair_trans_pr_auc": 0.887348786716585,
+        "unseen_pair_trans_macro_f1": 0.5689621113349927,
+        "unseen_roc_auc": 0.5634710982819704,
+        "unseen_pr_auc": 0.8140124789176837,
+        "unseen_macro_f1": 0.5197453826127009
+      },
+      {
+        "roc_auc": 0.5991094717663084,
+        "pr_auc": 0.8507490193327197,
+        "macro_f1": 0.5336341548833341,
+        "trans_roc_auc": 0.6040733385674041,
+        "trans_pr_auc": 0.8809367169252487,
+        "trans_macro_f1": 0.5572848252698424,
+        "unseen_pair_trans_roc_auc": 0.5971514913234194,
+        "unseen_pair_trans_pr_auc": 0.8784596366516941,
+        "unseen_pair_trans_macro_f1": 0.5531919130512868,
+        "unseen_roc_auc": 0.5857160495887073,
+        "unseen_pr_auc": 0.8276433002095075,
+        "unseen_macro_f1": 0.5081452048184216
+      },
+      {
+        "roc_auc": 0.5879445992965345,
+        "pr_auc": 0.8478733547702616,
+        "macro_f1": 0.5395366181883036,
+        "trans_roc_auc": 0.5970044566572761,
+        "trans_pr_auc": 0.8788396297518396,
+        "trans_macro_f1": 0.5426772832448619,
+        "unseen_pair_trans_roc_auc": 0.589382270635306,
+        "unseen_pair_trans_pr_auc": 0.8763298493471711,
+        "unseen_pair_trans_macro_f1": 0.537955755985806,
+        "unseen_roc_auc": 0.576099867073788,
+        "unseen_pr_auc": 0.8264987641195027,
+        "unseen_macro_f1": 0.5310402944975847
+      }
+    ],
+    "PriorPairSignPersistence": [
+      {
+        "roc_auc": 0.5906929607569981,
+        "pr_auc": 0.847178116826921,
+        "macro_f1": 0.5533531676037704,
+        "trans_roc_auc": 0.629622627349559,
+        "trans_pr_auc": 0.8903909511839306,
+        "trans_macro_f1": 0.576798435751223,
+        "unseen_pair_trans_roc_auc": 0.6235443311208246,
+        "unseen_pair_trans_pr_auc": 0.8893075841565874,
+        "unseen_pair_trans_macro_f1": 0.5741919746310525,
+        "unseen_roc_auc": 0.5755001974426999,
+        "unseen_pr_auc": 0.8290599253202767,
+        "unseen_macro_f1": 0.5437147213662532
+      },
+      {
+        "roc_auc": 0.5906929607569981,
+        "pr_auc": 0.847178116826921,
+        "macro_f1": 0.5533531676037704,
+        "trans_roc_auc": 0.629622627349559,
+        "trans_pr_auc": 0.8903909511839306,
+        "trans_macro_f1": 0.576798435751223,
+        "unseen_pair_trans_roc_auc": 0.6235443311208246,
+        "unseen_pair_trans_pr_auc": 0.8893075841565874,
+        "unseen_pair_trans_macro_f1": 0.5741919746310525,
+        "unseen_roc_auc": 0.5755001974426999,
+        "unseen_pr_auc": 0.8290599253202767,
+        "unseen_macro_f1": 0.5437147213662532
+      },
+      {
+        "roc_auc": 0.5906929607569981,
+        "pr_auc": 0.847178116826921,
+        "macro_f1": 0.5533531676037704,
+        "trans_roc_auc": 0.629622627349559,
+        "trans_pr_auc": 0.8903909511839306,
+        "trans_macro_f1": 0.576798435751223,
+        "unseen_pair_trans_roc_auc": 0.6235443311208246,
+        "unseen_pair_trans_pr_auc": 0.8893075841565874,
+        "unseen_pair_trans_macro_f1": 0.5741919746310525,
+        "unseen_roc_auc": 0.5755001974426999,
+        "unseen_pr_auc": 0.8290599253202767,
+        "unseen_macro_f1": 0.5437147213662532
+      },
+      {
+        "roc_auc": 0.5906929607569981,
+        "pr_auc": 0.847178116826921,
+        "macro_f1": 0.5533531676037704,
+        "trans_roc_auc": 0.629622627349559,
+        "trans_pr_auc": 0.8903909511839306,
+        "trans_macro_f1": 0.576798435751223,
+        "unseen_pair_trans_roc_auc": 0.6235443311208246,
+        "unseen_pair_trans_pr_auc": 0.8893075841565874,
+        "unseen_pair_trans_macro_f1": 0.5741919746310525,
+        "unseen_roc_auc": 0.5755001974426999,
+        "unseen_pr_auc": 0.8290599253202767,
+        "unseen_macro_f1": 0.5437147213662532
+      },
+      {
+        "roc_auc": 0.5906929607569981,
+        "pr_auc": 0.847178116826921,
+        "macro_f1": 0.5533531676037704,
+        "trans_roc_auc": 0.629622627349559,
+        "trans_pr_auc": 0.8903909511839306,
+        "trans_macro_f1": 0.576798435751223,
+        "unseen_pair_trans_roc_auc": 0.6235443311208246,
+        "unseen_pair_trans_pr_auc": 0.8893075841565874,
+        "unseen_pair_trans_macro_f1": 0.5741919746310525,
+        "unseen_roc_auc": 0.5755001974426999,
+        "unseen_pr_auc": 0.8290599253202767,
+        "unseen_macro_f1": 0.5437147213662532
+      }
+    ],
+    "StandardGCN": [
+      {
+        "roc_auc": 0.5503481261654328,
+        "pr_auc": 0.8339262309533935,
+        "macro_f1": 0.4961029637087948,
+        "trans_roc_auc": 0.595587216551979,
+        "trans_pr_auc": 0.877602397768019,
+        "trans_macro_f1": 0.5495463518793239,
+        "unseen_pair_trans_roc_auc": 0.5897045105884349,
+        "unseen_pair_trans_pr_auc": 0.8755036032858963,
+        "unseen_pair_trans_macro_f1": 0.5460665123268069,
+        "unseen_roc_auc": 0.5089648996935466,
+        "unseen_pr_auc": 0.7929427743520163,
+        "unseen_macro_f1": 0.4645262314173503
+      },
+      {
+        "roc_auc": 0.5823817367412004,
+        "pr_auc": 0.8451219016964764,
+        "macro_f1": 0.5408674038538281,
+        "trans_roc_auc": 0.5753114464508383,
+        "trans_pr_auc": 0.8697348733615977,
+        "trans_macro_f1": 0.5262159127581756,
+        "unseen_pair_trans_roc_auc": 0.5692908408304231,
+        "unseen_pair_trans_pr_auc": 0.8675602269750569,
+        "unseen_pair_trans_macro_f1": 0.5241741506583079,
+        "unseen_roc_auc": 0.5832660915800422,
+        "unseen_pr_auc": 0.8313158529619173,
+        "unseen_macro_f1": 0.5471070676166617
+      },
+      {
+        "roc_auc": 0.5822810721035006,
+        "pr_auc": 0.8454185192521333,
+        "macro_f1": 0.5187086366050792,
+        "trans_roc_auc": 0.5926430517711172,
+        "trans_pr_auc": 0.8787128900285686,
+        "trans_macro_f1": 0.5103908188585609,
+        "unseen_pair_trans_roc_auc": 0.5853905039431995,
+        "unseen_pair_trans_pr_auc": 0.8763330544017771,
+        "unseen_pair_trans_macro_f1": 0.507494764565079,
+        "unseen_roc_auc": 0.5677981523812702,
+        "unseen_pr_auc": 0.8212769454101997,
+        "unseen_macro_f1": 0.4721575019845199
+      },
+      {
+        "roc_auc": 0.5296634833662529,
+        "pr_auc": 0.8290140037412133,
+        "macro_f1": 0.5093825260086136,
+        "trans_roc_auc": 0.5592383272525747,
+        "trans_pr_auc": 0.8731257086374831,
+        "trans_macro_f1": 0.48694650442796455,
+        "unseen_pair_trans_roc_auc": 0.5539451266988906,
+        "unseen_pair_trans_pr_auc": 0.8715548028448705,
+        "unseen_pair_trans_macro_f1": 0.4833651192047453,
+        "unseen_roc_auc": 0.48380102225262656,
+        "unseen_pr_auc": 0.7815976836410093,
+        "unseen_macro_f1": 0.5012825200898853
+      },
+      {
+        "roc_auc": 0.576674325701006,
+        "pr_auc": 0.8417491710504638,
+        "macro_f1": 0.5352946483058717,
+        "trans_roc_auc": 0.567392509121138,
+        "trans_pr_auc": 0.8727118708036596,
+        "trans_macro_f1": 0.526233646698659,
+        "unseen_pair_trans_roc_auc": 0.5634165144121434,
+        "unseen_pair_trans_pr_auc": 0.871493477823384,
+        "unseen_pair_trans_macro_f1": 0.5245639278717933,
+        "unseen_roc_auc": 0.5687082798013336,
+        "unseen_pr_auc": 0.8193039117845384,
+        "unseen_macro_f1": 0.5111345568574625
+      }
+    ],
+    "StandardGATv2": [
+      {
+        "roc_auc": 0.5482231550123571,
+        "pr_auc": 0.8339975906767708,
+        "macro_f1": 0.5326293976175903,
+        "trans_roc_auc": 0.5936417586477624,
+        "trans_pr_auc": 0.8790355153952805,
+        "trans_macro_f1": 0.54784100037633,
+        "unseen_pair_trans_roc_auc": 0.5885126853072458,
+        "unseen_pair_trans_pr_auc": 0.8777853428741633,
+        "unseen_pair_trans_macro_f1": 0.5400704773434798,
+        "unseen_roc_auc": 0.5153649352888503,
+        "unseen_pr_auc": 0.7971878199315764,
+        "unseen_macro_f1": 0.52450700040502
+      },
+      {
+        "roc_auc": 0.5748471826341859,
+        "pr_auc": 0.8414598445784272,
+        "macro_f1": 0.539931051021335,
+        "trans_roc_auc": 0.5812142081928602,
+        "trans_pr_auc": 0.8754372978467719,
+        "trans_macro_f1": 0.5452248399857461,
+        "unseen_pair_trans_roc_auc": 0.5712134878234927,
+        "unseen_pair_trans_pr_auc": 0.8723351494506578,
+        "unseen_pair_trans_macro_f1": 0.5357115327027575,
+        "unseen_roc_auc": 0.5681505458873519,
+        "unseen_pr_auc": 0.8201704247311444,
+        "unseen_macro_f1": 0.5376481182283244
+      },
+      {
+        "roc_auc": 0.5662549650378702,
+        "pr_auc": 0.8401344814058672,
+        "macro_f1": 0.45058165401846106,
+        "trans_roc_auc": 0.577018773380132,
+        "trans_pr_auc": 0.8778981495118738,
+        "trans_macro_f1": 0.5296135396431138,
+        "unseen_pair_trans_roc_auc": 0.5722542149448415,
+        "unseen_pair_trans_pr_auc": 0.8766431053664021,
+        "unseen_pair_trans_macro_f1": 0.5256366851641486,
+        "unseen_roc_auc": 0.5462721149728309,
+        "unseen_pr_auc": 0.8075573127710911,
+        "unseen_macro_f1": 0.35035684217860796
+      },
+      {
+        "roc_auc": 0.5490617416625826,
+        "pr_auc": 0.8342980290615849,
+        "macro_f1": 0.4506805546928381,
+        "trans_roc_auc": 0.5811911167043827,
+        "trans_pr_auc": 0.8806195851995937,
+        "trans_macro_f1": 0.5199561140162225,
+        "unseen_pair_trans_roc_auc": 0.5762768179960993,
+        "unseen_pair_trans_pr_auc": 0.8793350917780856,
+        "unseen_pair_trans_macro_f1": 0.5181543468154347,
+        "unseen_roc_auc": 0.5138719347716061,
+        "unseen_pr_auc": 0.7890316998103284,
+        "unseen_macro_f1": 0.3576277840237231
+      },
+      {
+        "roc_auc": 0.5536179007747981,
+        "pr_auc": 0.8354031677513537,
+        "macro_f1": 0.4113595360626709,
+        "trans_roc_auc": 0.5867807001339306,
+        "trans_pr_auc": 0.8758644928085456,
+        "trans_macro_f1": 0.5537867261877648,
+        "unseen_pair_trans_roc_auc": 0.5773468396586415,
+        "unseen_pair_trans_pr_auc": 0.8728033150187913,
+        "unseen_pair_trans_macro_f1": 0.5449718474791062,
+        "unseen_roc_auc": 0.5183277993759698,
+        "unseen_pr_auc": 0.7952489105218414,
+        "unseen_macro_f1": 0.26550458037612096
+      }
+    ],
+    "SGCN": [
+      {
+        "roc_auc": 0.566468620595437,
+        "pr_auc": 0.8379316197619212,
+        "macro_f1": 0.5377575657300494,
+        "trans_roc_auc": 0.6207554957742576,
+        "trans_pr_auc": 0.8869452043285688,
+        "trans_macro_f1": 0.5646137427947567,
+        "unseen_pair_trans_roc_auc": 0.6135533507558762,
+        "unseen_pair_trans_pr_auc": 0.8843818928557821,
+        "unseen_pair_trans_macro_f1": 0.5589816448790003,
+        "unseen_roc_auc": 0.5474127219839933,
+        "unseen_pr_auc": 0.8138016143265923,
+        "unseen_macro_f1": 0.5224516921161552
+      },
+      {
+        "roc_auc": 0.5703775357616261,
+        "pr_auc": 0.8414066909161282,
+        "macro_f1": 0.5449959695133806,
+        "trans_roc_auc": 0.6141210224911098,
+        "trans_pr_auc": 0.8812987272334232,
+        "trans_macro_f1": 0.5650289881059112,
+        "unseen_pair_trans_roc_auc": 0.6073675771101705,
+        "unseen_pair_trans_pr_auc": 0.878541904248878,
+        "unseen_pair_trans_macro_f1": 0.5621603959589934,
+        "unseen_roc_auc": 0.5381991001062297,
+        "unseen_pr_auc": 0.8089535198933002,
+        "unseen_macro_f1": 0.5357613411380769
+      },
+      {
+        "roc_auc": 0.5747969644475782,
+        "pr_auc": 0.8422622045186177,
+        "macro_f1": 0.5423191819488681,
+        "trans_roc_auc": 0.629186775504549,
+        "trans_pr_auc": 0.8867566130278617,
+        "trans_macro_f1": 0.5593926442608644,
+        "unseen_pair_trans_roc_auc": 0.6229337712096332,
+        "unseen_pair_trans_pr_auc": 0.8844502720424651,
+        "unseen_pair_trans_macro_f1": 0.5541166801654458,
+        "unseen_roc_auc": 0.549975806317054,
+        "unseen_pr_auc": 0.8148178271350766,
+        "unseen_macro_f1": 0.5314778827293423
+      },
+      {
+        "roc_auc": 0.555814546976032,
+        "pr_auc": 0.8331241167854191,
+        "macro_f1": 0.5323151306668367,
+        "trans_roc_auc": 0.6248354731445989,
+        "trans_pr_auc": 0.8872821043062336,
+        "trans_macro_f1": 0.5337427708685194,
+        "unseen_pair_trans_roc_auc": 0.6172629647617506,
+        "unseen_pair_trans_pr_auc": 0.8845020592485089,
+        "unseen_pair_trans_macro_f1": 0.5286154281485351,
+        "unseen_roc_auc": 0.5592498289756895,
+        "unseen_pr_auc": 0.8195034776065241,
+        "unseen_macro_f1": 0.5141567120492891
+      },
+      {
+        "roc_auc": 0.5601002697401415,
+        "pr_auc": 0.8350313121143429,
+        "macro_f1": 0.5257481492036904,
+        "trans_roc_auc": 0.5935291876414354,
+        "trans_pr_auc": 0.877649450153851,
+        "trans_macro_f1": 0.5517034676379088,
+        "unseen_pair_trans_roc_auc": 0.5839874496018256,
+        "unseen_pair_trans_pr_auc": 0.8746414315618993,
+        "unseen_pair_trans_macro_f1": 0.5431685458577507,
+        "unseen_roc_auc": 0.534854031446226,
+        "unseen_pr_auc": 0.8050241805008362,
+        "unseen_macro_f1": 0.5053257399038609
+      }
+    ],
+    "FAGCN": [
+      {
+        "roc_auc": 0.590266676832045,
+        "pr_auc": 0.8477249110709099,
+        "macro_f1": 0.544811215915388,
+        "trans_roc_auc": 0.5894275620006466,
+        "trans_pr_auc": 0.8783794159012943,
+        "trans_macro_f1": 0.5408219016793755,
+        "unseen_pair_trans_roc_auc": 0.5839319441553537,
+        "unseen_pair_trans_pr_auc": 0.8761957337667241,
+        "unseen_pair_trans_macro_f1": 0.5396732816261033,
+        "unseen_roc_auc": 0.5819381642834499,
+        "unseen_pr_auc": 0.8233810027481028,
+        "unseen_macro_f1": 0.5445243841704018
+      },
+      {
+        "roc_auc": 0.5721355146896185,
+        "pr_auc": 0.8392293838772745,
+        "macro_f1": 0.535841261875108,
+        "trans_roc_auc": 0.5823832147970258,
+        "trans_pr_auc": 0.8691902551273163,
+        "trans_macro_f1": 0.5270205984491698,
+        "unseen_pair_trans_roc_auc": 0.5793820393626125,
+        "unseen_pair_trans_pr_auc": 0.8677208796702335,
+        "unseen_pair_trans_macro_f1": 0.5275333695656875,
+        "unseen_roc_auc": 0.5720522361080985,
+        "unseen_pr_auc": 0.8226533230600991,
+        "unseen_macro_f1": 0.5353659843532311
+      },
+      {
+        "roc_auc": 0.574530808058558,
+        "pr_auc": 0.8417787470740017,
+        "macro_f1": 0.5416620653336226,
+        "trans_roc_auc": 0.5799369602364568,
+        "trans_pr_auc": 0.875576722494934,
+        "trans_macro_f1": 0.5329446173930508,
+        "unseen_pair_trans_roc_auc": 0.575265385415944,
+        "unseen_pair_trans_pr_auc": 0.8731763071636641,
+        "unseen_pair_trans_macro_f1": 0.5307219582039081,
+        "unseen_roc_auc": 0.565051307293144,
+        "unseen_pr_auc": 0.8163067202666474,
+        "unseen_macro_f1": 0.5411306211613875
+      },
+      {
+        "roc_auc": 0.5939958337166276,
+        "pr_auc": 0.8535865003778536,
+        "macro_f1": 0.5444352070942848,
+        "trans_roc_auc": 0.5900106220846996,
+        "trans_pr_auc": 0.8829337783571647,
+        "trans_macro_f1": 0.548299200521613,
+        "unseen_pair_trans_roc_auc": 0.5826106061657301,
+        "unseen_pair_trans_pr_auc": 0.8807798851333974,
+        "unseen_pair_trans_macro_f1": 0.5407659000837564,
+        "unseen_roc_auc": 0.5937108660226141,
+        "unseen_pr_auc": 0.8360886065477903,
+        "unseen_macro_f1": 0.5410470180116569
+      },
+      {
+        "roc_auc": 0.5937218022028894,
+        "pr_auc": 0.8490576432801606,
+        "macro_f1": 0.5276810124550356,
+        "trans_roc_auc": 0.5766146723317785,
+        "trans_pr_auc": 0.8726328759876529,
+        "trans_macro_f1": 0.5405751658980912,
+        "unseen_pair_trans_roc_auc": 0.5679880046562902,
+        "unseen_pair_trans_pr_auc": 0.8693361721395938,
+        "unseen_pair_trans_macro_f1": 0.5368807743626044,
+        "unseen_roc_auc": 0.5877773513757029,
+        "unseen_pr_auc": 0.8328198980239987,
+        "unseen_macro_f1": 0.5008822666414782
+      }
+    ],
+    "BiEdgeGATv2-Link": [
+      {
+        "roc_auc": 0.5593606928101025,
+        "pr_auc": 0.8378319553581197,
+        "macro_f1": 0.5027285678079312,
+        "trans_roc_auc": 0.5842608414538402,
+        "trans_pr_auc": 0.8766336350456705,
+        "trans_macro_f1": 0.5403076352853966,
+        "unseen_pair_trans_roc_auc": 0.5752885126853073,
+        "unseen_pair_trans_pr_auc": 0.8737524673019488,
+        "unseen_pair_trans_macro_f1": 0.5366122638584138,
+        "unseen_roc_auc": 0.5312780382538279,
+        "unseen_pr_auc": 0.8053347733620435,
+        "unseen_macro_f1": 0.47252807461680635
+      },
+      {
+        "roc_auc": 0.5855756134094428,
+        "pr_auc": 0.8470269878931291,
+        "macro_f1": 0.5442158658561442,
+        "trans_roc_auc": 0.5786582690620237,
+        "trans_pr_auc": 0.8715463777173016,
+        "trans_macro_f1": 0.5361194963230453,
+        "unseen_pair_trans_roc_auc": 0.5698366443873972,
+        "unseen_pair_trans_pr_auc": 0.8683903077521535,
+        "unseen_pair_trans_macro_f1": 0.5285663291186804,
+        "unseen_roc_auc": 0.5866870227309384,
+        "unseen_pr_auc": 0.8333958590809096,
+        "unseen_macro_f1": 0.5477539182843078
+      },
+      {
+        "roc_auc": 0.5929978613900441,
+        "pr_auc": 0.8473231756475829,
+        "macro_f1": 0.5422332355311589,
+        "trans_roc_auc": 0.5905402831016486,
+        "trans_pr_auc": 0.875787461202279,
+        "trans_macro_f1": 0.5475703222182096,
+        "unseen_pair_trans_roc_auc": 0.5836282060177156,
+        "unseen_pair_trans_pr_auc": 0.8737220943173587,
+        "unseen_pair_trans_macro_f1": 0.5375421758705287,
+        "unseen_roc_auc": 0.5852469702278655,
+        "unseen_pr_auc": 0.825483048503341,
+        "unseen_macro_f1": 0.531897945767494
+      },
+      {
+        "roc_auc": 0.5505685155252948,
+        "pr_auc": 0.8334764268090784,
+        "macro_f1": 0.5322778155333581,
+        "trans_roc_auc": 0.5867417332471251,
+        "trans_pr_auc": 0.8752870605489182,
+        "trans_macro_f1": 0.5475889356169115,
+        "unseen_pair_trans_roc_auc": 0.5764556688791754,
+        "unseen_pair_trans_pr_auc": 0.8722428045787074,
+        "unseen_pair_trans_macro_f1": 0.5391994281823265,
+        "unseen_roc_auc": 0.5271389718519013,
+        "unseen_pr_auc": 0.804147677822288,
+        "unseen_macro_f1": 0.5257498204022988
+      },
+      {
+        "roc_auc": 0.5664373483610496,
+        "pr_auc": 0.8400331239001482,
+        "macro_f1": 0.4935305806967101,
+        "trans_roc_auc": 0.5777793492818547,
+        "trans_pr_auc": 0.8767838636386118,
+        "trans_macro_f1": 0.5298772147747018,
+        "unseen_pair_trans_roc_auc": 0.5721570804135155,
+        "unseen_pair_trans_pr_auc": 0.8751297766744548,
+        "unseen_pair_trans_macro_f1": 0.5284083319728698,
+        "unseen_roc_auc": 0.5444236063604359,
+        "unseen_pr_auc": 0.8075791941981623,
+        "unseen_macro_f1": 0.4363532292428531
+      }
+    ],
+    "SiGAT": [
+      {
+        "roc_auc": 0.5355349595047392,
+        "pr_auc": 0.8230020939805656,
+        "macro_f1": 0.5225401795785198,
+        "trans_roc_auc": 0.6078848773841963,
+        "trans_pr_auc": 0.8794231384618347,
+        "trans_macro_f1": 0.50487633984683,
+        "unseen_pair_trans_roc_auc": 0.6004047272138578,
+        "unseen_pair_trans_pr_auc": 0.8770156623466981,
+        "unseen_pair_trans_macro_f1": 0.5002544788273615,
+        "unseen_roc_auc": 0.5524631393945462,
+        "unseen_pr_auc": 0.8178718052511743,
+        "unseen_macro_f1": 0.5123280475242834
+      },
+      {
+        "roc_auc": 0.5757900290877432,
+        "pr_auc": 0.8417884671047435,
+        "macro_f1": 0.4233776637864445,
+        "trans_roc_auc": 0.5957892670761558,
+        "trans_pr_auc": 0.8737288074101067,
+        "trans_macro_f1": 0.5671403298521942,
+        "unseen_pair_trans_roc_auc": 0.5900529614468419,
+        "unseen_pair_trans_pr_auc": 0.8720678027615449,
+        "unseen_pair_trans_macro_f1": 0.5648422782858108,
+        "unseen_roc_auc": 0.5508405497249707,
+        "unseen_pr_auc": 0.8124445449653327,
+        "unseen_macro_f1": 0.2759448938935581
+      },
+      {
+        "roc_auc": 0.5628826996749285,
+        "pr_auc": 0.837890456153704,
+        "macro_f1": 0.531906807666887,
+        "trans_roc_auc": 0.5902747309841592,
+        "trans_pr_auc": 0.8744204993534843,
+        "trans_macro_f1": 0.556990149206438,
+        "unseen_pair_trans_roc_auc": 0.5851145185287974,
+        "unseen_pair_trans_pr_auc": 0.8727436774996156,
+        "unseen_pair_trans_macro_f1": 0.5554894994586043,
+        "unseen_roc_auc": 0.535847140417911,
+        "unseen_pr_auc": 0.808682137261586,
+        "unseen_macro_f1": 0.5215621328192992
+      },
+      {
+        "roc_auc": 0.573189411814924,
+        "pr_auc": 0.8430849845183251,
+        "macro_f1": 0.5343506493506494,
+        "trans_roc_auc": 0.6184405740544036,
+        "trans_pr_auc": 0.8858037304824691,
+        "trans_macro_f1": 0.5297140651555429,
+        "unseen_pair_trans_roc_auc": 0.6115320274135232,
+        "unseen_pair_trans_pr_auc": 0.8837728626605557,
+        "unseen_pair_trans_macro_f1": 0.5245272416752944,
+        "unseen_roc_auc": 0.5535546916278734,
+        "unseen_pr_auc": 0.815033314739487,
+        "unseen_macro_f1": 0.5351969156144041
+      },
+      {
+        "roc_auc": 0.5888312356207641,
+        "pr_auc": 0.8433743242978269,
+        "macro_f1": 0.5326719181512067,
+        "trans_roc_auc": 0.5931626102618575,
+        "trans_pr_auc": 0.8702792312816814,
+        "trans_macro_f1": 0.5442210853831898,
+        "unseen_pair_trans_roc_auc": 0.5854321330280534,
+        "unseen_pair_trans_pr_auc": 0.8676637634436224,
+        "unseen_pair_trans_macro_f1": 0.5394675793058585,
+        "unseen_roc_auc": 0.5891479930366688,
+        "unseen_pr_auc": 0.8313182982288323,
+        "unseen_macro_f1": 0.5257696459156584
+      }
+    ],
+    "SDGNN": [
+      {
+        "roc_auc": 0.577142382026637,
+        "pr_auc": 0.842406471271103,
+        "macro_f1": 0.5386503658067,
+        "trans_roc_auc": 0.5939549369602365,
+        "trans_pr_auc": 0.8765060101323118,
+        "trans_macro_f1": 0.5501936853980254,
+        "unseen_pair_trans_roc_auc": 0.5850513039925377,
+        "unseen_pair_trans_pr_auc": 0.8732935320743564,
+        "unseen_pair_trans_macro_f1": 0.5426942136120153,
+        "unseen_roc_auc": 0.559121574647245,
+        "unseen_pr_auc": 0.818242258773999,
+        "unseen_macro_f1": 0.533599142974143
+      },
+      {
+        "roc_auc": 0.5684860221101544,
+        "pr_auc": 0.8434054577064258,
+        "macro_f1": 0.5295621885810403,
+        "trans_roc_auc": 0.593933288689789,
+        "trans_pr_auc": 0.8840474238761298,
+        "trans_macro_f1": 0.47507282175973914,
+        "unseen_pair_trans_roc_auc": 0.5895410778849342,
+        "unseen_pair_trans_pr_auc": 0.8823680352802239,
+        "unseen_pair_trans_macro_f1": 0.4731084785211984,
+        "unseen_roc_auc": 0.591004288121736,
+        "unseen_pr_auc": 0.8362829658991042,
+        "unseen_macro_f1": 0.5368558049259649
+      },
+      {
+        "roc_auc": 0.5785062623220022,
+        "pr_auc": 0.8467124287445753,
+        "macro_f1": 0.5340951041259971,
+        "trans_roc_auc": 0.6040098369740913,
+        "trans_pr_auc": 0.8847332640582148,
+        "trans_macro_f1": 0.5392910782913434,
+        "unseen_pair_trans_roc_auc": 0.5995120146164343,
+        "unseen_pair_trans_pr_auc": 0.8831392460299485,
+        "unseen_pair_trans_macro_f1": 0.537398236092266,
+        "unseen_roc_auc": 0.5633353911868253,
+        "unseen_pr_auc": 0.8217872221511047,
+        "unseen_macro_f1": 0.5303262990628906
+      },
+      {
+        "roc_auc": 0.5938906037892362,
+        "pr_auc": 0.8517001194474018,
+        "macro_f1": 0.5329873980726464,
+        "trans_roc_auc": 0.5958744169399159,
+        "trans_pr_auc": 0.8787776824420346,
+        "trans_macro_f1": 0.5499540973136949,
+        "unseen_pair_trans_roc_auc": 0.5868305619155546,
+        "unseen_pair_trans_pr_auc": 0.875535949884902,
+        "unseen_pair_trans_macro_f1": 0.5437656657629546,
+        "unseen_roc_auc": 0.5821154733897296,
+        "unseen_pr_auc": 0.834737253681358,
+        "unseen_macro_f1": 0.5206681308906438
+      },
+      {
+        "roc_auc": 0.592227582886829,
+        "pr_auc": 0.8515574195364376,
+        "macro_f1": 0.5457525271833387,
+        "trans_roc_auc": 0.5921639033852122,
+        "trans_pr_auc": 0.884170683376287,
+        "trans_macro_f1": 0.5370398189320194,
+        "unseen_pair_trans_roc_auc": 0.5886699507389163,
+        "unseen_pair_trans_pr_auc": 0.883048363009729,
+        "unseen_pair_trans_macro_f1": 0.5340551297370728,
+        "unseen_roc_auc": 0.5855842357298984,
+        "unseen_pr_auc": 0.8314916944011346,
+        "unseen_macro_f1": 0.5482052720546444
+      }
+    ],
+    "SBiFAGAT-Link": [
+      {
+        "roc_auc": 0.5948861793387316,
+        "pr_auc": 0.848132669516554,
+        "macro_f1": 0.5437363270926557,
+        "trans_roc_auc": 0.5903064817808157,
+        "trans_pr_auc": 0.8753691497450309,
+        "trans_macro_f1": 0.5573442469350859,
+        "unseen_pair_trans_roc_auc": 0.5803225483167203,
+        "unseen_pair_trans_pr_auc": 0.8721596705195165,
+        "unseen_pair_trans_macro_f1": 0.5481650471015216,
+        "unseen_roc_auc": 0.5831114744798358,
+        "unseen_pr_auc": 0.8272328578956656,
+        "unseen_macro_f1": 0.5367299004829634
+      },
+      {
+        "roc_auc": 0.5872612324958233,
+        "pr_auc": 0.8461774640996271,
+        "macro_f1": 0.5464640784414545,
+        "trans_roc_auc": 0.5790941209070337,
+        "trans_pr_auc": 0.874134838208791,
+        "trans_macro_f1": 0.5252156202089089,
+        "unseen_pair_trans_roc_auc": 0.572266549488502,
+        "unseen_pair_trans_pr_auc": 0.8716997064302907,
+        "unseen_pair_trans_macro_f1": 0.5179396543214518,
+        "unseen_roc_auc": 0.5901253065923615,
+        "unseen_pr_auc": 0.8289215051527395,
+        "unseen_macro_f1": 0.5556134789492345
+      },
+      {
+        "roc_auc": 0.5907262873717468,
+        "pr_auc": 0.8472854330046348,
+        "macro_f1": 0.4385535807729685,
+        "trans_roc_auc": 0.6045250658107422,
+        "trans_pr_auc": 0.8797461097700334,
+        "trans_macro_f1": 0.5530765403433121,
+        "unseen_pair_trans_roc_auc": 0.5954092370313837,
+        "unseen_pair_trans_pr_auc": 0.8768720024661925,
+        "unseen_pair_trans_macro_f1": 0.5497644349982288,
+        "unseen_roc_auc": 0.5760462516476732,
+        "unseen_pr_auc": 0.8214223640639579,
+        "unseen_macro_f1": 0.3075601407766853
+      },
+      {
+        "roc_auc": 0.6033350468387308,
+        "pr_auc": 0.8531318316063319,
+        "macro_f1": 0.549991561513752,
+        "trans_roc_auc": 0.6154300212441695,
+        "trans_pr_auc": 0.883777617675078,
+        "trans_macro_f1": 0.5656822016129819,
+        "unseen_pair_trans_roc_auc": 0.6070499626109146,
+        "unseen_pair_trans_pr_auc": 0.8810201494067211,
+        "unseen_pair_trans_macro_f1": 0.5592275085851653,
+        "unseen_roc_auc": 0.5911513412199177,
+        "unseen_pr_auc": 0.8325243289464923,
+        "unseen_macro_f1": 0.5430913046667738
+      },
+      {
+        "roc_auc": 0.5752241043643485,
+        "pr_auc": 0.8454851248367383,
+        "macro_f1": 0.5036214951023215,
+        "trans_roc_auc": 0.6309763658615435,
+        "trans_pr_auc": 0.8922083828850111,
+        "trans_macro_f1": 0.5685304415459201,
+        "unseen_pair_trans_roc_auc": 0.6233038075194461,
+        "unseen_pair_trans_pr_auc": 0.8895875354291587,
+        "unseen_pair_trans_macro_f1": 0.5663092146864783,
+        "unseen_roc_auc": 0.5386003259194991,
+        "unseen_pr_auc": 0.8037475533576771,
+        "unseen_macro_f1": 0.46052121949869973
+      }
+    ],
+    "CausalTGN-Link": [
+      {
+        "roc_auc": 0.5997365713715705,
+        "pr_auc": 0.852682583280616,
+        "macro_f1": 0.550458797990321,
+        "trans_roc_auc": 0.5952307416986099,
+        "trans_pr_auc": 0.8794718411811889,
+        "trans_macro_f1": 0.5312959153687923,
+        "unseen_pair_trans_roc_auc": 0.5878219508622617,
+        "unseen_pair_trans_pr_auc": 0.8760795620579129,
+        "unseen_pair_trans_macro_f1": 0.5263343554120424,
+        "unseen_roc_auc": 0.6025976785187903,
+        "unseen_pr_auc": 0.8380003722200796,
+        "unseen_macro_f1": 0.5588943255688362
+      },
+      {
+        "roc_auc": 0.5548059603509156,
+        "pr_auc": 0.8374440278642146,
+        "macro_f1": 0.524194952132289,
+        "trans_roc_auc": 0.5885313236041194,
+        "trans_pr_auc": 0.8790195217340957,
+        "trans_macro_f1": 0.4750503357324323,
+        "unseen_pair_trans_roc_auc": 0.5835881187508192,
+        "unseen_pair_trans_pr_auc": 0.8775106244186905,
+        "unseen_pair_trans_macro_f1": 0.4710720742386553,
+        "unseen_roc_auc": 0.558211892168477,
+        "unseen_pr_auc": 0.8224903783102906,
+        "unseen_macro_f1": 0.5374191177399937
+      },
+      {
+        "roc_auc": 0.5893299935195714,
+        "pr_auc": 0.8504498808639719,
+        "macro_f1": 0.5420625186779033,
+        "trans_roc_auc": 0.6085328822795918,
+        "trans_pr_auc": 0.8833331666978559,
+        "trans_macro_f1": 0.5543642459747246,
+        "unseen_pair_trans_roc_auc": 0.5995490182474155,
+        "unseen_pair_trans_pr_auc": 0.8791264702229463,
+        "unseen_pair_trans_macro_f1": 0.5505849398582963,
+        "unseen_roc_auc": 0.5929444546410158,
+        "unseen_pr_auc": 0.837008468197163,
+        "unseen_macro_f1": 0.5332462981239671
+      },
+      {
+        "roc_auc": 0.6032188602160796,
+        "pr_auc": 0.852380564178706,
+        "macro_f1": 0.5519948066400816,
+        "trans_roc_auc": 0.6029938114810881,
+        "trans_pr_auc": 0.8800974586210939,
+        "trans_macro_f1": 0.5669285602651076,
+        "unseen_pair_trans_roc_auc": 0.5936145609287911,
+        "unseen_pair_trans_pr_auc": 0.8754974187778519,
+        "unseen_pair_trans_macro_f1": 0.5630995503940878,
+        "unseen_roc_auc": 0.5904243071429763,
+        "unseen_pr_auc": 0.8331087014997046,
+        "unseen_macro_f1": 0.5453227479930491
+      },
+      {
+        "roc_auc": 0.5947633730460274,
+        "pr_auc": 0.8510979450731546,
+        "macro_f1": 0.5480919857574249,
+        "trans_roc_auc": 0.593966482704475,
+        "trans_pr_auc": 0.879414141845412,
+        "trans_macro_f1": 0.5222201223995936,
+        "unseen_pair_trans_roc_auc": 0.5857929184301209,
+        "unseen_pair_trans_pr_auc": 0.8755908355362458,
+        "unseen_pair_trans_macro_f1": 0.515169688236157,
+        "unseen_roc_auc": 0.5979811901067303,
+        "unseen_pr_auc": 0.8356981598855893,
+        "unseen_macro_f1": 0.5586864431779296
+      }
+    ]
+  },
+  "extra": {
+    "val_summary_stats": {
+      "UserTextMLP": {
+        "roc_auc": [
+          0.5900349668501079,
+          0.016685513796244195
+        ],
+        "pr_auc": [
+          0.8415756684113782,
+          0.007449535290320526
+        ],
+        "macro_f1": [
+          0.5441403688258487,
+          0.00899292587643918
+        ],
+        "trans_roc_auc": [
+          0.6105210772833723,
+          0.017871321413646803
+        ],
+        "trans_pr_auc": [
+          0.8473889145723487,
+          0.007814696555332575
+        ],
+        "trans_macro_f1": [
+          0.5650266208418184,
+          0.012114968192881374
+        ],
+        "unseen_pair_trans_roc_auc": [
+          0.6107889562024271,
+          0.01829216530529784
+        ],
+        "unseen_pair_trans_pr_auc": [
+          0.847045541805423,
+          0.008065511691887945
+        ],
+        "unseen_pair_trans_macro_f1": [
+          0.563654494790377,
+          0.012550942777808978
+        ],
+        "unseen_roc_auc": [
+          0.5874817645050407,
+          0.01594103037973765
+        ],
+        "unseen_pr_auc": [
+          0.8409820930740703,
+          0.009160240828275832
+        ],
+        "unseen_macro_f1": [
+          0.5295496600489598,
+          0.014735408105823702
+        ]
+      },
+      "PriorPairSignPersistence": {
+        "roc_auc": [
+          0.5635422963009442,
+          0.0
+        ],
+        "pr_auc": [
+          0.8337213106805412,
+          0.0
+        ],
+        "macro_f1": [
+          0.5317692135812608,
+          0.0
+        ],
+        "trans_roc_auc": [
+          0.5994484986617598,
+          0.0
+        ],
+        "trans_pr_auc": [
+          0.8477321212404348,
+          1.2412670766236366e-16
+        ],
+        "trans_macro_f1": [
+          0.5593750858021471,
+          0.0
+        ],
+        "unseen_pair_trans_roc_auc": [
+          0.5973786145896405,
+          0.0
+        ],
+        "unseen_pair_trans_pr_auc": [
+          0.845058894075047,
+          0.0
+        ],
+        "unseen_pair_trans_macro_f1": [
+          0.5591738238877827,
+          0.0
+        ],
+        "unseen_roc_auc": [
+          0.545287857988924,
+          0.0
+        ],
+        "unseen_pr_auc": [
+          0.8278190208923892,
+          0.0
+        ],
+        "unseen_macro_f1": [
+          0.517305421185631,
+          0.0
+        ]
+      },
+      "StandardGCN": {
+        "roc_auc": [
+          0.5506495568653704,
+          0.03063169640706226
+        ],
+        "pr_auc": [
+          0.8263047555875837,
+          0.008498867071706937
+        ],
+        "macro_f1": [
+          0.5140271716102187,
+          0.02788424578842195
+        ],
+        "trans_roc_auc": [
+          0.6003516017062562,
+          0.005655373484347763
+        ],
+        "trans_pr_auc": [
+          0.8430445996019497,
+          0.003051447742414705
+        ],
+        "trans_macro_f1": [
+          0.536756205285958,
+          0.024048183696440573
+        ],
+        "unseen_pair_trans_roc_auc": [
+          0.6015637433589592,
+          0.005365756878745655
+        ],
+        "unseen_pair_trans_pr_auc": [
+          0.8427785843612791,
+          0.0028864476678115334
+        ],
+        "unseen_pair_trans_macro_f1": [
+          0.5355265879926436,
+          0.024224780922068114
+        ],
+        "unseen_roc_auc": [
+          0.5333064494327348,
+          0.053283643032780104
+        ],
+        "unseen_pr_auc": [
+          0.81533416023019,
+          0.022781266125193027
+        ],
+        "unseen_macro_f1": [
+          0.4881247459715369,
+          0.04091359837213568
+        ]
+      },
+      "StandardGATv2": {
+        "roc_auc": [
+          0.5457899501679502,
+          0.029940847671480884
+        ],
+        "pr_auc": [
+          0.8258424899594262,
+          0.01038875621958958
+        ],
+        "macro_f1": [
+          0.476502012868875,
+          0.05965741099840236
+        ],
+        "trans_roc_auc": [
+          0.6054903395784542,
+          0.004920665757897362
+        ],
+        "trans_pr_auc": [
+          0.8469697057726935,
+          0.002865837803420204
+        ],
+        "trans_macro_f1": [
+          0.5613599432395053,
+          0.0064260740655766695
+        ],
+        "unseen_pair_trans_roc_auc": [
+          0.6072102088759112,
+          0.00445791922841341
+        ],
+        "unseen_pair_trans_pr_auc": [
+          0.8471886434657143,
+          0.002911284755419206
+        ],
+        "unseen_pair_trans_macro_f1": [
+          0.5605284531975544,
+          0.005951446388787547
+        ],
+        "unseen_roc_auc": [
+          0.5213315240518294,
+          0.04151580714590697
+        ],
+        "unseen_pr_auc": [
+          0.8097770876501574,
+          0.01942520539700167
+        ],
+        "unseen_macro_f1": [
+          0.39688109496520396,
+          0.12451527161768595
+        ]
+      },
+      "SGCN": {
+        "roc_auc": [
+          0.5676910435478578,
+          0.010673762793022555
+        ],
+        "pr_auc": [
+          0.8312984825453782,
+          0.00494382504030223
+        ],
+        "macro_f1": [
+          0.5426227738563943,
+          0.003157827980180176
+        ],
+        "trans_roc_auc": [
+          0.6146433798929408,
+          0.011301926506481416
+        ],
+        "trans_pr_auc": [
+          0.8497361474211294,
+          0.0019621045769482267
+        ],
+        "trans_macro_f1": [
+          0.5653154825610885,
+          0.01357292970343137
+        ],
+        "unseen_pair_trans_roc_auc": [
+          0.6150171740923585,
+          0.011978160860186231
+        ],
+        "unseen_pair_trans_pr_auc": [
+          0.849413071379199,
+          0.0022294611979535818
+        ],
+        "unseen_pair_trans_macro_f1": [
+          0.5644505826410617,
+          0.013810829929343078
+        ],
+        "unseen_roc_auc": [
+          0.5432898384863313,
+          0.020820925836621085
+        ],
+        "unseen_pr_auc": [
+          0.819404993530273,
+          0.009743265636105385
+        ],
+        "unseen_macro_f1": [
+          0.5214846617056903,
+          0.01736801076998817
+        ]
+      },
+      "FAGCN": {
+        "roc_auc": [
+          0.5915234504959054,
+          0.009300691792879668
+        ],
+        "pr_auc": [
+          0.8395922996020266,
+          0.00542324766329372
+        ],
+        "macro_f1": [
+          0.5489869036087789,
+          0.006329477788394558
+        ],
+        "trans_roc_auc": [
+          0.6062996612579458,
+          0.004198728997213683
+        ],
+        "trans_pr_auc": [
+          0.8431507669258419,
+          0.005823331419583948
+        ],
+        "trans_macro_f1": [
+          0.5627676415693346,
+          0.01494654894199495
+        ],
+        "unseen_pair_trans_roc_auc": [
+          0.6071709250282877,
+          0.0034339832201851447
+        ],
+        "unseen_pair_trans_pr_auc": [
+          0.8429746925051921,
+          0.006239979109120194
+        ],
+        "unseen_pair_trans_macro_f1": [
+          0.5625381913790515,
+          0.015104003813422284
+        ],
+        "unseen_roc_auc": [
+          0.5907561434969497,
+          0.01306768904134058
+        ],
+        "unseen_pr_auc": [
+          0.841017271432342,
+          0.006242998880687261
+        ],
+        "unseen_macro_f1": [
+          0.536332806609722,
+          0.0131039724480085
+        ]
+      },
+      "BiEdgeGATv2-Link": {
+        "roc_auc": [
+          0.5702888195911866,
+          0.026229877928742613
+        ],
+        "pr_auc": [
+          0.834190448609656,
+          0.008704383592210587
+        ],
+        "macro_f1": [
+          0.5288861292348905,
+          0.034572231625954596
+        ],
+        "trans_roc_auc": [
+          0.6178820257611242,
+          0.003874444504073859
+        ],
+        "trans_pr_auc": [
+          0.8507533280813673,
+          0.0006863726627253813
+        ],
+        "trans_macro_f1": [
+          0.5608955126585778,
+          0.010940962606394137
+        ],
+        "unseen_pair_trans_roc_auc": [
+          0.6190416979575757,
+          0.003810290033442814
+        ],
+        "unseen_pair_trans_pr_auc": [
+          0.8511201896874736,
+          0.0005869558798406531
+        ],
+        "unseen_pair_trans_macro_f1": [
+          0.5598697162023564,
+          0.010920223478461857
+        ],
+        "unseen_roc_auc": [
+          0.554054387582742,
+          0.03663426960328664
+        ],
+        "unseen_pr_auc": [
+          0.8243149037355048,
+          0.01614376684855807
+        ],
+        "unseen_macro_f1": [
+          0.5041489940406729,
+          0.05686725870802643
+        ]
+      },
+      "SiGAT": {
+        "roc_auc": [
+          0.5641516882361783,
+          0.022703795128090384
+        ],
+        "pr_auc": [
+          0.8313998606364661,
+          0.009931027756207517
+        ],
+        "macro_f1": [
+          0.5149999402856569,
+          0.05744643343945635
+        ],
+        "trans_roc_auc": [
+          0.6126543158246905,
+          0.005801943532036282
+        ],
+        "trans_pr_auc": [
+          0.8515227683747787,
+          0.003536929203304295
+        ],
+        "trans_macro_f1": [
+          0.5539437174761277,
+          0.011112820330216629
+        ],
+        "unseen_pair_trans_roc_auc": [
+          0.6131571790392133,
+          0.006391952961534314
+        ],
+        "unseen_pair_trans_pr_auc": [
+          0.8512461584754852,
+          0.0034559676161342043
+        ],
+        "unseen_pair_trans_macro_f1": [
+          0.5529263696176622,
+          0.011172991061057307
+        ],
+        "unseen_roc_auc": [
+          0.5523816032016372,
+          0.029521953878563684
+        ],
+        "unseen_pr_auc": [
+          0.8235213809059513,
+          0.014550080351477866
+        ],
+        "unseen_macro_f1": [
+          0.4693052471761371,
+          0.11887640107014992
+        ]
+      },
+      "SDGNN": {
+        "roc_auc": [
+          0.585591624116744,
+          0.007186994080035563
+        ],
+        "pr_auc": [
+          0.8409115127634145,
+          0.005176806121285716
+        ],
+        "macro_f1": [
+          0.548387001327596,
+          0.0035305084441326017
+        ],
+        "trans_roc_auc": [
+          0.6159437730010037,
+          0.007624390688383359
+        ],
+        "trans_pr_auc": [
+          0.8533309581221238,
+          0.006808569943292884
+        ],
+        "trans_macro_f1": [
+          0.5534456470320959,
+          0.021302227429554014
+        ],
+        "unseen_pair_trans_roc_auc": [
+          0.6172141596446323,
+          0.008260285438006852
+        ],
+        "unseen_pair_trans_pr_auc": [
+          0.853766751182443,
+          0.006902757729582975
+        ],
+        "unseen_pair_trans_macro_f1": [
+          0.5536602724752415,
+          0.019333027433304714
+        ],
+        "unseen_roc_auc": [
+          0.5783337788951869,
+          0.016970509613176598
+        ],
+        "unseen_pr_auc": [
+          0.8348285761583643,
+          0.011554637965824354
+        ],
+        "unseen_macro_f1": [
+          0.5394043993460521,
+          0.0043409000736773845
+        ]
+      },
+      "SBiFAGAT-Link": {
+        "roc_auc": [
+          0.5852222060714839,
+          0.014967342746965533
+        ],
+        "pr_auc": [
+          0.8372098148776089,
+          0.004752344851875981
+        ],
+        "macro_f1": [
+          0.5246718626755735,
+          0.05033091382065492
+        ],
+        "trans_roc_auc": [
+          0.6127846896955503,
+          0.0031581461988729005
+        ],
+        "trans_pr_auc": [
+          0.8452385276872626,
+          0.0039846919499120234
+        ],
+        "trans_macro_f1": [
+          0.5596765708517575,
+          0.014122896885264698
+        ],
+        "unseen_pair_trans_roc_auc": [
+          0.613807097281804,
+          0.002580322848683153
+        ],
+        "unseen_pair_trans_pr_auc": [
+          0.8450066587727898,
+          0.002948028356445287
+        ],
+        "unseen_pair_trans_macro_f1": [
+          0.5586526906049832,
+          0.014232409134507087
+        ],
+        "unseen_roc_auc": [
+          0.5859083304046402,
+          0.01599516289336474
+        ],
+        "unseen_pr_auc": [
+          0.8375668669082428,
+          0.006669943789254653
+        ],
+        "unseen_macro_f1": [
+          0.4902507790461227,
+          0.10340831853383647
+        ]
+      },
+      "CausalTGN-Link": {
+        "roc_auc": [
+          0.5974606261801763,
+          0.013816598168654477
+        ],
+        "pr_auc": [
+          0.8447090081025361,
+          0.006076561536580081
+        ],
+        "macro_f1": [
+          0.5563254695676869,
+          0.003654788050020474
+        ],
+        "trans_roc_auc": [
+          0.6197600577116091,
+          0.004574262744776557
+        ],
+        "trans_pr_auc": [
+          0.8511232602931648,
+          0.002869314119419138
+        ],
+        "trans_macro_f1": [
+          0.5618236377820167,
+          0.018503570215785692
+        ],
+        "unseen_pair_trans_roc_auc": [
+          0.6199971572372375,
+          0.004861408500719561
+        ],
+        "unseen_pair_trans_pr_auc": [
+          0.8502643925501635,
+          0.004209344047853003
+        ],
+        "unseen_pair_trans_macro_f1": [
+          0.5608863250690054,
+          0.019531078162181244
+        ],
+        "unseen_roc_auc": [
+          0.5884556425652748,
+          0.01895241332455403
+        ],
+        "unseen_pr_auc": [
+          0.8432958349948141,
+          0.009499660161163803
+        ],
+        "unseen_macro_f1": [
+          0.5468482544901837,
+          0.006828623392366159
+        ]
+      }
+    },
+    "split_counts": {
+      "num_users": 10974,
+      "train_users": 8282,
+      "train_edges": 34789,
+      "val_edges": 7455,
+      "test_edges": 7455,
+      "test_transductive_edges": 2255,
+      "test_unseen_pair_transductive_edges": 2182,
+      "test_unseen_edges": 5200
+    },
+    "wilcoxon_p_values": {
+      "roc_auc": 1.0,
+      "pr_auc": 0.8125,
+      "macro_f1": 0.3125,
+      "trans_roc_auc": 0.8125,
+      "trans_pr_auc": 1.0,
+      "trans_macro_f1": 0.3125,
+      "unseen_pair_trans_roc_auc": 0.8125,
+      "unseen_pair_trans_pr_auc": 1.0,
+      "unseen_pair_trans_macro_f1": 0.3125,
+      "unseen_roc_auc": 0.625,
+      "unseen_pr_auc": 0.1875,
+      "unseen_macro_f1": 0.1875
+    },
+    "adjusted_wilcoxon_p_values": {
+      "roc_auc": 1.0,
+      "pr_auc": 1.0,
+      "macro_f1": 1.0,
+      "trans_roc_auc": 1.0,
+      "trans_pr_auc": 1.0,
+      "trans_macro_f1": 1.0,
+      "unseen_pair_trans_roc_auc": 1.0,
+      "unseen_pair_trans_pr_auc": 1.0,
+      "unseen_pair_trans_macro_f1": 1.0,
+      "unseen_roc_auc": 1.0,
+      "unseen_pr_auc": 1.0,
+      "unseen_macro_f1": 1.0
+    },
+    "nonparametric_test_label": "Exact Perm",
+    "mp_graph_mode": "coalesced",
+    "edge_source": "teacher"
+  }
+}

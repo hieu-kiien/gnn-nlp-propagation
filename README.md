@@ -3,11 +3,12 @@
 Kho mã nguồn nghiên cứu cho đề tài khoa học:  
 **"Mạng nơ-ron đồ thị và xử lý ngôn ngữ tự nhiên trong mô hình hóa sự phân cực quan điểm và lan truyền thông tin trên mạng xã hội"**.
 
-Kiến trúc hai tầng hợp nhất **SBi-FAGAT** (*Stance-Guided Bidirectional Frequency-Adaptive Graph Attention Network* + *Macro Signed User-Interaction Social Network*): **Tầng 1 (Early Cascade)** (`hidden_dim = 64`, VN `K = 20, min_total_replies = 25` và PHEME reduced-horizon `K = 10, min_total_replies = 15`, `polar_target_mode = "future_only"`) dự đoán đồng thời quy mô lan truyền cuối kỳ ($y_{\text{size}}$), mức độ phân cực cộng đồng ($y_{\text{polar}}$) và phân loại tin đồn (PHEME) chỉ từ bài đăng gốc và $K$ phản hồi sớm nhất, kèm ước lượng bất định dị phương sai $\beta$-NLL (`predict_uncertainty=True`) cho *selective abstention* và bộ phân tích bài lớn + phân loại chủ đề Zero-Shot (`src/nlp/topic_post_analyzer.py`); **Tầng 2 (Macro Social Network)** chiếu mọi tương tác $(u, v)$ xuyên chủ đề lên đồ thị người dùng có dấu (`13,718` người dùng VN, Gómez $Q_{\text{signed}} = 0.1988$ không khác biệt có ý nghĩa so với null $0.1977, z = +0.28, p = 0.333$, RWC $= -0.0925$, cân bằng yếu Davis `0.9405` với $z = +4.21, p = 0.0099$; `50,062` tổng / `36,606` người dùng tham gia cặp hợp lệ trên PHEME sau lọc `24,354` hàng vector 0, Gómez $Q_{\text{signed}} = 0.4000$ thấp hơn null $0.4716, z = -39.72, p = 1.0$, RWC $= 0.3181$, cân bằng yếu Davis `0.8774` với $z = +9.70, p = 0.0099$) và chạy Temporal Signed Link Prediction công bằng trên 10 mô hình qua 5 hạt giống.
+Kiến trúc hai tầng hợp nhất **SBi-FAGAT** (*Stance-Guided Bidirectional Frequency-Adaptive Graph Attention Network* + *Macro Signed User-Interaction Social Network*): **Tầng 1 (Early Cascade)** (`hidden_dim = 64`, VN `K = 20, min_total_replies = 25` và PHEME reduced-horizon `K = 10, min_total_replies = 15`, `polar_target_mode = "future_only"`) dự đoán đồng thời quy mô lan truyền cuối kỳ ($y_{\text{size}}$), mức độ phân cực cộng đồng ($y_{\text{polar}}$) và phân loại tin đồn (PHEME) chỉ từ bài đăng gốc và $K$ phản hồi sớm nhất, kèm ước lượng bất định dị phương sai $\beta$-NLL (`predict_uncertainty=True`) cho *selective abstention* và bộ phân tích bài lớn + phân loại chủ đề Zero-Shot (`src/nlp/topic_post_analyzer.py`); **Tầng 2 (Macro Social Network)** chiếu mọi tương tác $(u, v)$ xuyên chủ đề lên đồ thị người dùng có dấu (`13,718` người dùng VN, Gómez $Q_{\text{signed}} = 0.1988$ không khác biệt có ý nghĩa so với null $0.1977, z = +0.28, p = 0.333$, RWC $= -0.0925$, cân bằng yếu Davis `0.9405` với $z = +4.21, p = 0.0099$; `50,062` tổng / `36,606` người dùng tham gia cặp hợp lệ trên PHEME sau lọc `24,354` hàng vector 0, Gómez $Q_{\text{signed}} = 0.4000$ thấp hơn null $0.4716, z = -39.72, p = 1.0$, RWC $= 0.3181$, cân bằng yếu Davis `0.8774` với $z = +9.70, p = 0.0099$) và chạy Temporal Signed Link Prediction công bằng trên 10 mô hình v1 (`11` mô hình gồm `CausalTGN-Link` ở v2) qua 5 hạt giống.
 
-> **Tài sản Dự án & Kết quả Thực nghiệm (`results/` & `archive/docs_v1/`):**
-> - **Kết quả Thực nghiệm đã Kiểm chứng (`results/`):** Chứa các tệp JSON, bảng LaTeX/Markdown và biểu đồ vector sạch (`fig5_macro_signed_network.{svg,pdf}`, `fig7_uncertainty_risk_coverage.{svg,pdf}`) từ pipeline chuẩn hóa: 10 mô hình Tầng 2 VN/PHEME 5 seeds, benchmark Tầng 1 các split (`Ridge` và `LightGBM` đều bỏ qua `tier2_user_prior`; sai lệch nhỏ giữa `tier1_tabular_canonical_vn.json` và `results_main_vn.json` phản ánh hai phiên chạy solver/môi trường tách biệt, không phải nhiễu từ Tầng 2), bất định $\beta$-NLL Selective Abstention 5 seeds (`results_uncertainty_abstention.json`), kiểm định người chấm VN (`human_audit_vi`), và đo hiệu năng E2E đầy đủ Dual-Head Cross-Encoder (`results_efficiency_vn.json`: `146.04 ms` trên Kaggle Tesla T4 FP16 và `efficiency_e2e.json`: `2,206.36 ms` trên GTX 1660 SUPER FP32).
-> - **Tài liệu v1 Lưu trữ Trên GitHub (`archive/docs_v1/`):** Toàn bộ bản thảo tiếng Anh (`archive/docs_v1/paper/`), báo cáo tiếng Việt 4 chương & bộ slide bảo vệ (`archive/docs_v1/reports/`), cùng tài liệu hướng dẫn v1 (`archive/docs_v1/docs/`) được lưu giữ nguyên trạng trên kho GitHub gốc (tách khỏi gói `Program Source` nộp gọn `< 25 MB`).
+> **Tài sản Dự án, Đối chiếu v1 ↔ V2 & Kết quả Thực nghiệm (`docs/`, `results/` & `archive/docs_v1/`):**
+> - **Nhánh Nghiên cứu V2 (`docs/V2_ARCHITECTURE_AND_AUDIT.md`):** Tài liệu quy chuẩn mới nhất tổng hợp đối chiếu số liệu v1 vs. chuẩn hóa `results/` và 3 ADR V2 (`ADR-11` Single-Token QLoRA `Qwen2.5-7B/3B` + `RoBERTa-large-mnli` thay thế NLI zero-shot nhiễu $\kappa=0.10 \to$ Frontier pilot $\kappa=0.5627$, `ADR-12` PPI Calibration + yêu cầu Dual-Human Gold, `ADR-13` `en_debate`/`vn_v2` & `CausalTGN-Link`).
+> - **Kết quả Thực nghiệm đã Kiểm chứng (`results/`):** Chứa các tệp JSON, bảng LaTeX/Markdown và biểu đồ vector sạch (`fig5_macro_signed_network.{svg,pdf}`, `fig7_uncertainty_risk_coverage.{svg,pdf}`) từ pipeline chuẩn hóa: 11 mô hình Tầng 2 (`results_signed_link_*_tgn_v1.*`), benchmark Tầng 1 các split (`Ridge` và `LightGBM` đều bỏ qua `tier2_user_prior`; sai lệch nhỏ giữa `tier1_tabular_canonical_vn.json` và `results_main_vn.json` phản ánh hai phiên chạy solver/môi trường tách biệt, không phải nhiễu từ Tầng 2), bất định $\beta$-NLL Selective Abstention 5 seeds (`results_uncertainty_abstention.json`), kiểm định người chấm VN (`human_audit_vi`), và đo hiệu năng E2E đầy đủ Dual-Head Cross-Encoder (`results_efficiency_vn.json`: `146.04 ms` trên Kaggle Tesla T4 FP16 và `efficiency_e2e.json`: `2,206.36 ms` trên GTX 1660 SUPER FP32). Các pilot Gate 2/2b nằm tại `results/results_gate2*.json`.
+> - **Tài liệu v1 Lưu trữ Trên GitHub (`archive/docs_v1/`):** Toàn bộ bản thảo tiếng Anh (`archive/docs_v1/paper/`), báo cáo tiếng Việt 4 chương & bộ slide bảo vệ (`archive/docs_v1/reports/`), cùng tài liệu hướng dẫn v1 (`archive/docs_v1/docs/`) được lưu giữ nguyên trạng trên kho GitHub gốc theo R4. **Cảnh báo:** `archive/docs_v1/` lưu các con số v1 trước chuẩn hóa (ví dụ Macro $Q_{\text{signed}} = 0.4280 / 0.8232$); mọi số liệu chuẩn hiện hành xem tại `results/` và [docs/V2_ARCHITECTURE_AND_AUDIT.md](docs/V2_ARCHITECTURE_AND_AUDIT.md).
 > - **Giao diện Demo Web MVP Offline-First, Báo chí Việt Nam/Quốc tế, Cầu nối Tầng 1–2 & Mega-Thread 10k Scanner (`scripts/demo_web_app.py`, `web_demo/`):** Khởi chạy cục bộ `http://127.0.0.1:8765/` (0 dependency ngoài, 0 CDN, bảo vệ CSRF loopback + giới hạn bộ nhớ LRU/6GB VRAM offload), đọc trực tiếp số liệu Tầng 2 từ `results/`, mặc định mở `10 bài mẫu thật` từ `data/processed/vn/` + fallback ngoại tuyến trên CI, **kéo bình luận trực tiếp cho báo chí VN (`VnExpress`, `Dân Trí`, `Tuổi Trẻ`) và quốc tế (`VnExpress EN`, `The Guardian`, `Hacker News`, sử dụng checkpoint EN `dual_ce_pheme` + `best_sbifagat_pheme.pt` khi có mặt hoặc cảnh báo fallback trung thực nếu thiếu) kèm `0 ms` trích xuất chuyên mục HTML (`article:section`)**, cầu nối sống Tab 1 ↔ Tab 2 (`/api/tier2/thread_bridge` nối tác giả thật vào WCC 13.718 người dùng VN và `/api/tier2/live_session_network` dựng đồ thị người dùng có dấu trực tiếp từ phiên Tab 1), hiển thị danh sách bình luận phân trang đầy đủ, **Path Contraction** (`junk_mode="contract"`), và **Mega-Thread 10k Scanner** bất đồng bộ (`/api/tier1/scan_jobs`, `--scan-strategy stratified|full`, `--max-full-comments 10000`) với khoảng tin cậy Bootstrap 95% và cảnh báo ngoại suy (`ood_scale_warning` khi `> 345` phản hồi). Kiểm thử chịu tải stress-test tổng hợp 10.000 bình luận qua `build_megathread_stress_preset` trên GPU `GTX 1660 SUPER` (`stratified`, `sample_budget=600`, `DualHeadCrossEncoder` + `best_sbifagat_vn.pt`): hoàn tất trong **`39.05 s`** với **`809.79 MB`** đỉnh VRAM (`9,656` bình luận sau lọc rác, `600/9,656` cạnh chấm điểm NLP, `bootstrap_ci_95=[0.1349, 0.1493]`).
 
 > **Mới bắt đầu hoặc muốn chạy trên GPU miễn phí (Google Colab / Kaggle `T4 x 2`)?**  
@@ -48,25 +49,37 @@ Kiến trúc hai tầng hợp nhất **SBi-FAGAT** (*Stance-Guided Bidirectional
 ├── requirements.txt            # Thư viện Python (>=3.10), PyTorch, PyG, Transformers, LightGBM, tzdata
 ├── run_all.sh                  # Pipeline kiểm thử + thực nghiệm Giai đoạn 3 & UPFD (2D thống nhất)
 ├── archive/
-│   └── docs_v1/                # Tài liệu v1 lưu trữ nguyên trạng (R4): paper/, reports/, docs/
+│   └── docs_v1/                # Tài liệu v1 lưu trữ nguyên trạng (R4): paper/, reports/, docs/ (số liệu tiền chuẩn hóa)
+├── docs/
+│   └── V2_ARCHITECTURE_AND_AUDIT.md # Đối chiếu v1 <-> results/ chuẩn hóa & ADRs V2 (ADR-11..13)
 ├── data/                       # Dữ liệu local (raw/interim/processed bị ignore trên Git)
 ├── notebooks/
-│   ├── CLOUD_EXECUTION_GUIDE.md             # Hướng dẫn thực thi Colab / Kaggle T4 x 2 trọn gói
+│   ├── CLOUD_EXECUTION_GUIDE.md             # Hướng dẫn thực thi Colab / Kaggle T4 x 2 trọn gói (9 notebooks)
 │   ├── colab_gpu_v3_gnn_benchmarks.ipynb    # Sổ tay Colab/Kaggle T4 GPU cho Temporal, Ablation & PHEME K=10/N>=15
-│   ├── colab_kaggle_test_megathread_10k.ipynb # Kiểm thử toàn bộ suite + benchmark Mega-Thread 10k Scanner trên Colab/Kaggle GPU
+│   ├── colab_kaggle_test_megathread_10k.ipynb # Kiểm thử toàn bộ suite + benchmark Mega-Thread 10k Scanner
+│   ├── colab_kaggle_v2_gate2_teacher_distill.ipynb # [Legacy Gate 2 Pilot] Nhật ký thử nghiệm Teacher & Student v2 ban đầu
+│   ├── colab_v2_en_pheme_teacher_and_gnn.ipynb # V2 EN/PHEME RoBERTa-large vs Qwen2.5-3B + Tier 1/2 Colab runner
 │   ├── kaggle_macro_signed_gnn_t4.ipynb     # Sổ tay Tầng 2 Macro Signed Network + Temporal Signed Link GNN (T4 GPU)
-│   ├── kaggle_member1_nlp_and_vn_t4x2.ipynb # Sổ tay Track VN (`member1_vn`)
-│   └── kaggle_member2_gnn_and_en_t4x2.ipynb # Sổ tay Track EN (`member2_en`, PHEME + RumourEval SDQC)
+│   ├── kaggle_member1_nlp_and_vn_t4x2.ipynb # Sổ tay Track VN v1 (`member1_vn`)
+│   ├── kaggle_member2_gnn_and_en_t4x2.ipynb # Sổ tay Track EN v1 (`member2_en`, PHEME + RumourEval SDQC)
+│   ├── kaggle_v2_en_pheme_teacher_and_gnn.ipynb # V2 EN/PHEME 2-GPU parallel RoBERTa-large + Qwen2.5-3B + GNN
+│   └── kaggle_v2_vn_qwen7b_lora_and_gnn.ipynb # V2 VN 2-GPU parallel mDeBERTa-v3 vs Qwen2.5-3B FP16 LoRA (+7B QLoRA fallback) + Go/No-Go + Tier 1/2
 ├── results/                    # Kết quả thực nghiệm sạch không nhị phân (JSON/MD/LaTeX & figures SVG/PDF)
 ├── scripts/
 │   ├── demo_web_app.py         # Máy chủ HTTP cục bộ (127.0.0.1, stdlib) cho Giao diện Demo Web MVP 2 Tab
 │   ├── run_m5_local_audits.py  # Kiểm chứng định lượng dữ liệu thật (RWC/Gómez/Davis/zero-rows) & validate results/
 │   ├── kaggle_parallel_runner.py # Điều phối chạy song song 4 role (kiểm tra cohort min_total_replies_extracted)
 │   ├── export_dataset_stats.py # Xuất Bảng 1 EDA LaTeX động theo cohort & Early-K Persistence Baseline
-│   ├── predict_live_thread.py  # Dự báo trực tiếp từ URL/ID thật (Reddit, VnExpress, Dân Trí, Tuổi Trẻ + metadata fallback SSRF-safe)
+│   ├── predict_live_thread.py  # Dự báo trực tiếp từ URL/ID thật (Reddit, VnExpress, Dân Trí, Tuổi Trẻ, VnExpress EN, The Guardian, HN + metadata fallback SSRF-safe)
 │   ├── run_phase2.sh           # Pipeline Dual-Teacher NLI + Hostility -> DualHeadCrossEncoder & .pt (2D)
-│   ├── run_macro_signed_network.py # Phân tích mạng người dùng có dấu vĩ mô (Balance/Q_signed/RWC) & Link GNN
+│   ├── run_macro_signed_network.py # Phân tích mạng người dùng có dấu vĩ mô (Balance/Q_signed/RWC) & Link GNN (gồm CausalTGN-Link)
 │   ├── eval_rumoureval_sdqc.py # Kiểm chứng lập trường NLI tiếng Anh trên SemEval-2019 RumourEval (--context-mode root)
+│   ├── finetune_en_rumoureval_teacher.py # Fine-tune teacher tiếng Anh trên RumourEval / DebAgreement
+│   ├── frontier_teacher_pipeline.py # Pipeline V2 Frontier Teacher & Student v2 pilot audit
+│   ├── eval_vn_teacher_pilot.py # Đánh giá V2 stance pilot trên VN 120/140 cặp & 30 cây + PPI
+│   ├── train_qwen_qlora_stance.py # V2 Single-Token [A,B,C] QLoRA (Qwen2.5-7B/3B) & Large Encoder (RoBERTa-large)
+│   ├── build_vn_v2_features.py # Trích xuất feature bank V2 từ shard đã chấm điểm
+│   ├── prepare_en_debate.py    # Chuẩn bị corpus tranh luận EN (`en_debate`) chống rò rỉ
 │   ├── compute_kappa.py        # Tính Cohen's Kappa / Verified Gold (--allow-single-gold), ROC-AUC/PR-AUC & LaTeX
 │   ├── audit_vn_50_trees.py    # Xuất phiếu chấm mù 30 cây Test VN & đánh giá tương quan y_polar (Kendall tau_b)
 │   ├── human_audit_ui.py       # Phòng chấm tay Web UI tiếng Việt chạy cục bộ (--lock-role, hỗ trợ VN 20/120/30 & EN)
@@ -81,10 +94,10 @@ Kiến trúc hai tầng hợp nhất **SBi-FAGAT** (*Stance-Guided Bidirectional
 │   ├── eval_hostility_router_audit.py # Kiểm chứng HostilityGatedTargetRouter trên 140 cặp kiểm định VN (zero-PII)
 │   └── run_upfd_extension.py   # Thực nghiệm chuyển giao cấu trúc phi văn bản trên UPFD (Accuracy, Macro-F1, ROC-AUC)
 ├── src/
-│   ├── data/                   # schema.py, pheme_loader.py, arctic_shift_vn.py, pyg_dataset.py, user_network.py
+│   ├── data/                   # schema.py, pheme_loader.py, arctic_shift_vn.py, arctic_shift_en.py, debagreement_loader.py, pyg_dataset.py, user_network.py
 │   ├── nlp/                    # discourse_labels.py, dual_edge_scorer.py, extract_features.py, topic_post_analyzer.py
-│   ├── models/                 # baselines.py, sbi_fagat.py, sota_cascades.py, signed_gnns.py
-│   ├── training/               # metrics.py (KL-calibrated BCE + Smooth-L1 & Huber), trainer.py, auto_loop.py, reporting.py
+│   ├── models/                 # baselines.py, sbi_fagat.py, sota_cascades.py, signed_gnns.py (incl. CausalTGN-Link)
+│   ├── training/               # metrics.py, trainer.py, ppi_calibration.py, auto_loop.py, reporting.py
 │   └── utils/                  # seed.py, text.py, visualize.py (lazy UMAP import)
 ├── web_demo/                   # Giao diện Demo Web MVP thuần HTML/CSS/SVG/JS (0 CDN, Path Contraction)
 └── tests/                      # Bộ kiểm thử đơn vị, hồi quy & E2E 4 tầng (`tests/e2e/`)
@@ -113,8 +126,10 @@ pytest
 export VN_BEFORE_EPOCH=1763164800
 bash scripts/run_phase2.sh
 
-# Bước 2: Chạy pytest, 17 mô hình Tầng 1 + 10 mô hình Tầng 2 x 5 seeds, ablation K={10,20,30,50}, EDA, efficiency & UPFD
+# Bước 2: Chạy pytest, 16 mô hình Tầng 1 (+Tier2Prior nếu truyền --include-tier2-prior), phân tích Tầng 2 (--analysis-only), ablation K={10,20,30,50}, EDA, efficiency & UPFD
 bash run_all.sh
+# Chạy đầy đủ benchmark 11 mô hình Link Tầng 2 x 5 seeds (bỏ --analysis-only):
+# python -m scripts.run_macro_signed_network --data-dir data/processed/vn --dataset-name vn --paper-dir results
 ```
 
 ### Dự báo Luồng Trực tiếp & Mạng Xã hội Vĩ mô (CPU / GPU)

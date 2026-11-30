@@ -19,6 +19,7 @@ from src.data.pyg_dataset import (
     DEFAULT_FORECAST_MIN_REPLIES,
     EarlyCascadeDataset,
     SUPPORTED_HORIZONS,
+    TIER2_PRIOR_DIM,
     TOTAL_NODE_FEATURE_DIM,
     load_topic_splits_json,
 )
@@ -62,6 +63,8 @@ def main() -> None:
     parser.add_argument("--v2", action="store_true")
     parser.add_argument("--use-cascade-stats", action="store_true")
     parser.add_argument("--predict-uncertainty", action="store_true")
+    parser.add_argument("--include-tier2-prior", action="store_true")
+    parser.add_argument("--use-tabular-anchor", action="store_true")
     parser.add_argument("--lambda-uncertainty", type=float, default=None)
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--batch-size", type=int, default=32)
@@ -129,6 +132,7 @@ def main() -> None:
         "label_scheme": args.label_scheme,
         "custom_topic_splits": canonical_splits,
         "edge_source": args.edge_source,
+        "include_tier2_prior": bool(args.include_tier2_prior),
     }
 
     # Part 1: Component Ablation at K=20
@@ -142,6 +146,8 @@ def main() -> None:
     val_loader = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False)
     test_loader = DataLoader(test_ds, batch_size=args.batch_size, shuffle=False)
 
+    use_t2 = bool(args.include_tier2_prior)
+    use_anchor = bool(args.use_tabular_anchor)
     ablation_factories = {
         "SBiFAGAT (Full)": lambda: SBiFAGAT(
             in_dim=in_dim,
@@ -152,6 +158,9 @@ def main() -> None:
             dropout=args.dropout,
             use_cascade_stats=use_stats,
             predict_uncertainty=use_unc,
+            use_tier2_prior=use_t2,
+            tier2_prior_dim=TIER2_PRIOR_DIM,
+            use_tabular_anchor=use_anchor,
         ),
         "w/o Stance Score (s_uv=0)": lambda: SBiFAGAT(
             in_dim=in_dim,
@@ -161,8 +170,12 @@ def main() -> None:
             eps=args.eps,
             dropout=args.dropout,
             ablate_stance=True,
+            mask_semantic_stats=True,
             use_cascade_stats=use_stats,
             predict_uncertainty=use_unc,
+            use_tier2_prior=use_t2,
+            tier2_prior_dim=TIER2_PRIOR_DIM,
+            use_tabular_anchor=use_anchor,
         ),
         "w/o Hostility Score (h_uv=0)": lambda: SBiFAGAT(
             in_dim=in_dim,
@@ -174,6 +187,9 @@ def main() -> None:
             ablate_hostility=True,
             use_cascade_stats=use_stats,
             predict_uncertainty=use_unc,
+            use_tier2_prior=use_t2,
+            tier2_prior_dim=TIER2_PRIOR_DIM,
+            use_tabular_anchor=use_anchor,
         ),
         "w/o Edge Signals (s_uv=0, h_uv=0)": lambda: SBiFAGAT(
             in_dim=in_dim,
@@ -184,8 +200,12 @@ def main() -> None:
             dropout=args.dropout,
             ablate_stance=True,
             ablate_hostility=True,
+            mask_semantic_stats=True,
             use_cascade_stats=use_stats,
             predict_uncertainty=use_unc,
+            use_tier2_prior=use_t2,
+            tier2_prior_dim=TIER2_PRIOR_DIM,
+            use_tabular_anchor=use_anchor,
         ),
         "w/o Conflict Gate (Sigmoid)": lambda: SBiFAGAT(
             in_dim=in_dim,
@@ -197,6 +217,9 @@ def main() -> None:
             gate_mode="sigmoid",
             use_cascade_stats=use_stats,
             predict_uncertainty=use_unc,
+            use_tier2_prior=use_t2,
+            tier2_prior_dim=TIER2_PRIOR_DIM,
+            use_tabular_anchor=use_anchor,
         ),
         "w/o Bottom-Up": lambda: SBiFAGAT(
             in_dim=in_dim,
@@ -208,6 +231,9 @@ def main() -> None:
             use_bottom_up=False,
             use_cascade_stats=use_stats,
             predict_uncertainty=use_unc,
+            use_tier2_prior=use_t2,
+            tier2_prior_dim=TIER2_PRIOR_DIM,
+            use_tabular_anchor=use_anchor,
         ),
         "w/o Attention Readout (Mean)": lambda: SBiFAGAT(
             in_dim=in_dim,
@@ -219,6 +245,9 @@ def main() -> None:
             readout_mode="mean",
             use_cascade_stats=use_stats,
             predict_uncertainty=use_unc,
+            use_tier2_prior=use_t2,
+            tier2_prior_dim=TIER2_PRIOR_DIM,
+            use_tabular_anchor=use_anchor,
         ),
         "w/o Camp Dipole & Moments": lambda: SBiFAGAT(
             in_dim=in_dim,
@@ -230,6 +259,9 @@ def main() -> None:
             use_camp_dipole=False,
             use_cascade_stats=use_stats,
             predict_uncertainty=use_unc,
+            use_tier2_prior=use_t2,
+            tier2_prior_dim=TIER2_PRIOR_DIM,
+            use_tabular_anchor=use_anchor,
         ),
         "w/o Dir-GNN Mixing": lambda: SBiFAGAT(
             in_dim=in_dim,
@@ -241,6 +273,9 @@ def main() -> None:
             use_dir_mix=False,
             use_cascade_stats=use_stats,
             predict_uncertainty=use_unc,
+            use_tier2_prior=use_t2,
+            tier2_prior_dim=TIER2_PRIOR_DIM,
+            use_tabular_anchor=use_anchor,
         ),
         "w/o Dual-Channel Split": lambda: SBiFAGAT(
             in_dim=in_dim,
@@ -252,6 +287,9 @@ def main() -> None:
             use_dual_channel=False,
             use_cascade_stats=use_stats,
             predict_uncertainty=use_unc,
+            use_tier2_prior=use_t2,
+            tier2_prior_dim=TIER2_PRIOR_DIM,
+            use_tabular_anchor=use_anchor,
         ),
         "w/o Persistence Anchor": lambda: SBiFAGAT(
             in_dim=in_dim,
@@ -263,6 +301,9 @@ def main() -> None:
             use_cascade_stats=use_stats,
             predict_uncertainty=use_unc,
             use_polar_persistence_anchor=False,
+            use_tier2_prior=use_t2,
+            tier2_prior_dim=TIER2_PRIOR_DIM,
+            use_tabular_anchor=use_anchor,
         ),
         "BiEdgeGATv2 (Matched)": lambda: BiEdgeGATv2(
             in_dim=in_dim,
@@ -272,6 +313,7 @@ def main() -> None:
             dropout=args.dropout,
             use_cascade_stats=use_stats,
             predict_uncertainty=use_unc,
+            use_tabular_anchor=use_anchor,
         ),
     }
     if use_stats:
@@ -284,6 +326,9 @@ def main() -> None:
             dropout=args.dropout,
             use_cascade_stats=False,
             predict_uncertainty=use_unc,
+            use_tier2_prior=use_t2,
+            tier2_prior_dim=TIER2_PRIOR_DIM,
+            use_tabular_anchor=use_anchor,
         )
 
     active_keys = tuple(k for k, _, _ in active_metrics)
@@ -411,6 +456,9 @@ def main() -> None:
                     dropout=args.dropout,
                     use_cascade_stats=use_stats,
                     predict_uncertainty=use_unc,
+                    use_tier2_prior=use_t2,
+                    tier2_prior_dim=TIER2_PRIOR_DIM,
+                    use_tabular_anchor=use_anchor,
                 ),
             },
             DataLoader(k_train, batch_size=args.batch_size, shuffle=True),
@@ -437,6 +485,8 @@ def main() -> None:
         out_json,
         extra={
             "k_horizon": args.k_horizon,
+            "include_tier2_prior": bool(args.include_tier2_prior),
+            "use_tabular_anchor": bool(args.use_tabular_anchor),
             "k_curve_active_horizons": active_horizons,
             "k_curve_common_min_replies": common_min_replies,
             "k_curve_polar_future_start_k": k_common_kwargs.get("polar_future_start_k"),

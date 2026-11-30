@@ -17,6 +17,7 @@ Implements:
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from typing import Any
 
@@ -40,6 +41,7 @@ LINK_PRED_MODEL_NAMES: tuple[str, ...] = (
     "SiGAT",
     "SDGNN",
     "SBiFAGAT-Link",
+    "CausalTGN-Link",
 )
 
 
@@ -739,6 +741,48 @@ class _SDGNNLayer(nn.Module):
         return self.drop(self.norm(F.gelu(self.fusion_lin(combined))))
 
 
+def _compute_signed_aux_loss(
+    status_head: nn.Module,
+    h: Tensor,
+    mp_edge_index: Tensor,
+    mp_edge_attr: Tensor | None,
+    *,
+    coalesce_edges: bool,
+    max_samples: int = 2048,
+) -> Tensor:
+    """Compute status-theory & balance-alignment auxiliary loss strictly on masked `mp_edge_index`."""
+    if mp_edge_index.numel() == 0 or mp_edge_attr is None or mp_edge_attr.numel() == 0:
+        return h.sum() * 0.0
+
+    ei_dir, ea_dir = prepare_mp_graph(
+        mp_edge_index,
+        mp_edge_attr,
+        h.size(0),
+        directed=True,
+        coalesce_edges=coalesce_edges,
+    )
+    if ei_dir.numel() == 0:
+        return h.sum() * 0.0
+
+    if ei_dir.size(1) > max_samples:
+        perm = torch.randperm(ei_dir.size(1), device=ei_dir.device)[:max_samples]
+        ei_dir = ei_dir[:, perm]
+        ea_dir = ea_dir[perm]
+
+    src, dst = ei_dir[0], ei_dir[1]
+    s_uv = ea_dir[:, 0]
+    y_pos = (s_uv >= 0.0).float()
+
+    status_scores = status_head(h).squeeze(-1)
+    loss_status = F.binary_cross_entropy_with_logits(status_scores[dst] - status_scores[src], y_pos)
+
+    h_norm = F.normalize(h, p=2, dim=-1, eps=1e-6)
+    cos_uv = (h_norm[src] * h_norm[dst]).sum(dim=-1)
+    target_sign = torch.where(s_uv >= 0.0, 1.0, -1.0)
+    loss_bal = F.mse_loss(cos_uv, target_sign)
+    return 0.5 * loss_status + 0.5 * loss_bal
+
+
 class SDGNN(nn.Module):
     """Signed Directed GNN (Huang et al., AAAI 2021) with zero-leakage status/balance aux loss."""
 
@@ -780,36 +824,14 @@ class SDGNN(nn.Module):
         max_samples: int = 2048,
     ) -> Tensor:
         """Compute status-theory & balance-alignment auxiliary loss strictly on masked `mp_edge_index`."""
-        if mp_edge_index.numel() == 0 or mp_edge_attr is None or mp_edge_attr.numel() == 0:
-            return h.sum() * 0.0
-
-        ei_dir, ea_dir = prepare_mp_graph(
+        return _compute_signed_aux_loss(
+            self.status_head,
+            h,
             mp_edge_index,
             mp_edge_attr,
-            h.size(0),
-            directed=True,
             coalesce_edges=self.coalesce_edges,
+            max_samples=max_samples,
         )
-        if ei_dir.numel() == 0:
-            return h.sum() * 0.0
-
-        if ei_dir.size(1) > max_samples:
-            perm = torch.randperm(ei_dir.size(1), device=ei_dir.device)[:max_samples]
-            ei_dir = ei_dir[:, perm]
-            ea_dir = ea_dir[perm]
-
-        src, dst = ei_dir[0], ei_dir[1]
-        s_uv = ea_dir[:, 0]
-        y_pos = (s_uv >= 0.0).float()
-
-        status_scores = self.status_head(h).squeeze(-1)
-        loss_status = F.binary_cross_entropy_with_logits(status_scores[dst] - status_scores[src], y_pos)
-
-        h_norm = F.normalize(h, p=2, dim=-1, eps=1e-6)
-        cos_uv = (h_norm[src] * h_norm[dst]).sum(dim=-1)
-        target_sign = torch.where(s_uv >= 0.0, 1.0, -1.0)
-        loss_bal = F.mse_loss(cos_uv, target_sign)
-        return 0.5 * loss_status + 0.5 * loss_bal
 
     def forward(self, x: Tensor, edge_index: Tensor, edge_attr: Tensor | None, pairs: Tensor) -> Tensor:
         return self.head(self.encode(x, edge_index, edge_attr), pairs)
@@ -900,6 +922,309 @@ class SBiFAGATLink(nn.Module):
         return self.head(self.encode(x, edge_index, edge_attr), pairs)
 
 
+def _lookup_sorted_pair_stats(
+    e_keys: Tensor,
+    q_keys: Tensor,
+    weights_y: Tensor,
+) -> tuple[Tensor, Tensor]:
+    """Vectorized negative/total count lookup over integer-packed pair keys."""
+    if e_keys.numel() == 0 or q_keys.numel() == 0:
+        zeros = q_keys.new_zeros((q_keys.numel(),), dtype=torch.float32)
+        return zeros, zeros
+    s_keys, order = torch.sort(e_keys)
+    uniq_keys, inv, counts = torch.unique_consecutive(s_keys, return_inverse=True, return_counts=True)
+    uniq_neg = torch.zeros(uniq_keys.numel(), dtype=torch.float32, device=q_keys.device)
+    uniq_neg.index_add_(0, inv, weights_y[order].float())
+
+    pos = torch.searchsorted(uniq_keys, q_keys)
+    max_idx = max(0, int(uniq_keys.numel()) - 1)
+    pos_clamped = pos.clamp(max=max_idx)
+    hit = (pos < uniq_keys.numel()) & (uniq_keys[pos_clamped] == q_keys)
+    q_neg = torch.where(hit, uniq_neg[pos_clamped], q_keys.new_zeros((q_keys.numel(),), dtype=torch.float32))
+    q_tot = torch.where(hit, counts[pos_clamped].float(), q_keys.new_zeros((q_keys.numel(),), dtype=torch.float32))
+    return q_neg, q_tot
+
+
+class CausalTGNLink(nn.Module):
+    """Causal Temporal Signed GNN unifying recency-decayed Bi-FAGAT with masked Bayesian pair persistence."""
+
+    supports_mp_ts: bool = True
+    uses_mp_in_head: bool = True
+
+    def __init__(
+        self,
+        in_dim: int = 772,
+        hidden_dim: int = 64,
+        num_layers: int = 2,
+        eps: float = 0.5,
+        dropout: float = 0.1,
+        coalesce_edges: bool = True,
+        stance_threshold: float = 0.1,
+    ) -> None:
+        super().__init__()
+        self.coalesce_edges = bool(coalesce_edges)
+        self.stance_threshold = float(stance_threshold)
+        self.register_buffer("logit_offset", torch.tensor(0.0, dtype=torch.float32))
+        self.log_decay = nn.Parameter(torch.tensor(-1.0))
+        self.stem = UserNodeStem(
+            in_dim=in_dim,
+            hidden_dim=hidden_dim,
+            dropout=max(float(dropout), 0.25),
+        )
+        self.convs_td = nn.ModuleList(
+            [
+                StanceGuidedFAConv(
+                    hidden_dim=hidden_dim,
+                    edge_dim=2,
+                    eps=eps,
+                    gate_mode="tanh",
+                    dropout=dropout,
+                    use_dual_channel=True,
+                )
+                for _ in range(num_layers)
+            ]
+        )
+        self.convs_bu = nn.ModuleList(
+            [
+                StanceGuidedFAConv(
+                    hidden_dim=hidden_dim,
+                    edge_dim=2,
+                    eps=eps,
+                    gate_mode="tanh",
+                    dropout=dropout,
+                    use_dual_channel=True,
+                )
+                for _ in range(num_layers)
+            ]
+        )
+        for conv in (*self.convs_td, *self.convs_bu):
+            conv.lin_root.weight.requires_grad_(False)
+            conv.lin_root.bias.requires_grad_(False)
+            with torch.no_grad():
+                conv.lin_root.weight.zero_()
+                conv.lin_root.bias.zero_()
+
+        self.mix_projs = nn.ModuleList(
+            [
+                nn.Sequential(
+                    nn.Linear(2 * hidden_dim, hidden_dim),
+                    nn.LayerNorm(hidden_dim),
+                    nn.GELU(),
+                    nn.Dropout(dropout),
+                )
+                for _ in range(num_layers)
+            ]
+        )
+        self.status_head = nn.Linear(hidden_dim, 1)
+        self.head = PairwiseSignedHead(hidden_dim, dropout=dropout)
+        self.prior_mlp = nn.Sequential(
+            nn.Linear(7, 16),
+            nn.LayerNorm(16),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(16, 1),
+        )
+        nn.init.normal_(self.prior_mlp[-1].weight, std=0.02)
+        nn.init.zeros_(self.prior_mlp[-1].bias)
+        self.gnn_res_scale = nn.Parameter(torch.tensor(1.0))
+        self.prior_res_scale = nn.Parameter(torch.tensor(0.85))
+
+    def _apply_temporal_decay(
+        self,
+        edge_index: Tensor,
+        edge_attr: Tensor | None,
+        mp_ts: Tensor | None,
+    ) -> Tensor | None:
+        if edge_attr is None or mp_ts is None or edge_index.numel() == 0:
+            return edge_attr
+        if mp_ts.dim() != 1 or mp_ts.size(0) != edge_index.size(1) or mp_ts.size(0) != edge_attr.size(0):
+            return edge_attr
+        ea = edge_attr.to(device=edge_index.device, dtype=torch.float32)
+        ts_f = mp_ts.to(device=edge_index.device, dtype=torch.float64)
+        t_ref = ts_f.max()
+        dt_days = ((t_ref - ts_f) / 86400.0).clamp(0.0, 365.0).float()
+        w = torch.exp(-F.softplus(self.log_decay) * (dt_days / 30.0))
+        return ea * w.unsqueeze(-1)
+
+    def encode(
+        self,
+        x: Tensor,
+        edge_index: Tensor,
+        edge_attr: Tensor | None = None,
+        *,
+        mp_ts: Tensor | None = None,
+    ) -> Tensor:
+        decayed_attr = self._apply_temporal_decay(edge_index, edge_attr, mp_ts)
+        ei_td, ea_td = prepare_mp_graph(
+            edge_index,
+            decayed_attr,
+            x.size(0),
+            directed=True,
+            coalesce_edges=self.coalesce_edges,
+        )
+        ei_bu = ei_td[[1, 0]] if ei_td.numel() > 0 else ei_td
+        h0 = self.stem(x)
+        zero_root = h0.new_zeros(h0.shape)
+        h = h0
+        for conv_td, conv_bu, mix in zip(self.convs_td, self.convs_bu, self.mix_projs):
+            h_td, _ = conv_td(h, h0, zero_root, ei_td, ea_td)
+            h_bu, _ = conv_bu(h, h0, zero_root, ei_bu, ea_td)
+            h = h + self.gnn_res_scale * mix(torch.cat([h_td, h_bu], dim=-1))
+        return h
+
+    def _compute_causal_prior_features(
+        self,
+        mp_edge_index: Tensor,
+        mp_edge_attr: Tensor | None,
+        pairs: Tensor,
+        num_users: int,
+    ) -> Tensor:
+        p_cnt = int(pairs.size(1)) if pairs.numel() > 0 else 0
+        dev = pairs.device
+        if p_cnt == 0:
+            return torch.zeros((0, 7), dtype=torch.float32, device=dev)
+        if mp_edge_index.numel() == 0 or mp_edge_index.size(1) == 0:
+            return torch.zeros((p_cnt, 7), dtype=torch.float32, device=dev)
+
+        src = mp_edge_index[0].long()
+        dst = mp_edge_index[1].long()
+        e_cnt = int(src.numel())
+        if mp_edge_attr is None or mp_edge_attr.numel() == 0:
+            ea = torch.zeros((e_cnt, 2), dtype=torch.float32, device=dev)
+        else:
+            ea = mp_edge_attr.to(device=dev, dtype=torch.float32)
+            if ea.ndim == 1:
+                ea = ea.unsqueeze(-1)
+            if ea.size(1) < 2:
+                ea = torch.cat([ea, ea.new_zeros((ea.size(0), 2 - ea.size(1)))], dim=-1)
+
+        s_vals = ea[:, 0]
+        h_vals = ea[:, 1].clamp(0.0, 1.0)
+        y_opp = (s_vals <= -self.stance_threshold).float()
+        p0 = (y_opp.sum() + 0.5) / (float(e_cnt) + 1.0)
+        h0 = h_vals.mean()
+
+        n_u = int(max(1, num_users, int(src.max().item()) + 1, int(dst.max().item()) + 1))
+        ones = torch.ones((e_cnt,), dtype=torch.float32, device=dev)
+        out_cnt = torch.zeros(n_u, dtype=torch.float32, device=dev).index_add(0, src, ones)
+        out_neg = torch.zeros(n_u, dtype=torch.float32, device=dev).index_add(0, src, y_opp)
+        out_h = torch.zeros(n_u, dtype=torch.float32, device=dev).index_add(0, src, h_vals)
+
+        in_cnt = torch.zeros(n_u, dtype=torch.float32, device=dev).index_add(0, dst, ones)
+        in_neg = torch.zeros(n_u, dtype=torch.float32, device=dev).index_add(0, dst, y_opp)
+        in_h = torch.zeros(n_u, dtype=torch.float32, device=dev).index_add(0, dst, h_vals)
+
+        alpha_u = 2.0
+        out_opp = (out_neg + alpha_u * p0) / (out_cnt + alpha_u)
+        in_opp = (in_neg + alpha_u * p0) / (in_cnt + alpha_u)
+        mean_h_out = torch.where(out_cnt > 0.0, out_h / out_cnt.clamp(min=1.0), h0)
+        mean_h_in = torch.where(in_cnt > 0.0, in_h / in_cnt.clamp(min=1.0), h0)
+
+        q_u = pairs[0].long().clamp(0, n_u - 1)
+        q_v = pairs[1].long().clamp(0, n_u - 1)
+        all_cnt = out_cnt + in_cnt
+        all_neg = out_neg + in_neg
+        all_opp = (all_neg + alpha_u * p0) / (all_cnt + alpha_u)
+        both_dir = (out_cnt[q_u] > 0.0) & (in_cnt[q_v] > 0.0)
+        both_all = (all_cnt[q_u] > 0.0) & (all_cnt[q_v] > 0.0)
+        only_u = (all_cnt[q_u] > 0.0) & (~both_all)
+        only_v = (all_cnt[q_v] > 0.0) & (~both_all)
+        user_prior = torch.where(
+            both_dir,
+            0.5 * (out_opp[q_u] + in_opp[q_v]),
+            torch.where(
+                both_all,
+                0.5 * (all_opp[q_u] + all_opp[q_v]),
+                torch.where(only_u, all_opp[q_u], torch.where(only_v, all_opp[q_v], p0)),
+            ),
+        ).clamp(1e-4, 1.0 - 1e-4)
+
+        base = int(n_u)
+        d_neg, d_tot = _lookup_sorted_pair_stats(src * base + dst, q_u * base + q_v, y_opp)
+        lo_e = torch.minimum(src, dst)
+        hi_e = torch.maximum(src, dst)
+        lo_q = torch.minimum(q_u, q_v)
+        hi_q = torch.maximum(q_u, q_v)
+        u_neg, u_tot = _lookup_sorted_pair_stats(lo_e * base + hi_e, lo_q * base + hi_q, y_opp)
+
+        alpha_p = 2.0
+        p_dir = ((d_neg + alpha_p * user_prior) / (d_tot + alpha_p)).clamp(1e-4, 1.0 - 1e-4)
+        p_undir = ((u_neg + alpha_p * user_prior) / (u_tot + alpha_p)).clamp(1e-4, 1.0 - 1e-4)
+        dir_log_odds = torch.log(p_dir / (1.0 - p_dir))
+        undir_log_odds = torch.log(p_undir / (1.0 - p_undir))
+        has_pair_hist = (u_tot > 0.0).float()
+
+        return torch.stack(
+            [
+                dir_log_odds,
+                undir_log_odds,
+                torch.log1p(u_tot) / 3.0,
+                out_opp[q_u],
+                in_opp[q_v],
+                0.5 * (mean_h_out[q_u] + mean_h_in[q_v]),
+                has_pair_hist,
+            ],
+            dim=-1,
+        )
+
+    def set_pos_weight(self, pos_weight: float) -> None:
+        """Align Bayes log-odds anchor with BCEWithLogitsLoss pos_weight."""
+        self.logit_offset.fill_(math.log(max(1e-4, float(pos_weight))))
+
+    def score_pairs(
+        self,
+        h: Tensor,
+        pairs: Tensor,
+        mp_edge_index: Tensor,
+        mp_edge_attr: Tensor | None,
+        *,
+        num_users: int | None = None,
+    ) -> Tensor:
+        if pairs.numel() == 0:
+            return h.new_zeros((0,))
+        n_u = int(num_users) if num_users is not None else int(h.size(0))
+        prior_feats = self._compute_causal_prior_features(mp_edge_index, mp_edge_attr, pairs, n_u)
+        dir_log_odds = prior_feats[:, 0]
+        undir_log_odds = prior_feats[:, 1]
+        has_pair_hist = prior_feats[:, 6]
+        bayes_anchor = torch.where(has_pair_hist > 0.5, 0.5 * (dir_log_odds + undir_log_odds), undir_log_odds)
+        bayes_anchor_aligned = bayes_anchor + self.logit_offset
+        prior_logit = (
+            self.prior_res_scale * bayes_anchor_aligned
+            + self.prior_mlp(prior_feats).squeeze(-1)
+        )
+        return self.head(h, pairs) + prior_logit
+
+    def compute_aux_loss(
+        self,
+        h: Tensor,
+        mp_edge_index: Tensor,
+        mp_edge_attr: Tensor | None,
+        *,
+        max_samples: int = 2048,
+    ) -> Tensor:
+        return _compute_signed_aux_loss(
+            self.status_head,
+            h,
+            mp_edge_index,
+            mp_edge_attr,
+            coalesce_edges=self.coalesce_edges,
+            max_samples=max_samples,
+        )
+
+    def forward(
+        self,
+        x: Tensor,
+        edge_index: Tensor,
+        edge_attr: Tensor | None,
+        pairs: Tensor,
+        *,
+        mp_ts: Tensor | None = None,
+    ) -> Tensor:
+        h = self.encode(x, edge_index, edge_attr, mp_ts=mp_ts)
+        return self.score_pairs(h, pairs, edge_index, edge_attr, num_users=int(x.size(0)))
+
+
 def _resolve_attention_heads(hidden_dim: int, max_heads: int = 4) -> int:
     candidate = min(max_heads, max(1, hidden_dim // 16))
     while candidate > 1 and hidden_dim % candidate != 0:
@@ -987,11 +1312,20 @@ def build_link_model(
             dropout=dropout,
             coalesce_edges=coalesce_edges,
         )
+    if model_name == "CausalTGN-Link":
+        return CausalTGNLink(
+            in_dim=in_dim,
+            hidden_dim=hidden_dim,
+            num_layers=num_layers,
+            dropout=dropout,
+            coalesce_edges=coalesce_edges,
+        )
     raise ValueError(f"Unknown link prediction model '{model_name}'")
 
 
 __all__ = [
     "BiEdgeGATv2Link",
+    "CausalTGNLink",
     "FAGCNLink",
     "LINK_PRED_MODEL_NAMES",
     "PairwiseSignedHead",

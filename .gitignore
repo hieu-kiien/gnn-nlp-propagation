@@ -30,6 +30,7 @@ data/processed/*
 checkpoints/
 outputs/
 logs/
+scratch/
 .ipynb_checkpoints/
 wandb/
 

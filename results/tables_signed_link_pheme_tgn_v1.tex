@@ -1,0 +1,31 @@
+\begin{table*}[t]
+\centering
+\caption{Macro Temporal Signed Link Prediction on PHEME\_TGN\_V1 (opposing vs.\ supporting reply edges, mean $\pm$ std over 5 seeds; train batch pairs are masked; user features are aggregated strictly from pre-cutoff Train timestamps).}
+\label{tab:signed_link_pheme_tgn_v1}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lcccccccccccc}
+\toprule
+Model & ROC-AUC $\uparrow$ & PR-AUC $\uparrow$ & Macro-F1 $\uparrow$ & Trans.\ ROC-AUC $\uparrow$ & Trans.\ PR-AUC $\uparrow$ & Trans.\ Macro-F1 $\uparrow$ & Unseen-Pair Trans.\ ROC-AUC $\uparrow$ & Unseen-Pair Trans.\ PR-AUC $\uparrow$ & Unseen-Pair Trans.\ Macro-F1 $\uparrow$ & Unseen ROC-AUC $\uparrow$ & Unseen PR-AUC $\uparrow$ & Unseen Macro-F1 $\uparrow$ \\
+\midrule
+UserTextMLP & 0.7266 $\pm$ 0.0180 & 0.5935 $\pm$ 0.0185 & 0.6204 $\pm$ 0.0484 & 0.9090 $\pm$ 0.0040 & 0.7268 $\pm$ 0.0211 & 0.8000 $\pm$ 0.0120 & 0.8825 $\pm$ 0.0055 & 0.6487 $\pm$ 0.0289 & 0.7601 $\pm$ 0.0136 & 0.7149 $\pm$ 0.0205 & 0.5898 $\pm$ 0.0204 & 0.6083 $\pm$ 0.0477 \\
+PriorPairSignPersistence & 0.7178 $\pm$ 0.0000 & 0.5909 $\pm$ 0.0000 & 0.6450 $\pm$ 0.0000 & 0.8880 $\pm$ 0.0000 & 0.7543 $\pm$ 0.0000 & 0.7886 $\pm$ 0.0000 & 0.8655 $\pm$ 0.0000 & \textbf{0.6742 $\pm$ 0.0000} & 0.7586 $\pm$ 0.0000 & 0.7041 $\pm$ 0.0000 & 0.5855 $\pm$ 0.0000 & 0.6325 $\pm$ 0.0000 \\
+StandardGCN & 0.7245 $\pm$ 0.0025 & 0.5949 $\pm$ 0.0042 & 0.5924 $\pm$ 0.0800 & 0.9104 $\pm$ 0.0039 & 0.7270 $\pm$ 0.0083 & 0.7825 $\pm$ 0.0277 & 0.8841 $\pm$ 0.0084 & 0.6356 $\pm$ 0.0253 & 0.7396 $\pm$ 0.0336 & 0.7143 $\pm$ 0.0039 & 0.5943 $\pm$ 0.0070 & 0.5794 $\pm$ 0.0821 \\
+StandardGATv2 & 0.7165 $\pm$ 0.0137 & 0.5828 $\pm$ 0.0144 & 0.5669 $\pm$ 0.0840 & 0.9124 $\pm$ 0.0015 & 0.7196 $\pm$ 0.0131 & 0.7908 $\pm$ 0.0121 & 0.8873 $\pm$ 0.0036 & 0.6286 $\pm$ 0.0334 & 0.7486 $\pm$ 0.0138 & 0.7044 $\pm$ 0.0154 & 0.5802 $\pm$ 0.0153 & 0.5531 $\pm$ 0.0861 \\
+SGCN & 0.7209 $\pm$ 0.0063 & 0.5890 $\pm$ 0.0080 & 0.6118 $\pm$ 0.0597 & 0.9074 $\pm$ 0.0053 & 0.7082 $\pm$ 0.0151 & 0.7884 $\pm$ 0.0252 & 0.8824 $\pm$ 0.0053 & 0.6371 $\pm$ 0.0246 & 0.7456 $\pm$ 0.0319 & 0.7094 $\pm$ 0.0092 & 0.5877 $\pm$ 0.0117 & 0.5995 $\pm$ 0.0592 \\
+FAGCN & 0.7035 $\pm$ 0.0304 & 0.5752 $\pm$ 0.0251 & 0.6458 $\pm$ 0.0101 & 0.9096 $\pm$ 0.0043 & 0.7108 $\pm$ 0.0355 & 0.7831 $\pm$ 0.0167 & 0.8828 $\pm$ 0.0074 & 0.6365 $\pm$ 0.0327 & 0.7395 $\pm$ 0.0206 & 0.6889 $\pm$ 0.0332 & 0.5711 $\pm$ 0.0260 & 0.6340 $\pm$ 0.0106 \\
+BiEdgeGATv2-Link & \textbf{0.7314 $\pm$ 0.0073} & \textbf{0.5991 $\pm$ 0.0064} & 0.6035 $\pm$ 0.0706 & 0.9104 $\pm$ 0.0037 & 0.7283 $\pm$ 0.0056 & \textbf{0.8101 $\pm$ 0.0044} & 0.8845 $\pm$ 0.0014 & 0.6430 $\pm$ 0.0118 & \textbf{0.7725 $\pm$ 0.0073} & \textbf{0.7196 $\pm$ 0.0087} & \textbf{0.5956 $\pm$ 0.0073} & 0.5900 $\pm$ 0.0717 \\
+SiGAT & 0.7218 $\pm$ 0.0059 & 0.5898 $\pm$ 0.0084 & 0.5821 $\pm$ 0.0981 & 0.9136 $\pm$ 0.0012 & 0.7185 $\pm$ 0.0226 & 0.8018 $\pm$ 0.0076 & 0.8852 $\pm$ 0.0032 & 0.6370 $\pm$ 0.0210 & 0.7615 $\pm$ 0.0106 & 0.7105 $\pm$ 0.0074 & 0.5872 $\pm$ 0.0094 & 0.5671 $\pm$ 0.1014 \\
+SDGNN & 0.7129 $\pm$ 0.0110 & 0.5819 $\pm$ 0.0116 & 0.5818 $\pm$ 0.0548 & 0.9147 $\pm$ 0.0049 & 0.7353 $\pm$ 0.0284 & 0.7937 $\pm$ 0.0166 & \textbf{0.8892 $\pm$ 0.0090} & 0.6623 $\pm$ 0.0296 & 0.7514 $\pm$ 0.0216 & 0.6995 $\pm$ 0.0136 & 0.5770 $\pm$ 0.0131 & 0.5665 $\pm$ 0.0575 \\
+SBiFAGAT-Link & 0.7117 $\pm$ 0.0104 & 0.5778 $\pm$ 0.0105 & 0.6212 $\pm$ 0.0684 & 0.9138 $\pm$ 0.0048 & 0.7543 $\pm$ 0.0298 & 0.8059 $\pm$ 0.0135 & 0.8872 $\pm$ 0.0082 & 0.6664 $\pm$ 0.0470 & 0.7676 $\pm$ 0.0162 & 0.6973 $\pm$ 0.0120 & 0.5726 $\pm$ 0.0119 & 0.6079 $\pm$ 0.0698 \\
+CausalTGN-Link & 0.7242 $\pm$ 0.0049 & 0.5944 $\pm$ 0.0057 & \textbf{0.6520 $\pm$ 0.0051} & \textbf{0.9148 $\pm$ 0.0059} & \textbf{0.7607 $\pm$ 0.0387} & 0.7887 $\pm$ 0.0242 & 0.8817 $\pm$ 0.0079 & 0.6423 $\pm$ 0.0298 & 0.7447 $\pm$ 0.0298 & 0.7106 $\pm$ 0.0049 & 0.5879 $\pm$ 0.0045 & \textbf{0.6401 $\pm$ 0.0053} \\
+\midrule
+$p$-value (SBiFAGAT-Link vs. CausalTGN-Link) & 1.04e-01 & 3.65e-02 & 3.40e-01 & 7.47e-01 & 6.11e-01 & 2.84e-01 & 3.84e-01 & 2.72e-01 & 2.50e-01 & 1.19e-01 & 6.26e-02 & 3.33e-01 \\
+Wilcoxon $p$ (SBiFAGAT-Link vs. CausalTGN-Link) & 1.25e-01 & 6.25e-02 & 1.25e-01 & 1.00e+00 & 6.25e-01 & 3.12e-01 & 4.38e-01 & 4.38e-01 & 3.12e-01 & 1.25e-01 & 6.25e-02 & 1.25e-01 \\
+Exact Perm $p$ (SBiFAGAT-Link vs. CausalTGN-Link) & 1.25e-01 & 6.25e-02 & 1.25e-01 & 1.00e+00 & 6.25e-01 & 2.50e-01 & 5.00e-01 & 3.12e-01 & 2.50e-01 & 1.25e-01 & 6.25e-02 & 1.25e-01 \\
+Holm-Bonferroni $p$ (SBiFAGAT-Link vs. CausalTGN-Link) & 1.00e+00 & 4.37e-01 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 6.88e-01 & 1.00e+00 \\
+Holm-Bonf Wilcoxon $p$ (SBiFAGAT-Link vs. CausalTGN-Link) & 1.00e+00 & 7.50e-01 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 7.50e-01 & 1.00e+00 \\
+Holm-Bonf Exact Perm $p$ (SBiFAGAT-Link vs. CausalTGN-Link) & 1.00e+00 & 7.50e-01 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 1.00e+00 & 7.50e-01 & 1.00e+00 \\
+\bottomrule
+\end{tabular}
+}
+\end{table*}
