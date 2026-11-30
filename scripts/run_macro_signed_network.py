@@ -8,8 +8,8 @@ Supports:
   2. Multi-seed Zero-Leakage Chronological Signed Link Prediction GNN benchmark
      comparing UserTextMLP, PriorPairSignPersistence, StandardGCN, StandardGATv2,
      SGCN (Derr et al., ICDM 2018), FAGCN (Bo et al., AAAI 2021), BiEdgeGATv2-Link,
-     SiGAT (Huang et al., ICDM 2019), SDGNN (Huang et al., AAAI 2021), and
-     SBiFAGAT-Link (bidirectional StanceGuidedFAConv).
+     SiGAT (Huang et al., ICDM 2019), SDGNN (Huang et al., AAAI 2021),
+     SBiFAGAT-Link (bidirectional StanceGuidedFAConv), and CausalTGN-Link.
 """
 
 from __future__ import annotations
@@ -572,6 +572,8 @@ def _train_single_seed(
     n_pos = float((train_y > 0.5).sum().item())
     n_neg = float((train_y <= 0.5).sum().item())
     pos_weight_val = min(10.0, max(0.1, n_neg / max(1.0, n_pos))) if n_pos > 0 else 1.0
+    if hasattr(model, "set_pos_weight"):
+        model.set_pos_weight(pos_weight_val)
     criterion = nn.BCEWithLogitsLoss(pos_weight=torch.tensor([pos_weight_val], device=device))
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
@@ -587,13 +589,31 @@ def _train_single_seed(
         if num_train >= 8
         else max(1, batch_size)
     )
+    is_causal_ts = bool(getattr(model, "supports_mp_ts", False) and train_ts is not None)
+    min_past_edges = max(16, num_train // 20)
     for _epoch in range(1, max(1, epochs) + 1):
         model.train()
         perm = torch.randperm(num_train, generator=gen).to(device)
+        if is_causal_ts:
+            assert train_ts is not None
+            _, ts_order = torch.sort(train_ts[perm], stable=True)
+            epoch_order = perm[ts_order]
+        else:
+            epoch_order = perm
         for start in range(0, num_train, eff_batch):
-            b_idx = perm[start : start + eff_batch]
-            batch_keys = torch.unique(train_pair_keys[b_idx])
-            keep_mask = ~torch.isin(train_pair_keys, batch_keys)
+            b_idx = epoch_order[start : start + eff_batch]
+            if is_causal_ts:
+                assert train_ts is not None
+                batch_min_ts = train_ts[b_idx].min()
+                batch_max_ts = train_ts[b_idx].max()
+                keep_mask = train_ts < batch_min_ts
+                if int(keep_mask.sum().item()) < min_past_edges:
+                    batch_keys = torch.unique(train_pair_keys[b_idx])
+                    keep_mask = (~torch.isin(train_pair_keys, batch_keys)) & (train_ts <= batch_max_ts)
+                    keep_mask[b_idx] = False
+            else:
+                batch_keys = torch.unique(train_pair_keys[b_idx])
+                keep_mask = ~torch.isin(train_pair_keys, batch_keys)
             mp_ei = train_pairs[:, keep_mask]
             mp_ea = train_attr[keep_mask]
             mp_ts = (
@@ -671,6 +691,7 @@ def run_signed_link_benchmark(
     mp_graph_mode: str = "coalesced",
     aux_weight: float = 0.2,
     prefer_teacher: bool = True,
+    reference_model: str | None = None,
     device: torch.device | None = None,
 ) -> dict[str, Any]:
     """Run multi-seed chronological signed link prediction benchmark."""
@@ -717,7 +738,16 @@ def run_signed_link_benchmark(
     val_summary = {m: _summarize_seed_metrics(raw_val[m]) for m in models}
     test_summary = {m: _summarize_seed_metrics(raw_test[m]) for m in models}
 
-    ref_model = "SBiFAGAT-Link" if "SBiFAGAT-Link" in models else str(models[-1])
+    if reference_model is not None:
+        if reference_model not in models:
+            raise ValueError(f"reference_model {reference_model!r} must be in models={list(models)}")
+        ref_model = str(reference_model)
+    elif "CausalTGN-Link" in models:
+        ref_model = "CausalTGN-Link"
+    elif "SBiFAGAT-Link" in models:
+        ref_model = "SBiFAGAT-Link"
+    else:
+        ref_model = str(models[-1])
     cmp_model = _select_best_val_comparator(val_summary, reference_model=ref_model)
 
     p_values: dict[str, float] = {}
@@ -780,7 +810,7 @@ def _collect_macro_stats_for_table(paper_dir: Path, latest_stats: Mapping[str, A
 
 
 def run_smoke_test() -> None:
-    """Offline <15s synthetic smoke test verifying macro stats + all 10 signed link models end-to-end."""
+    """Offline <15s synthetic smoke test verifying macro stats + all 11 signed link models end-to-end."""
     from datetime import datetime, timezone
 
     import pyarrow as pa
@@ -942,6 +972,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--dataset-name", type=str, default=None, help="Override canonical dataset tag (e.g. vn or pheme)")
     parser.add_argument("--analysis-only", action="store_true", help="Run sparse CPU network polarization analytics + fig5 only")
     parser.add_argument("--models", type=str, nargs="+", default=None, help="Subset of link prediction models to run")
+    parser.add_argument(
+        "--reference-model",
+        type=str,
+        default=None,
+        help="Reference model for statistical comparison (default: CausalTGN-Link if present, else SBiFAGAT-Link)",
+    )
     parser.add_argument("--seeds", type=int, nargs="+", default=list(OFFICIAL_SEEDS), help="Random seeds")
     parser.add_argument("--epochs", type=int, default=40, help="Max epochs per seed for signed link prediction")
     parser.add_argument("--lr", type=float, default=1e-3, help="Learning rate")
@@ -985,6 +1021,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         num_null_perms=args.num_null_perms,
         num_q_null_perms=args.num_q_null_perms,
         seed=42,
+        prefer_teacher=not args.prefer_student,
     )
     ds_name = str(stats["dataset"])
     macro_json_path = paper_dir / f"results_macro_network_{ds_name}.json"
@@ -1029,6 +1066,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         mp_graph_mode=args.mp_graph_mode,
         aux_weight=args.aux_weight,
         prefer_teacher=not args.prefer_student,
+        reference_model=args.reference_model,
     )
     link_json = paper_dir / f"results_signed_link_{ds_name}.json"
     link_tex = paper_dir / f"tables_signed_link_{ds_name}.tex"

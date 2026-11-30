@@ -669,6 +669,7 @@ class FriedkinJohnsenGNN(nn.Module):
         cascade_feat_dim: int = 8,
         predict_uncertainty: bool = False,
         use_polar_persistence_anchor: bool = True,
+        use_tabular_anchor: bool = False,
     ) -> None:
         super().__init__()
         self.hidden_dim = int(hidden_dim)
@@ -677,6 +678,7 @@ class FriedkinJohnsenGNN(nn.Module):
         self.use_cascade_stats = bool(use_cascade_stats)
         self.cascade_feat_dim = int(cascade_feat_dim)
         self.use_polar_persistence_anchor = bool(use_polar_persistence_anchor)
+        self.use_tabular_anchor = bool(use_tabular_anchor)
 
         self.stem = TwoStreamNodeStem(in_dim=in_dim, hidden_dim=hidden_dim, dropout=dropout)
         self.opinion_init = nn.Linear(hidden_dim, hidden_dim)
@@ -699,6 +701,7 @@ class FriedkinJohnsenGNN(nn.Module):
             predict_uncertainty=bool(predict_uncertainty),
             mask_semantic_stats=False,
             use_polar_persistence_anchor=self.use_polar_persistence_anchor,
+            use_tabular_anchor=self.use_tabular_anchor,
         )
 
     def forward(self, data: Any) -> dict[str, Tensor]:

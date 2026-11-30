@@ -15,6 +15,7 @@ OFFICIAL_SEEDS: tuple[int, ...] = (42, 100, 2024, 777, 999)
 def seed_everything(seed: int) -> None:
     """Fix Python, NumPy, and PyTorch RNG states for reproducible runs."""
     os.environ["PYTHONHASHSEED"] = str(seed)
+    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -24,3 +25,5 @@ def seed_everything(seed: int) -> None:
     if hasattr(torch.backends, "cudnn"):
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
+    if hasattr(torch, "use_deterministic_algorithms"):
+        torch.use_deterministic_algorithms(True, warn_only=True)

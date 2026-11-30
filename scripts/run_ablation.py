@@ -170,6 +170,7 @@ def main() -> None:
             eps=args.eps,
             dropout=args.dropout,
             ablate_stance=True,
+            mask_semantic_stats=True,
             use_cascade_stats=use_stats,
             predict_uncertainty=use_unc,
             use_tier2_prior=use_t2,
@@ -199,6 +200,7 @@ def main() -> None:
             dropout=args.dropout,
             ablate_stance=True,
             ablate_hostility=True,
+            mask_semantic_stats=True,
             use_cascade_stats=use_stats,
             predict_uncertainty=use_unc,
             use_tier2_prior=use_t2,
@@ -311,6 +313,7 @@ def main() -> None:
             dropout=args.dropout,
             use_cascade_stats=use_stats,
             predict_uncertainty=use_unc,
+            use_tabular_anchor=use_anchor,
         ),
     }
     if use_stats:
@@ -325,6 +328,7 @@ def main() -> None:
             predict_uncertainty=use_unc,
             use_tier2_prior=use_t2,
             tier2_prior_dim=TIER2_PRIOR_DIM,
+            use_tabular_anchor=use_anchor,
         )
 
     active_keys = tuple(k for k, _, _ in active_metrics)
@@ -452,6 +456,9 @@ def main() -> None:
                     dropout=args.dropout,
                     use_cascade_stats=use_stats,
                     predict_uncertainty=use_unc,
+                    use_tier2_prior=use_t2,
+                    tier2_prior_dim=TIER2_PRIOR_DIM,
+                    use_tabular_anchor=use_anchor,
                 ),
             },
             DataLoader(k_train, batch_size=args.batch_size, shuffle=True),

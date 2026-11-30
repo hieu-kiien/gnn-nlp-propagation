@@ -92,6 +92,9 @@ class StanceGuidedFAConv(MessagePassing):
         nn.init.xavier_uniform_(self.att[:, :node_att_dim], gain=0.2)
         if self.edge_dim > 0:
             nn.init.xavier_uniform_(self.att[:, node_att_dim:], gain=0.2)
+            if self.gate_mode == "tanh":
+                with torch.no_grad():
+                    self.att[:, node_att_dim].fill_(0.2)
 
         with torch.no_grad():
             self.cos_weight.fill_(0.10)
@@ -282,6 +285,8 @@ class SBiFAGAT(nn.Module):
         self.use_camp_dipole = bool(use_camp_dipole)
         self.use_dual_channel = bool(use_dual_channel)
         self.mask_semantic_stats = bool(mask_semantic_stats)
+        if self.ablate_stance and self.ablate_hostility:
+            self.mask_semantic_stats = True
         self.mask_topology_stats = bool(mask_topology_stats)
         self.use_tier2_prior = bool(use_tier2_prior)
         self.tier2_prior_dim = int(tier2_prior_dim)
@@ -291,6 +296,7 @@ class SBiFAGAT(nn.Module):
             if use_polar_persistence_anchor is None
             else bool(use_polar_persistence_anchor)
         )
+        eff_persist = bool(self.use_polar_persistence_anchor and not self.ablate_stance)
 
         self.input_proj = TwoStreamNodeStem(
             in_dim=in_dim, hidden_dim=hidden_dim, dropout=dropout
@@ -391,7 +397,7 @@ class SBiFAGAT(nn.Module):
             predict_uncertainty=self.predict_uncertainty,
             mask_semantic_stats=self.mask_semantic_stats,
             mask_topology_stats=self.mask_topology_stats,
-            use_polar_persistence_anchor=self.use_polar_persistence_anchor,
+            use_polar_persistence_anchor=eff_persist,
             use_tabular_anchor=self.use_tabular_anchor,
         )
 
@@ -602,7 +608,11 @@ class SBiFAGAT(nn.Module):
         else:
             graph_emb = self.readout_norm(base_emb)
         c_stats = getattr(data, "cascade_stats", None) if self.use_cascade_stats else None
-        early_yp = getattr(data, "early_y_polar", None) if self.use_polar_persistence_anchor else None
+        early_yp = (
+            getattr(data, "early_y_polar", None)
+            if (self.use_polar_persistence_anchor and not self.ablate_stance)
+            else None
+        )
         outputs = self.head(graph_emb, node_emb, cascade_stats=c_stats, early_y_polar=early_yp)
         return outputs, gamma_td_layers, gamma_bu_layers
 

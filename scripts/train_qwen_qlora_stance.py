@@ -32,10 +32,11 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 import numpy as np
+import pyarrow.parquet as pq
 import torch
 import torch.nn.functional as F
 from sklearn.metrics import cohen_kappa_score, f1_score
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import DataLoader, Dataset, Sampler
 from transformers import AutoModelForCausalLM, AutoModelForSequenceClassification
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -78,28 +79,179 @@ def _resolve_backend_amp(backend: str, model_name: str, device: torch.device) ->
     return True, (torch.bfloat16 if has_bf16 else torch.float16)
 
 
-def format_stance_prompt(root: str, parent: str, reply: str, lang: str = "vi") -> str:
+def _resolve_load_in_4bit(model_name: str, load_in_4bit: bool | None) -> bool:
+    """Default to FP16 LoRA (False) for <=4B models and 4-bit QLoRA (True) for larger models."""
+    if load_in_4bit is not None:
+        return bool(load_in_4bit)
+    low = str(model_name or "").lower()
+    if any(tag in low for tag in ("0.5b", "1.5b", "1.7b", "3b", "4b")):
+        return False
+    return True
+
+
+def _format_stance_prompt_body(
+    r: str,
+    p: str,
+    v: str,
+    *,
+    lang: str = "vi",
+    deduplicate_root: bool = True,
+) -> str:
+    omit_root = bool(deduplicate_root and (not r or (bool(p) and r[:100] == p[:100])))
+    lines: list[str] = []
+    if str(lang).lower().startswith("en"):
+        lines.append(
+            "Classify the REPLY stance toward the PARENT post "
+            "(A=Support/Agree, B=Neutral/Query/Comment, C=Oppose/Deny)."
+        )
+        if not omit_root:
+            lines.append(f"Root: {r}")
+        lines.append(f"Parent: {p}")
+        lines.append(f"Reply: {v}")
+        lines.append("Answer (A/B/C):")
+    else:
+        lines.append(
+            "Phân loại lập trường của BÌNH LUẬN đối với BÀI TRẢ LỜI TRỰC TIẾP "
+            "(A=Tán thành/Đồng ý kể cả khi cùng chửi bên thứ 3, B=Trung lập/Hỏi/Không rõ, C=Phản đối/Bác bỏ)."
+        )
+        if not omit_root:
+            lines.append(f"Bài gốc: {r}")
+        lines.append(f"Bài trả lời trực tiếp: {p}")
+        lines.append(f"Bình luận: {v}")
+        lines.append("Trả lời 1 chữ cái (A/B/C):")
+    return "\n".join(lines)
+
+
+def format_stance_prompt(
+    root: str,
+    parent: str,
+    reply: str,
+    lang: str = "vi",
+    *,
+    deduplicate_root: bool = True,
+) -> str:
     """Format compact single-token stance classification prompt ending with `(A/B/C):`."""
     r = normalize_social_text(root or "", lang=lang)[:180]
     p = normalize_social_text(parent or "", lang=lang)[:280]
     v = normalize_social_text(reply or "", lang=lang)[:280]
-    if str(lang).lower().startswith("en"):
-        return (
-            "Classify the REPLY stance toward the PARENT post "
-            "(A=Support/Agree, B=Neutral/Query/Comment, C=Oppose/Deny).\n"
-            f"Root: {r}\n"
-            f"Parent: {p}\n"
-            f"Reply: {v}\n"
-            "Answer (A/B/C):"
+    return _format_stance_prompt_body(r, p, v, lang=lang, deduplicate_root=deduplicate_root)
+
+
+def _apply_chat_template_if_enabled(prompt: str, tokenizer: Any, use_chat_template: bool) -> str:
+    if not use_chat_template or not getattr(tokenizer, "chat_template", None):
+        return prompt
+    messages = [{"role": "user", "content": prompt}]
+    try:
+        rendered = tokenizer.apply_chat_template(
+            messages,
+            tokenize=False,
+            add_generation_prompt=True,
+            enable_thinking=False,
         )
-    return (
-        "Phân loại lập trường của BÌNH LUẬN đối với BÀI TRẢ LỜI TRỰC TIẾP "
-        "(A=Tán thành/Đồng ý kể cả khi cùng chửi bên thứ 3, B=Trung lập/Hỏi/Không rõ, C=Phản đối/Bác bỏ).\n"
-        f"Bài gốc: {r}\n"
-        f"Bài trả lời trực tiếp: {p}\n"
-        f"Bình luận: {v}\n"
-        "Trả lời 1 chữ cái (A/B/C):"
-    )
+    except TypeError:
+        rendered = tokenizer.apply_chat_template(
+            messages,
+            tokenize=False,
+            add_generation_prompt=True,
+        )
+    return str(rendered)
+
+
+def _count_tokens(text: str, tokenizer: Any) -> int:
+    try:
+        return len(tokenizer.encode(text, add_special_tokens=False))
+    except TypeError:
+        return len(tokenizer.encode(text))
+
+
+def _max_fitting_prefix(text: str, max_check_fn: Any) -> str:
+    """Binary-search longest prefix of `text` satisfying `max_check_fn(prefix)`."""
+    if not text or max_check_fn(text):
+        return text
+    if not max_check_fn(""):
+        return ""
+    lo, hi = 0, len(text)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if max_check_fn(text[:mid]):
+            lo = mid
+        else:
+            hi = mid - 1
+    return text[:lo].rstrip()
+
+
+def _build_qwen_prompt_safe(
+    root: str,
+    parent: str,
+    reply: str,
+    *,
+    tokenizer: Any,
+    lang: str,
+    max_length: int,
+    use_chat_template: bool = True,
+    deduplicate_root: bool = True,
+) -> str:
+    """Build Qwen prompt (+ ChatML template) shrinking root->parent->reply so suffix is NEVER truncated."""
+    max_len = max(1, int(max_length))
+    char_cap = max(320, max_len * 6)
+    r_cur = normalize_social_text(root or "", lang=lang)[:char_cap]
+    p_cur = normalize_social_text(parent or "", lang=lang)[:char_cap]
+    v_cur = normalize_social_text(reply or "", lang=lang)[:char_cap]
+
+    def _render(r_t: str, p_t: str, v_t: str) -> str:
+        body = _format_stance_prompt_body(r_t, p_t, v_t, lang=lang, deduplicate_root=deduplicate_root)
+        return _apply_chat_template_if_enabled(body, tokenizer, use_chat_template)
+
+    rendered = _render(r_cur, p_cur, v_cur)
+    if _count_tokens(rendered, tokenizer) <= max_len:
+        return rendered
+
+    overhead = _count_tokens(_render("", "", ""), tokenizer)
+    content_budget = max(0, max_len - overhead)
+    reply_floor = max(1, content_budget // 2) if content_budget > 0 else 0
+
+    # 1. Shrink root first
+    if r_cur and _count_tokens(rendered, tokenizer) > max_len:
+        r_cur = _max_fitting_prefix(
+            r_cur, lambda cand: _count_tokens(_render(cand, p_cur, v_cur), tokenizer) <= max_len
+        )
+        rendered = _render(r_cur, p_cur, v_cur)
+
+    # 2. Shrink parent while protecting >=50% of remaining content budget for reply
+    if p_cur and _count_tokens(rendered, tokenizer) > max_len:
+        v_toks = _count_tokens(v_cur, tokenizer)
+        protected_v = min(v_toks, reply_floor)
+        max_p_toks = max(0, content_budget - protected_v)
+        if _count_tokens(_render(r_cur, "", v_cur), tokenizer) <= max_len:
+            p_cur = _max_fitting_prefix(
+                p_cur, lambda cand: _count_tokens(_render(r_cur, cand, v_cur), tokenizer) <= max_len
+            )
+        elif _count_tokens(p_cur, tokenizer) > max_p_toks:
+            p_cur = _max_fitting_prefix(
+                p_cur, lambda cand: _count_tokens(cand, tokenizer) <= max_p_toks
+            )
+        rendered = _render(r_cur, p_cur, v_cur)
+
+    # 3. Shrink reply only after root & parent budget constraints
+    if v_cur and _count_tokens(rendered, tokenizer) > max_len:
+        v_cur = _max_fitting_prefix(
+            v_cur, lambda cand: _count_tokens(_render(r_cur, p_cur, cand), tokenizer) <= max_len
+        )
+        rendered = _render(r_cur, p_cur, v_cur)
+
+    # 4. Final safety net if BPE boundary slightly exceeded max_len
+    if p_cur and _count_tokens(rendered, tokenizer) > max_len:
+        p_cur = _max_fitting_prefix(
+            p_cur, lambda cand: _count_tokens(_render(r_cur, cand, v_cur), tokenizer) <= max_len
+        )
+        rendered = _render(r_cur, p_cur, v_cur)
+    if v_cur and _count_tokens(rendered, tokenizer) > max_len:
+        v_cur = _max_fitting_prefix(
+            v_cur, lambda cand: _count_tokens(_render(r_cur, p_cur, cand), tokenizer) <= max_len
+        )
+        rendered = _render(r_cur, p_cur, v_cur)
+
+    return rendered
 
 
 def resolve_abc_token_ids(tokenizer: Any) -> list[int]:
@@ -162,14 +314,112 @@ def _extract_single_token_logits(
     attention_mask: torch.Tensor,
     abc_token_ids: Sequence[int],
 ) -> torch.Tensor:
-    """Run one CausalLM forward pass and slice final non-pad token logits over `[A, B, C]`."""
+    """Run CausalLM backbone and slice final non-pad hidden state via 3-row `lm_head` (fallback to `.logits`)."""
+    last_pos = attention_mask.long().sum(dim=1).clamp(min=1) - 1
+    abc_list = [int(x) for x in abc_token_ids]
+
+    base = model.get_base_model() if hasattr(model, "get_base_model") else model
+    backbone = getattr(base, "model", None) or getattr(base, "transformer", None)
+    lm_head = getattr(base, "lm_head", None) or (
+        model.get_output_embeddings() if hasattr(model, "get_output_embeddings") else None
+    )
+    lm_weight = getattr(lm_head, "weight", None)
+    if (
+        backbone is not None
+        and callable(backbone)
+        and lm_head is not None
+        and isinstance(lm_weight, torch.Tensor)
+        and lm_weight.ndim == 2
+        and abc_list
+        and int(lm_weight.shape[0]) > max(abc_list)
+    ):
+        h_out = backbone(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
+        hidden = h_out.last_hidden_state if hasattr(h_out, "last_hidden_state") else h_out[0]
+        batch_idx = torch.arange(hidden.size(0), device=hidden.device)
+        last_h = hidden[batch_idx, last_pos]
+        idx_t = torch.as_tensor(abc_list, dtype=torch.long, device=lm_weight.device)
+        w_sub = lm_weight.index_select(0, idx_t)
+        lm_bias = getattr(lm_head, "bias", None)
+        b_sub = (
+            lm_bias.index_select(0, idx_t).to(device=w_sub.device, dtype=w_sub.dtype)
+            if isinstance(lm_bias, torch.Tensor)
+            else None
+        )
+        return F.linear(last_h.to(device=w_sub.device, dtype=w_sub.dtype), w_sub, b_sub)
+
     out = model(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
     logits = out.logits if hasattr(out, "logits") else out["logits"]
-    last_pos = attention_mask.long().sum(dim=1).clamp(min=1) - 1
     batch_idx = torch.arange(logits.size(0), device=logits.device)
     token_logits = logits[batch_idx, last_pos]
-    idx_t = torch.as_tensor(list(abc_token_ids), dtype=torch.long, device=logits.device)
+    idx_t = torch.as_tensor(abc_list, dtype=torch.long, device=logits.device)
     return token_logits.index_select(dim=-1, index=idx_t)
+
+
+def filter_rumoureval_against_pheme(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    pheme_dir: Path = Path("data/processed/pheme"),
+    exclude_splits: Sequence[str] = ("val", "test"),
+    exclude_all_pheme: bool = False,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Drop RumourEval rows overlapping PHEME nodes (by ID or normalized text) to prevent leakage."""
+    p_dir = Path(pheme_dir)
+    nodes_path = p_dir / "nodes.parquet"
+    if not nodes_path.is_file():
+        raise FileNotFoundError(f"PHEME nodes.parquet not found: {nodes_path}")
+
+    excluded_topics: set[str] = set()
+    if not exclude_all_pheme:
+        splits_path = p_dir / "topic_splits.json"
+        if not splits_path.is_file():
+            raise FileNotFoundError(f"PHEME topic_splits.json not found: {splits_path}")
+        sp = load_topic_splits_json(splits_path)
+        for sp_name in exclude_splits:
+            excluded_topics.update(str(t) for t in sp.get(str(sp_name), []))
+
+    excluded_ids: set[str] = set()
+    excluded_texts: set[str] = set()
+    nodes_tbl = pq.read_table(nodes_path)
+    for row in nodes_tbl.to_pylist():
+        topic_id = str(row.get("topic_id") or "").strip()
+        if not exclude_all_pheme and topic_id not in excluded_topics:
+            continue
+        nid = str(row.get("node_id") or "").strip()
+        if nid:
+            excluded_ids.add(nid)
+            excluded_ids.add(nid.split("_")[-1])
+        norm_txt = normalize_social_text(str(row.get("text") or ""), lang="en").strip()
+        if norm_txt:
+            excluded_texts.add(norm_txt)
+
+    kept: list[dict[str, Any]] = []
+    dropped_by_id = 0
+    dropped_by_text = 0
+    id_fields = ("id", "edge_id", "reply_id", "source_id", "cascade_id", "thread_id")
+    for raw in rows:
+        cand_ids = [str(raw.get(k) or "").strip() for k in id_fields]
+        if any(cid and cid in excluded_ids for cid in cand_ids):
+            dropped_by_id += 1
+            continue
+        norm_reply = normalize_social_text(str(raw.get("reply_text") or ""), lang="en").strip()
+        if norm_reply and norm_reply in excluded_texts:
+            dropped_by_text += 1
+            continue
+        kept.append(dict(raw))
+
+    stats: dict[str, Any] = {
+        "pheme_dir": str(p_dir),
+        "exclude_splits": [str(s) for s in exclude_splits],
+        "exclude_all_pheme": bool(exclude_all_pheme),
+        "excluded_pheme_ids_count": len(excluded_ids),
+        "excluded_pheme_texts_count": len(excluded_texts),
+        "total_input": len(rows),
+        "kept": len(kept),
+        "dropped": len(rows) - len(kept),
+        "dropped_by_id": dropped_by_id,
+        "dropped_by_text": dropped_by_text,
+    }
+    return kept, stats
 
 
 def verify_zero_leakage_rows(
@@ -268,6 +518,48 @@ class _StancePairDataset(Dataset):
         return self.rows[idx]
 
 
+class _LengthBucketBatchSampler(Sampler[list[int]]):
+    """Bucket indices by approximate length to minimize padding, shuffling buckets per epoch."""
+
+    def __init__(
+        self,
+        lengths: Sequence[int],
+        batch_size: int,
+        *,
+        seed: int = 42,
+        mega_batch_mult: int = 20,
+    ) -> None:
+        self.lengths = [int(x) for x in lengths]
+        self.batch_size = max(1, int(batch_size))
+        self.seed = int(seed)
+        self.mega_batch_mult = max(1, int(mega_batch_mult))
+        self.epoch = 0
+
+    def set_epoch(self, epoch: int) -> None:
+        self.epoch = int(epoch)
+
+    def __len__(self) -> int:
+        return math.ceil(len(self.lengths) / self.batch_size) if self.lengths else 0
+
+    def __iter__(self):
+        n = len(self.lengths)
+        if n == 0:
+            return
+        rng = random.Random(self.seed + self.epoch)
+        indices = list(range(n))
+        rng.shuffle(indices)
+        mega_size = self.batch_size * self.mega_batch_mult
+        batches: list[list[int]] = []
+        for start in range(0, n, mega_size):
+            mega = indices[start : start + mega_size]
+            mega.sort(key=lambda idx: self.lengths[idx])
+            for b_start in range(0, len(mega), self.batch_size):
+                batches.append(mega[b_start : b_start + self.batch_size])
+        rng.shuffle(batches)
+        for batch_indices in batches:
+            yield batch_indices
+
+
 def _prepare_tokenizer_for_qwen(tok: Any) -> None:
     tok.padding_side = "right"
     if getattr(tok, "pad_token_id", None) is None and getattr(tok, "eos_token", None) is not None:
@@ -281,15 +573,22 @@ def _encode_batch_for_backend(
     backend: str,
     lang: str,
     max_length: int,
+    use_chat_template: bool = True,
+    deduplicate_root: bool = True,
 ) -> dict[str, torch.Tensor]:
+    max_len = max(1, int(max_length))
     if backend == "qwen_qlora":
         _prepare_tokenizer_for_qwen(tokenizer)
         prompts = [
-            format_stance_prompt(
+            _build_qwen_prompt_safe(
                 str(r.get("root_text") or ""),
                 str(r.get("parent_text") or ""),
                 str(r.get("reply_text") or ""),
+                tokenizer=tokenizer,
                 lang=lang,
+                max_length=max_len,
+                use_chat_template=use_chat_template,
+                deduplicate_root=deduplicate_root,
             )
             for r in rows
         ]
@@ -297,27 +596,46 @@ def _encode_batch_for_backend(
             prompts,
             padding=True,
             truncation=True,
-            max_length=int(max_length),
+            max_length=max_len,
             return_tensors="pt",
         )
         return {k: v for k, v in enc.items() if isinstance(v, torch.Tensor)}
 
-    contexts = [
-        "[ROOT] "
-        + normalize_social_text(str(r.get("root_text") or ""), lang=lang)[:180]
-        + " [PARENT] "
-        + normalize_social_text(str(r.get("parent_text") or ""), lang=lang)[:280]
-        for r in rows
-    ]
-    replies = [normalize_social_text(str(r.get("reply_text") or ""), lang=lang)[:280] for r in rows]
-    enc = tokenizer(
-        contexts,
-        replies,
-        padding=True,
-        truncation=True,
-        max_length=int(max_length),
-        return_tensors="pt",
-    )
+    contexts: list[str] = []
+    replies: list[str] = []
+    reply_max_toks = max(16, max_len - 16) if max_len > 24 else max(1, max_len // 2)
+    for r in rows:
+        r_txt = normalize_social_text(str(r.get("root_text") or ""), lang=lang)[:240]
+        p_txt = normalize_social_text(str(r.get("parent_text") or ""), lang=lang)[:320]
+        v_txt = normalize_social_text(str(r.get("reply_text") or ""), lang=lang)[: max_len * 4]
+        if hasattr(tokenizer, "encode") and _count_tokens(v_txt, tokenizer) > reply_max_toks:
+            v_txt = _max_fitting_prefix(
+                v_txt, lambda cand: _count_tokens(cand, tokenizer) <= reply_max_toks
+            )
+        omit_root = bool(deduplicate_root and (not r_txt or (bool(p_txt) and r_txt[:100] == p_txt[:100])))
+        if omit_root:
+            contexts.append(f"[PARENT] {p_txt}")
+        else:
+            contexts.append(f"[ROOT] {r_txt} [PARENT] {p_txt}")
+        replies.append(v_txt)
+    try:
+        enc = tokenizer(
+            contexts,
+            replies,
+            padding=True,
+            truncation="only_first",
+            max_length=max_len,
+            return_tensors="pt",
+        )
+    except (TypeError, ValueError):
+        enc = tokenizer(
+            contexts,
+            replies,
+            padding=True,
+            truncation=True,
+            max_length=max_len,
+            return_tensors="pt",
+        )
     return {k: v for k, v in enc.items() if isinstance(v, torch.Tensor)}
 
 
@@ -327,16 +645,23 @@ def _build_training_model_and_tok(
     model_name: str,
     device: torch.device,
     compute_dtype: torch.dtype,
-    lora_r: int = 16,
-    lora_alpha: int = 32,
+    load_in_4bit: bool | None = None,
+    lora_r: int = 8,
+    lora_alpha: int = 16,
     lora_dropout: float = 0.05,
+    lora_target_modules: Sequence[str] | None = None,
 ) -> tuple[Any, Any, list[int] | None, list[int]]:
     tok = load_tokenizer_safe(model_name)
     if backend == "qwen_qlora":
         _prepare_tokenizer_for_qwen(tok)
         abc_ids = resolve_abc_token_ids(tok)
-        model_kwargs: dict[str, Any] = {}
-        if device.type == "cuda" and torch.cuda.is_available():
+        resolved_4bit = _resolve_load_in_4bit(model_name, load_in_4bit)
+        targets = (
+            [str(m).strip() for m in lora_target_modules if str(m).strip()]
+            if lora_target_modules
+            else ["q_proj", "k_proj", "v_proj", "o_proj"]
+        )
+        if device.type == "cuda" and torch.cuda.is_available() and resolved_4bit:
             from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
             from transformers import BitsAndBytesConfig
 
@@ -346,10 +671,12 @@ def _build_training_model_and_tok(
                 bnb_4bit_use_double_quant=True,
                 bnb_4bit_compute_dtype=compute_dtype,
             )
-            model_kwargs["quantization_config"] = bnb_cfg
-            model_kwargs["device_map"] = {"": int(device.index or 0)}
-            model_kwargs["torch_dtype"] = compute_dtype
-            base_model = AutoModelForCausalLM.from_pretrained(model_name, **model_kwargs)
+            base_model = AutoModelForCausalLM.from_pretrained(
+                model_name,
+                quantization_config=bnb_cfg,
+                device_map={"": int(device.index or 0)},
+                torch_dtype=compute_dtype,
+            )
             base_model.config.use_cache = False
             base_model = prepare_model_for_kbit_training(base_model, use_gradient_checkpointing=True)
             lora_cfg = LoraConfig(
@@ -357,10 +684,28 @@ def _build_training_model_and_tok(
                 lora_alpha=int(lora_alpha),
                 lora_dropout=float(lora_dropout),
                 bias="none",
-                target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+                target_modules=targets,
                 task_type="CAUSAL_LM",
             )
             model = get_peft_model(base_model, lora_cfg)
+        elif device.type == "cuda" and torch.cuda.is_available():
+            from peft import LoraConfig, get_peft_model
+
+            base_model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=compute_dtype)
+            base_model.config.use_cache = False
+            if hasattr(base_model, "gradient_checkpointing_enable"):
+                base_model.gradient_checkpointing_enable()
+            if hasattr(base_model, "enable_input_require_grads"):
+                base_model.enable_input_require_grads()
+            lora_cfg = LoraConfig(
+                r=int(lora_r),
+                lora_alpha=int(lora_alpha),
+                lora_dropout=float(lora_dropout),
+                bias="none",
+                target_modules=targets,
+                task_type="CAUSAL_LM",
+            )
+            model = get_peft_model(base_model, lora_cfg).to(device)
         else:
             from peft import LoraConfig, get_peft_model
 
@@ -371,7 +716,7 @@ def _build_training_model_and_tok(
                 lora_alpha=int(lora_alpha),
                 lora_dropout=float(lora_dropout),
                 bias="none",
-                target_modules=["q_proj", "k_proj", "v_proj", "o_proj"],
+                target_modules=targets,
                 task_type="CAUSAL_LM",
             )
             model = get_peft_model(base_model, lora_cfg).to(device)
@@ -392,8 +737,8 @@ def _calibrate_neutral_bias(val_logits: torch.Tensor, val_trues: Sequence[int]) 
         return 0.0, (0.0, 0.0)
     best_bias = 0.0
     best_score = (-2.0, -2.0)
-    for step_idx in range(26):
-        cand_bias = round(-1.5 + 0.1 * step_idx, 2)
+    for step_idx in range(51):
+        cand_bias = round(-2.0 + 0.1 * step_idx, 2)
         adj = val_logits.clone()
         adj[:, 1] = adj[:, 1] + cand_bias
         preds = adj.argmax(dim=-1).tolist()
@@ -415,6 +760,9 @@ def train_stance_v2_model(
     train_json: Path | None = Path("data/interim/vn_v2_frontier_teacher_train_6k.json"),
     extra_train_json: Path | None = None,
     rumoureval_dir: Path = Path("data/raw/rumoureval2019"),
+    pheme_dir: Path = Path("data/processed/pheme"),
+    exclude_all_pheme: bool = False,
+    pheme_depth1_only: bool = False,
     splits_json: Path | None = None,
     forbidden_audit_csvs: Sequence[Path] = (
         Path("data/interim/human_audit_vi_120.csv"),
@@ -429,26 +777,83 @@ def train_stance_v2_model(
     max_length: int = 320,
     temperature: float = 1.0,
     seed: int = 42,
+    load_in_4bit: bool | None = None,
+    lora_r: int = 8,
+    lora_alpha: int = 16,
+    lora_target_modules: Sequence[str] | None = None,
+    use_class_weights: bool | None = None,
+    use_chat_template: bool = True,
+    deduplicate_root: bool = True,
+    eval_every_half_epoch: bool = True,
 ) -> dict[str, Any]:
-    """Train Single-Token QLoRA or Large Encoder stance model with strict zero-leakage checks."""
+    """Train Single-Token QLoRA/FP16-LoRA or Large Encoder stance model with strict zero-leakage checks."""
     seed_everything(seed)
     resolved_model = model_name or (
         QWEN25_7B_MODEL_NAME if backend == "qwen_qlora" else DEBERTA_V3_LARGE_MNLI_NAME
     )
+    resolved_4bit = _resolve_load_in_4bit(resolved_model, load_in_4bit)
+    resolved_targets = (
+        [str(m).strip() for m in lora_target_modules if str(m).strip()]
+        if lora_target_modules
+        else ["q_proj", "k_proj", "v_proj", "o_proj"]
+    )
+    resolved_class_weights = (
+        bool(use_class_weights)
+        if use_class_weights is not None
+        else bool(str(lang).lower().startswith("en"))
+    )
 
+    pheme_filter_meta: dict[str, Any] | None = None
     extra_rows: list[dict[str, Any]] = []
     if str(lang).lower().startswith("en"):
         extracted = download_and_extract_rumoureval(rumoureval_dir, split="train")
-        re_train = [_normalize_row_record(r) for r in load_rumoureval_sdqc_pairs(extracted, split="train")]
-        re_dev = [_normalize_row_record(r) for r in load_rumoureval_sdqc_pairs(extracted, split="dev")]
+        raw_re_train = load_rumoureval_sdqc_pairs(extracted, split="train")
+        raw_re_dev = load_rumoureval_sdqc_pairs(extracted, split="dev")
+        p_dir = Path(pheme_dir)
+        if (p_dir / "nodes.parquet").is_file():
+            raw_re_train, train_flt = filter_rumoureval_against_pheme(
+                raw_re_train,
+                pheme_dir=p_dir,
+                exclude_splits=("val", "test"),
+                exclude_all_pheme=exclude_all_pheme,
+            )
+            raw_re_dev, dev_flt = filter_rumoureval_against_pheme(
+                raw_re_dev,
+                pheme_dir=p_dir,
+                exclude_splits=("val", "test"),
+                exclude_all_pheme=exclude_all_pheme,
+            )
+            pheme_filter_meta = {
+                "enabled": True,
+                "pheme_dir": str(p_dir),
+                "exclude_all_pheme": bool(exclude_all_pheme),
+                "train": train_flt,
+                "dev": dev_flt,
+            }
+        else:
+            pheme_filter_meta = {
+                "enabled": False,
+                "reason": "pheme_nodes_parquet_missing",
+                "pheme_dir": str(p_dir),
+            }
+        re_train = [_normalize_row_record(r) for r in raw_re_train]
+        re_dev = [_normalize_row_record(r) for r in raw_re_dev]
         if extra_train_json is not None and Path(extra_train_json).is_file():
             raw_extra = json.loads(Path(extra_train_json).read_text(encoding="utf-8"))
             extra_rows = [_normalize_row_record(r) for r in raw_extra]
             verify_zero_leakage_rows(
                 extra_rows,
-                splits_json=splits_json or Path("data/processed/pheme/topic_splits.json"),
+                splits_json=splits_json or (p_dir / "topic_splits.json"),
                 forbidden_audit_csvs=(),
             )
+            if pheme_depth1_only:
+                filtered_extra: list[dict[str, Any]] = []
+                for r in extra_rows:
+                    rn = normalize_social_text(str(r.get("root_text") or ""), lang="en").strip()
+                    pn = normalize_social_text(str(r.get("parent_text") or ""), lang="en").strip()
+                    if not rn or rn == pn or pn.startswith(rn):
+                        filtered_extra.append(r)
+                extra_rows = filtered_extra
         inner_train = re_train + extra_rows
         inner_val = re_dev
     else:
@@ -471,6 +876,9 @@ def train_stance_v2_model(
         inner_train = [r for r in all_rows if r["cascade_id"] not in val_cids]
         inner_val = [r for r in all_rows if r["cascade_id"] in val_cids]
 
+    if not inner_train:
+        raise ValueError("No training rows remain after filtering.")
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     use_amp, amp_dtype = _resolve_backend_amp(backend, resolved_model, device)
     model, tok, abc_ids, label_remap = _build_training_model_and_tok(
@@ -478,21 +886,42 @@ def train_stance_v2_model(
         model_name=resolved_model,
         device=device,
         compute_dtype=amp_dtype if use_amp else torch.float16,
+        load_in_4bit=resolved_4bit,
+        lora_r=lora_r,
+        lora_alpha=lora_alpha,
+        lora_target_modules=resolved_targets,
     )
 
     def _collate(batch: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         enc = _encode_batch_for_backend(
-            batch, tokenizer=tok, backend=backend, lang=lang, max_length=max_length
+            batch,
+            tokenizer=tok,
+            backend=backend,
+            lang=lang,
+            max_length=max_length,
+            use_chat_template=use_chat_template,
+            deduplicate_root=deduplicate_root,
         )
         t_probs = torch.tensor([b["stance_probs"] for b in batch], dtype=torch.float32)
         t_lbl = torch.tensor([int(b["stance_idx"]) for b in batch], dtype=torch.long)
         return {**enc, "t_probs": t_probs, "t_lbl": t_lbl}
 
-    train_loader = DataLoader(_StancePairDataset(inner_train), batch_size=max(1, int(batch_size)), shuffle=True, collate_fn=_collate)
+    train_lengths = [
+        len(str(r.get("parent_text") or ""))
+        + len(str(r.get("reply_text") or ""))
+        + (0 if (deduplicate_root and str(r.get("root_text") or "")[:100] == str(r.get("parent_text") or "")[:100]) else len(str(r.get("root_text") or "")))
+        for r in inner_train
+    ]
+    train_sampler = _LengthBucketBatchSampler(
+        train_lengths, batch_size=max(1, int(batch_size)), seed=seed
+    )
+    train_loader = DataLoader(_StancePairDataset(inner_train), batch_sampler=train_sampler, collate_fn=_collate)
     val_loader = DataLoader(_StancePairDataset(inner_val), batch_size=max(1, int(batch_size) * 2), shuffle=False, collate_fn=_collate)
 
-    w_ce = _compute_sqrt_class_weights([int(r["stance_idx"]) for r in inner_train])
-    w_ce_t = torch.tensor(w_ce, dtype=torch.float32, device=device)
+    w_ce_t: torch.Tensor | None = None
+    if resolved_class_weights:
+        w_ce = _compute_sqrt_class_weights([int(r["stance_idx"]) for r in inner_train])
+        w_ce_t = torch.tensor(w_ce, dtype=torch.float32, device=device)
 
     accum = max(1, int(grad_accum_steps))
     n_epochs = max(1, int(epochs))
@@ -522,13 +951,51 @@ def train_stance_v2_model(
     remap_t = torch.tensor(label_remap, dtype=torch.long, device=device)
     t_start = time.perf_counter()
 
+    def _run_validation(epoch_tag: float, train_loss_avg: float) -> None:
+        nonlocal best_score, best_val_logits, best_val_trues
+        model.eval()
+        val_logits_list: list[torch.Tensor] = []
+        val_trues: list[int] = []
+        val_preds: list[int] = []
+        with torch.inference_mode():
+            for batch in val_loader:
+                inp = {k: v.to(device) for k, v in batch.items() if k in {"input_ids", "attention_mask", "token_type_ids"}}
+                with _cuda_autocast(enabled=use_amp, dtype=amp_dtype):
+                    if backend == "qwen_qlora":
+                        assert abc_ids is not None
+                        logits = _extract_single_token_logits(model, inp["input_ids"], inp["attention_mask"], abc_ids).float()
+                    else:
+                        logits = model(**inp).logits.float().index_select(dim=-1, index=remap_t)
+                val_logits_list.append(logits.cpu())
+                val_preds.extend(logits.argmax(dim=-1).cpu().tolist())
+                val_trues.extend(batch["t_lbl"].tolist())
+
+        val_logits_cat = torch.cat(val_logits_list, dim=0) if val_logits_list else torch.empty((0, 3))
+        vk = float(cohen_kappa_score(val_trues, val_preds, labels=[0, 1, 2])) if val_trues else 0.0
+        if math.isnan(vk):
+            vk = 0.0
+        vf1 = float(f1_score(val_trues, val_preds, labels=[0, 1, 2], average="macro", zero_division=0)) if val_trues else 0.0
+        stat = {"epoch": float(epoch_tag), "train_loss": float(train_loss_avg), "val_kappa": vk, "val_macro_f1": vf1}
+        history.append(stat)
+        print(f"  [epoch {epoch_tag:.1f}/{n_epochs}] train_loss={stat['train_loss']:.4f} val_kappa={vk:.4f} val_macro_f1={vf1:.4f}", flush=True)
+
+        if (vk, vf1) >= best_score:
+            best_score = (vk, vf1)
+            best_val_logits = val_logits_cat
+            best_val_trues = val_trues
+            model.save_pretrained(out_path)
+            if hasattr(tok, "save_pretrained"):
+                tok.save_pretrained(out_path)
+
     for epoch in range(1, n_epochs + 1):
+        train_sampler.set_epoch(epoch)
         model.train()
         total_loss = 0.0
         seen_samples = 0
         opt_step = 0
         optimizer.zero_grad(set_to_none=True)
         n_batches = len(train_loader)
+        half_batch = n_batches // 2
         for batch_idx, batch in enumerate(train_loader, start=1):
             inp = {k: v.to(device) for k, v in batch.items() if k in {"input_ids", "attention_mask", "token_type_ids"}}
             t_probs = batch["t_probs"].to(device).clamp(1e-6, 1.0)
@@ -568,47 +1035,25 @@ def train_stance_v2_model(
                         f"elapsed={time.perf_counter() - t_start:.1f}s",
                         flush=True,
                     )
+            if eval_every_half_epoch and n_batches >= 2 and batch_idx == half_batch:
+                _run_validation(float(epoch) - 0.5, total_loss / float(max(1, seen_samples)))
+                model.train()
 
-        model.eval()
-        val_logits_list: list[torch.Tensor] = []
-        val_trues: list[int] = []
-        val_preds: list[int] = []
-        with torch.inference_mode():
-            for batch in val_loader:
-                inp = {k: v.to(device) for k, v in batch.items() if k in {"input_ids", "attention_mask", "token_type_ids"}}
-                with _cuda_autocast(enabled=use_amp, dtype=amp_dtype):
-                    if backend == "qwen_qlora":
-                        assert abc_ids is not None
-                        logits = _extract_single_token_logits(model, inp["input_ids"], inp["attention_mask"], abc_ids).float()
-                    else:
-                        logits = model(**inp).logits.float().index_select(dim=-1, index=remap_t)
-                val_logits_list.append(logits.cpu())
-                val_preds.extend(logits.argmax(dim=-1).cpu().tolist())
-                val_trues.extend(batch["t_lbl"].tolist())
-
-        val_logits_cat = torch.cat(val_logits_list, dim=0) if val_logits_list else torch.empty((0, 3))
-        vk = float(cohen_kappa_score(val_trues, val_preds, labels=[0, 1, 2])) if val_trues else 0.0
-        if math.isnan(vk):
-            vk = 0.0
-        vf1 = float(f1_score(val_trues, val_preds, labels=[0, 1, 2], average="macro", zero_division=0)) if val_trues else 0.0
-        stat = {"epoch": float(epoch), "train_loss": total_loss / float(max(1, len(inner_train))), "val_kappa": vk, "val_macro_f1": vf1}
-        history.append(stat)
-        print(f"  [epoch {epoch}/{n_epochs}] train_loss={stat['train_loss']:.4f} val_kappa={vk:.4f} val_macro_f1={vf1:.4f}", flush=True)
-
-        if (vk, vf1) >= best_score:
-            best_score = (vk, vf1)
-            best_val_logits = val_logits_cat
-            best_val_trues = val_trues
-            model.save_pretrained(out_path)
-            if hasattr(tok, "save_pretrained"):
-                tok.save_pretrained(out_path)
+        _run_validation(float(epoch), total_loss / float(max(1, len(inner_train))))
 
     best_bias, best_cal = _calibrate_neutral_bias(best_val_logits, best_val_trues)
-    meta = {
+    meta: dict[str, Any] = {
         "backend": backend,
         "base_model": resolved_model,
         "lang": lang,
         "max_length": int(max_length),
+        "load_in_4bit": bool(resolved_4bit),
+        "use_chat_template": bool(use_chat_template),
+        "deduplicate_root": bool(deduplicate_root),
+        "use_class_weights": bool(resolved_class_weights),
+        "lora_r": int(lora_r),
+        "lora_alpha": int(lora_alpha),
+        "lora_target_modules": resolved_targets,
         "neutral_logit_bias": float(best_bias),
         "abc_token_ids": abc_ids,
         "label_remap": label_remap,
@@ -621,6 +1066,8 @@ def train_stance_v2_model(
         "elapsed_sec": round(time.perf_counter() - t_start, 2),
         "history": history,
     }
+    if pheme_filter_meta is not None:
+        meta["pheme_leakage_filter"] = pheme_filter_meta
     (out_path / META_FILENAME).write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
 
     del model
@@ -650,6 +1097,13 @@ class StanceV2Adapter:
         self.max_length = int(max_length or self.meta.get("max_length") or 256)
         self.default_batch_size = int(batch_size)
         self.neutral_logit_bias = float(self.meta.get("neutral_logit_bias") or 0.0)
+        self.use_chat_template = bool(self.meta.get("use_chat_template", True))
+        self.deduplicate_root = bool(self.meta.get("deduplicate_root", True))
+        self.load_in_4bit = (
+            bool(self.meta["load_in_4bit"])
+            if "load_in_4bit" in self.meta
+            else _resolve_load_in_4bit(self.base_model, None)
+        )
         self.include_root = True
         self.device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.use_amp, self.amp_dtype = _resolve_backend_amp(self.backend, self.base_model, self.device)
@@ -662,7 +1116,7 @@ class StanceV2Adapter:
 
             peft_cfg = PeftConfig.from_pretrained(self.ckpt_dir)
             base_name = self.base_model or str(peft_cfg.base_model_name_or_path)
-            if self.device.type == "cuda" and torch.cuda.is_available():
+            if self.device.type == "cuda" and torch.cuda.is_available() and self.load_in_4bit:
                 from transformers import BitsAndBytesConfig
 
                 bnb_cfg = BitsAndBytesConfig(
@@ -678,9 +1132,17 @@ class StanceV2Adapter:
                     torch_dtype=self.amp_dtype,
                 )
                 self.model = PeftModel.from_pretrained(base, self.ckpt_dir)
+            elif self.device.type == "cuda" and torch.cuda.is_available():
+                base = AutoModelForCausalLM.from_pretrained(base_name, torch_dtype=self.amp_dtype)
+                peft_model = PeftModel.from_pretrained(base, self.ckpt_dir)
+                self.model = peft_model.merge_and_unload().to(self.device)
             else:
                 base = AutoModelForCausalLM.from_pretrained(base_name)
-                self.model = PeftModel.from_pretrained(base, self.ckpt_dir).to(self.device)
+                peft_model = PeftModel.from_pretrained(base, self.ckpt_dir)
+                if hasattr(peft_model, "merge_and_unload"):
+                    self.model = peft_model.merge_and_unload().to(self.device)
+                else:
+                    self.model = peft_model.to(self.device)
             self.label_remap = [0, 1, 2]
         else:
             self.abc_ids = None
@@ -729,7 +1191,13 @@ class StanceV2Adapter:
             chunk = items[start : start + bs]
             rows = [{"root_text": it[1], "parent_text": it[2], "reply_text": it[3]} for it in chunk]
             enc = _encode_batch_for_backend(
-                rows, tokenizer=self.tok, backend=self.backend, lang=eff_lang, max_length=self.max_length
+                rows,
+                tokenizer=self.tok,
+                backend=self.backend,
+                lang=eff_lang,
+                max_length=self.max_length,
+                use_chat_template=self.use_chat_template,
+                deduplicate_root=self.deduplicate_root,
             )
             inp = {k: v.to(self.device) for k, v in enc.items()}
             with _cuda_autocast(enabled=self.use_amp, dtype=self.amp_dtype):
@@ -901,7 +1369,35 @@ def score_corpus_shard(
         ):
             done_map[str(eid)] = (int(idx), float(sv), [float(x) for x in sp], str(lbl))
 
-    todo = [item for item in my_rows if item[1] not in done_map]
+    eligible_mask = base_feats.get("eligible_edge_mask")
+    teacher_edge_stance = base_feats.get("teacher_edge_stance")
+    use_mask = (
+        isinstance(eligible_mask, torch.Tensor)
+        and eligible_mask.ndim == 1
+        and int(eligible_mask.shape[0]) == len(edge_rows)
+    )
+    use_teacher_subset = (
+        not use_mask
+        and isinstance(teacher_edge_stance, Mapping)
+        and len(teacher_edge_stance) < len(edge_rows)
+    )
+
+    todo: list[tuple[int, str, dict[str, Any]]] = []
+    skipped_ineligible = 0
+    for idx, eid, row in my_rows:
+        if eid in done_map:
+            continue
+        is_eligible = True
+        if use_mask:
+            is_eligible = bool(eligible_mask[idx].item())
+        elif use_teacher_subset:
+            is_eligible = eid in teacher_edge_stance
+        if not is_eligible:
+            done_map[eid] = (idx, 0.0, [0.0, 1.0, 0.0], "neutral")
+            skipped_ineligible += 1
+        else:
+            todo.append((idx, eid, row))
+
     adapter = StanceV2Adapter(ckpt_dir, batch_size=batch_size, max_length=max_length) if todo else None
 
     shard_out.parent.mkdir(parents=True, exist_ok=True)
@@ -925,7 +1421,7 @@ def score_corpus_shard(
             scored_now = min(len(todo), start + len(sub))
             print(
                 f"  [shard {shard_rank}/{num_shards}] scored {len(done_map)}/{len(my_rows)} edges "
-                f"({float(scored_now) / elapsed_now:.1f} e/s, elapsed={elapsed_now:.1f}s)",
+                f"({float(scored_now) / elapsed_now:.1f} e/s, skipped_ineligible={skipped_ineligible}, elapsed={elapsed_now:.1f}s)",
                 flush=True,
             )
         del adapter
@@ -940,6 +1436,7 @@ def score_corpus_shard(
         "num_shards": int(num_shards),
         "total_shard_edges": len(my_rows),
         "newly_scored": len(todo),
+        "skipped_ineligible_edges": int(skipped_ineligible),
         "elapsed_sec": round(time.perf_counter() - t0, 2),
         "shard_out": str(shard_out),
     }
@@ -969,6 +1466,7 @@ def merge_scored_shards_to_feature_bank(
     dst_dir: Path,
     shard_glob: str,
     ckpt_dir: Path | None = None,
+    overwrite_teacher: bool = False,
 ) -> dict[str, Any]:
     """Merge scored shards into `--dst-dir/nlp_features.pt`, preserving existing `h_uv`."""
     import shutil
@@ -1034,6 +1532,9 @@ def merge_scored_shards_to_feature_bank(
             root_by_cid[cid] = str(r["node_id"])
     node_root_stance = _compute_bfs_root_stance(edge_rows, root_by_cid, edge_stance)
 
+    has_existing_teacher = ("teacher_edge_attr" in base_feats) or ("teacher_edge_stance" in base_feats)
+    write_new_teacher = bool(overwrite_teacher) or (not has_existing_teacher)
+
     payload: dict[str, Any] = {
         "dataset": f"{base_feats.get('dataset', src_path.name)}_v2",
         "lang": str(base_feats.get("lang") or "vi"),
@@ -1045,24 +1546,63 @@ def merge_scored_shards_to_feature_bank(
         "node_embeddings": base_feats["node_embeddings"],
         "node_id_to_idx": dict(base_feats["node_id_to_idx"]),
         "edge_attr": new_edge_attr,
-        "teacher_edge_attr": new_edge_attr.clone(),
         "edge_id_to_idx": edge_id_to_idx,
         "edge_stance": edge_stance,
-        "teacher_edge_stance": dict(edge_stance),
         "edge_hostility": edge_hostility,
-        "teacher_edge_hostility": dict(edge_hostility),
         "edge_oppose_flag": edge_oppose_flag,
-        "teacher_edge_oppose_flag": dict(edge_oppose_flag),
         "edge_pred_label": edge_pred_label,
-        "teacher_edge_pred_label": dict(edge_pred_label),
         "node_root_stance": node_root_stance,
-        "teacher_node_root_stance": dict(node_root_stance),
         "label_provenance": {
             "edge_source": "cloud_v2_stance_preserved_hostility",
             "stance_ckpt_dir": str(ckpt_dir) if ckpt_dir else "sharded",
             "hostility_preserved_from": str(src_path),
+            "teacher_overwritten": bool(overwrite_teacher),
         },
     }
+    if write_new_teacher:
+        base_t_stance = base_feats.get("teacher_edge_stance")
+        if isinstance(base_t_stance, dict) and 0 < len(base_t_stance) < num_edges:
+            eligible_t_eids = set(str(k) for k in base_t_stance.keys())
+            t_edge_attr = new_edge_attr.clone()
+            for eid_k, idx_k in edge_id_to_idx.items():
+                if eid_k not in eligible_t_eids:
+                    t_edge_attr[idx_k] = 0.0
+            base_t_roots = base_feats.get("teacher_node_root_stance")
+            eligible_t_targets = (
+                set(str(k) for k in base_t_roots.keys())
+                if isinstance(base_t_roots, dict) and base_t_roots
+                else None
+            )
+            payload["teacher_edge_attr"] = t_edge_attr
+            payload["teacher_edge_stance"] = {k: v for k, v in edge_stance.items() if k in eligible_t_eids}
+            payload["teacher_edge_hostility"] = {k: v for k, v in edge_hostility.items() if k in eligible_t_eids}
+            payload["teacher_edge_oppose_flag"] = {k: v for k, v in edge_oppose_flag.items() if k in eligible_t_eids}
+            payload["teacher_edge_pred_label"] = {k: v for k, v in edge_pred_label.items() if k in eligible_t_eids}
+            payload["teacher_node_root_stance"] = (
+                {k: v for k, v in node_root_stance.items() if k in eligible_t_targets}
+                if eligible_t_targets is not None
+                else dict(node_root_stance)
+            )
+        else:
+            payload["teacher_edge_attr"] = new_edge_attr.clone()
+            payload["teacher_edge_stance"] = dict(edge_stance)
+            payload["teacher_edge_hostility"] = dict(edge_hostility)
+            payload["teacher_edge_oppose_flag"] = dict(edge_oppose_flag)
+            payload["teacher_edge_pred_label"] = dict(edge_pred_label)
+            payload["teacher_node_root_stance"] = dict(node_root_stance)
+    else:
+        for t_key in (
+            "teacher_edge_attr",
+            "teacher_edge_stance",
+            "teacher_edge_hostility",
+            "teacher_edge_oppose_flag",
+            "teacher_edge_pred_label",
+            "teacher_node_root_stance",
+        ):
+            if t_key in base_feats:
+                val = base_feats[t_key]
+                payload[t_key] = val.clone() if isinstance(val, torch.Tensor) else dict(val)
+
     for opt_key in ("node_embedding_valid_mask", "eligible_edge_mask", "node_features_770", "eligible_cascade_ids"):
         if opt_key in base_feats:
             payload[opt_key] = base_feats[opt_key]
@@ -1083,6 +1623,7 @@ def merge_scored_shards_to_feature_bank(
         "num_edges": num_edges,
         "num_shards_merged": len(shard_files),
         "stance_counts": stance_counts,
+        "teacher_overwritten": bool(overwrite_teacher),
         "mean_hostility_preserved": float(base_edge_attr[:, 1].mean().item()) if num_edges else 0.0,
         "mean_abs_stance": float(np.abs(s_arr).mean()) if num_edges else 0.0,
     }
@@ -1103,6 +1644,9 @@ def main() -> None:
     parser.add_argument("--train-json", type=Path, default=Path("data/interim/vn_v2_frontier_teacher_train_6k.json"))
     parser.add_argument("--extra-train-json", type=Path, default=None)
     parser.add_argument("--rumoureval-dir", type=Path, default=Path("data/raw/rumoureval2019"))
+    parser.add_argument("--pheme-dir", type=Path, default=Path("data/processed/pheme"))
+    parser.add_argument("--exclude-all-pheme", action="store_true")
+    parser.add_argument("--pheme-depth1-only", action="store_true")
     parser.add_argument("--eval-split", choices=("dev", "test"), default="test")
     parser.add_argument("--splits-json", type=Path, default=None)
     parser.add_argument("--output-dir", type=Path, default=Path("checkpoints/qwen7b_vn_lora_6k"))
@@ -1114,6 +1658,16 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=1.5e-4)
     parser.add_argument("--max-length", type=int, default=None)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--load-in-4bit", dest="load_in_4bit", action="store_true", default=None)
+    parser.add_argument("--no-load-in-4bit", dest="load_in_4bit", action="store_false")
+    parser.add_argument("--lora-r", type=int, default=8)
+    parser.add_argument("--lora-alpha", type=int, default=16)
+    parser.add_argument("--lora-target-modules", nargs="+", default=None)
+    parser.add_argument("--class-weights", dest="use_class_weights", action="store_true", default=None)
+    parser.add_argument("--no-class-weights", dest="use_class_weights", action="store_false")
+    parser.add_argument("--no-chat-template", action="store_true")
+    parser.add_argument("--no-deduplicate-root", action="store_true")
+    parser.add_argument("--no-eval-half-epoch", action="store_true")
     parser.add_argument("--src-dir", type=Path, default=Path("data/processed/vn"))
     parser.add_argument("--dst-dir", type=Path, default=Path("data/processed/vn_v2"))
     parser.add_argument("--shard-out", type=Path, default=Path("scratch/shard_0.pt"))
@@ -1121,7 +1675,17 @@ def main() -> None:
     parser.add_argument("--num-shards", type=int, default=1)
     parser.add_argument("--shard-glob", type=str, default="scratch/shard_*.pt")
     parser.add_argument("--no-resume", action="store_true")
+    parser.add_argument("--overwrite-teacher", action="store_true")
     args = parser.parse_args()
+
+    parsed_targets: list[str] | None = None
+    if args.lora_target_modules:
+        parsed_targets = [
+            tok.strip()
+            for item in args.lora_target_modules
+            for tok in str(item).split(",")
+            if tok.strip()
+        ]
 
     if args.train:
         res = train_stance_v2_model(
@@ -1131,6 +1695,9 @@ def main() -> None:
             train_json=args.train_json,
             extra_train_json=args.extra_train_json,
             rumoureval_dir=args.rumoureval_dir,
+            pheme_dir=args.pheme_dir,
+            exclude_all_pheme=bool(args.exclude_all_pheme),
+            pheme_depth1_only=bool(args.pheme_depth1_only),
             splits_json=args.splits_json,
             output_dir=args.output_dir,
             epochs=args.epochs,
@@ -1139,6 +1706,14 @@ def main() -> None:
             lr=args.lr,
             max_length=int(args.max_length or 320),
             seed=args.seed,
+            load_in_4bit=args.load_in_4bit,
+            lora_r=args.lora_r,
+            lora_alpha=args.lora_alpha,
+            lora_target_modules=parsed_targets,
+            use_class_weights=args.use_class_weights,
+            use_chat_template=not bool(args.no_chat_template),
+            deduplicate_root=not bool(args.no_deduplicate_root),
+            eval_every_half_epoch=not bool(args.no_eval_half_epoch),
         )
     elif args.eval_vn:
         res = evaluate_vn_stance_v2(
@@ -1173,6 +1748,7 @@ def main() -> None:
             dst_dir=args.dst_dir,
             shard_glob=args.shard_glob,
             ckpt_dir=args.ckpt_dir,
+            overwrite_teacher=bool(args.overwrite_teacher),
         )
     else:
         parser.print_help()

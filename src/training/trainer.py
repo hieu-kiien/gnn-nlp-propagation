@@ -407,6 +407,108 @@ def evaluate_loader(
     return metrics
 
 
+def _snapshot_cpu_state(model: nn.Module) -> dict[str, torch.Tensor]:
+    """Capture a lightweight CPU state_dict copy without holding GPU memory."""
+    return {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+
+
+def _fit_ridge_shrunk_affine(
+    y_true: np.ndarray, y_pred: np.ndarray, *, reg_lambda: float = 1.0
+) -> tuple[float, float]:
+    """Fit `a * y_pred + b` shrunk toward `(1.0, 0.0)` with L2 penalty `reg_lambda`."""
+    x_mat = np.column_stack([y_pred, np.ones_like(y_pred)])
+    resid = y_true - y_pred
+    gram = x_mat.T @ x_mat + float(reg_lambda) * np.eye(2, dtype=np.float64)
+    rhs = x_mat.T @ resid
+    try:
+        delta = np.linalg.solve(gram, rhs)
+    except np.linalg.LinAlgError:
+        delta, *_ = np.linalg.lstsq(gram, rhs, rcond=None)
+    return float(1.0 + delta[0]), float(delta[1])
+
+
+def _safe_r2_1d(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    if y_true.size < 2 or np.std(y_true) <= 1e-12:
+        return float("nan")
+    ss_tot = float(np.sum((y_true - np.mean(y_true)) ** 2))
+    if ss_tot <= 1e-12:
+        return float("nan")
+    return float(1.0 - np.sum((y_true - y_pred) ** 2) / ss_tot)
+
+
+def _apply_val_affine_calibration(
+    y_val_true: np.ndarray,
+    y_val_pred: np.ndarray,
+    y_test_pred: np.ndarray,
+    *,
+    clip_min: float | None = None,
+    clip_max: float | None = None,
+    reg_lambda: float = 1.0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Apply Val-only Ridge-shrunk affine calibration iff 2-fold Val CV improves Val R^2."""
+    yv = np.asarray(y_val_true, dtype=np.float64).reshape(-1)
+    pv = np.asarray(y_val_pred, dtype=np.float64).reshape(-1)
+    pt = np.asarray(y_test_pred, dtype=np.float64).reshape(-1)
+    n = int(yv.size)
+    if (
+        n < 8
+        or pv.size != n
+        or not (np.all(np.isfinite(yv)) and np.all(np.isfinite(pv)))
+        or np.std(yv) <= 1e-12
+        or np.std(pv) <= 1e-12
+    ):
+        return y_val_pred, y_test_pred
+
+    def _clip(arr: np.ndarray) -> np.ndarray:
+        if clip_min is not None or clip_max is not None:
+            return np.clip(arr, clip_min, clip_max)
+        return arr
+
+    raw_r2 = _safe_r2_1d(yv, pv)
+    if not math.isfinite(raw_r2):
+        return y_val_pred, y_test_pred
+
+    fold_a = np.arange(0, n, 2)
+    fold_b = np.arange(1, n, 2)
+    if fold_a.size < 3 or fold_b.size < 3:
+        return y_val_pred, y_test_pred
+
+    a0, b0 = _fit_ridge_shrunk_affine(yv[fold_b], pv[fold_b], reg_lambda=reg_lambda)
+    a1, b1 = _fit_ridge_shrunk_affine(yv[fold_a], pv[fold_a], reg_lambda=reg_lambda)
+    cv_pred = np.empty_like(pv)
+    cv_pred[fold_a] = _clip(a0 * pv[fold_a] + b0)
+    cv_pred[fold_b] = _clip(a1 * pv[fold_b] + b1)
+    cv_r2 = _safe_r2_1d(yv, cv_pred)
+    if not math.isfinite(cv_r2) or cv_r2 <= raw_r2 + 1e-6:
+        return y_val_pred, y_test_pred
+
+    a_full, b_full = _fit_ridge_shrunk_affine(yv, pv, reg_lambda=reg_lambda)
+    val_cal = _clip(a_full * pv + b_full).astype(y_val_pred.dtype, copy=False)
+    test_cal = (
+        _clip(a_full * pt + b_full).astype(y_test_pred.dtype, copy=False)
+        if pt.size > 0
+        else y_test_pred
+    )
+    return val_cal, test_cal
+
+
+def _refresh_eval_metrics(
+    base_metrics: dict[str, Any],
+    preds: dict[str, Any],
+) -> dict[str, Any]:
+    refreshed = evaluate_predictions(
+        y_size_true=preds["y_size_true"],
+        y_size_pred=preds["y_size_pred"],
+        y_polar_true=preds["y_polar_true"],
+        y_polar_pred=preds["y_polar_pred"],
+        y_rumor_true=preds.get("y_rumor_true"),
+        rumor_logits=preds.get("rumor_logits"),
+    )
+    out = dict(base_metrics)
+    out.update(refreshed)
+    return out
+
+
 def train_and_evaluate_single_seed(
     model_fn: Callable[[], nn.Module],
     train_loader: DataLoader,
@@ -427,6 +529,7 @@ def train_and_evaluate_single_seed(
     use_bias_init: bool = True,
     use_ema: bool = True,
     ema_decay: float = 0.985,
+    use_per_task_val_best: bool = False,
     classification_only: bool = False,
     device: torch.device | str | None = None,
     return_predictions: bool = False,
@@ -490,6 +593,10 @@ def train_and_evaluate_single_seed(
                     np.concatenate(ep_list, axis=0),
                     np.concatenate(ys_list, axis=0),
                     np.concatenate(yp_list, axis=0),
+                    use_early_polar=bool(
+                        getattr(head_mod, "use_polar_persistence_anchor", False)
+                        and not getattr(model, "ablate_stance", False)
+                    ),
                 )
         if use_target_scaling:
             s_scale = float(train_stats["size_loss_scale"])
@@ -509,6 +616,47 @@ def train_and_evaluate_single_seed(
     ema = _ModelEMA(model, decay=ema_decay) if ema_active else None
     ema_eval_model = copy.deepcopy(model) if ema_active else None
     early_stopper = EarlyStopping(patience=patience, mode="min")
+    track_per_task = bool(use_per_task_val_best and not classification_only)
+    best_size_score: float | None = None
+    best_size_state: dict[str, torch.Tensor] | None = None
+    best_polar_score: tuple[float, float] | None = None
+    best_polar_state: dict[str, torch.Tensor] | None = None
+    best_rumor_score: float | None = None
+    best_rumor_state: dict[str, torch.Tensor] | None = None
+
+    def _maybe_update_task_bests(cand_model: nn.Module, cand_metrics: Mapping[str, Any]) -> None:
+        nonlocal best_size_score, best_size_state
+        nonlocal best_polar_score, best_polar_state
+        nonlocal best_rumor_score, best_rumor_state
+        cand_msle = float(cand_metrics.get("msle", float("nan")))
+        if math.isfinite(cand_msle) and (
+            best_size_score is None or cand_msle < best_size_score - 1e-8
+        ):
+            best_size_score = cand_msle
+            best_size_state = _snapshot_cpu_state(cand_model)
+
+        cand_r2 = float(cand_metrics.get("r2_polar", float("nan")))
+        cand_rmse = float(cand_metrics.get("rmse", float("nan")))
+        cand_pmse = cand_rmse * cand_rmse if math.isfinite(cand_rmse) else float("inf")
+        if math.isfinite(cand_r2):
+            better_polar = best_polar_score is None or (
+                cand_r2 > best_polar_score[0] + 1e-8
+                or (
+                    abs(cand_r2 - best_polar_score[0]) <= 1e-8
+                    and cand_pmse < best_polar_score[1] - 1e-10
+                )
+            )
+            if better_polar:
+                best_polar_score = (cand_r2, cand_pmse)
+                best_polar_state = _snapshot_cpu_state(cand_model)
+
+        if num_cls is not None and num_cls >= 2:
+            cand_f1 = float(cand_metrics.get("macro_f1", float("nan")))
+            if math.isfinite(cand_f1) and (
+                best_rumor_score is None or cand_f1 > best_rumor_score + 1e-8
+            ):
+                best_rumor_score = cand_f1
+                best_rumor_state = _snapshot_cpu_state(cand_model)
 
     # Reseed deterministically after model construction and attach a dedicated per-seed
     # torch.Generator to shuffled train_loaders so every architecture receives the exact
@@ -578,6 +726,8 @@ def train_and_evaluate_single_seed(
             classification_only=classification_only,
         )
         raw_val_score = float(raw_val_metrics.get("task_loss", raw_val_metrics["loss"]))
+        if track_per_task:
+            _maybe_update_task_bests(model, raw_val_metrics)
         chosen_model = model
         chosen_score = raw_val_score
 
@@ -597,6 +747,8 @@ def train_and_evaluate_single_seed(
                 class_weights=class_weights,
                 classification_only=classification_only,
             )
+            if track_per_task:
+                _maybe_update_task_bests(ema_eval_model, ema_val_metrics)
             ema_val_score = float(ema_val_metrics.get("task_loss", ema_val_metrics["loss"]))
             if math.isfinite(ema_val_score) and ema_val_score <= raw_val_score:
                 chosen_model = ema_eval_model
@@ -622,7 +774,7 @@ def train_and_evaluate_single_seed(
         lambda_uncertainty=lambda_uncertainty,
         class_weights=class_weights,
         classification_only=classification_only,
-        return_predictions=False,
+        return_predictions=True,
     )
     test_metrics = evaluate_loader(
         model,
@@ -637,8 +789,101 @@ def train_and_evaluate_single_seed(
         lambda_uncertainty=lambda_uncertainty,
         class_weights=class_weights,
         classification_only=classification_only,
-        return_predictions=return_predictions,
+        return_predictions=True,
     )
+
+    val_preds = dict(val_metrics.pop("_predictions", {}))
+    test_preds = dict(test_metrics.pop("_predictions", {}))
+
+    if track_per_task and val_preds and test_preds:
+        joint_state = _snapshot_cpu_state(model)
+        eval_kwargs = {
+            "alpha_size": alpha_size,
+            "alpha_polar": alpha_polar,
+            "alpha_rumor": alpha_rumor,
+            "size_loss_scale": s_scale,
+            "polar_loss_scale": p_scale,
+            "rumor_loss_scale": r_scale,
+            "lambda_uncertainty": lambda_uncertainty,
+            "class_weights": class_weights,
+            "classification_only": classification_only,
+            "return_predictions": True,
+        }
+        try:
+            for task_name, snap_state in (
+                ("size", best_size_state),
+                ("polar", best_polar_state),
+                ("rumor", best_rumor_state),
+            ):
+                if snap_state is None:
+                    continue
+                model.load_state_dict({k: v.to(target_device) for k, v in snap_state.items()})
+                cand_val = evaluate_loader(model, val_loader, target_device, **eval_kwargs)
+                improved = False
+                if task_name == "size":
+                    c_msle = float(cand_val.get("msle", float("nan")))
+                    j_msle = float(val_metrics.get("msle", float("nan")))
+                    improved = math.isfinite(c_msle) and (
+                        not math.isfinite(j_msle) or c_msle < j_msle - 1e-8
+                    )
+                elif task_name == "polar":
+                    c_r2 = float(cand_val.get("r2_polar", float("nan")))
+                    j_r2 = float(val_metrics.get("r2_polar", float("nan")))
+                    c_rmse = float(cand_val.get("rmse", float("nan")))
+                    j_rmse = float(val_metrics.get("rmse", float("nan")))
+                    c_mse = c_rmse * c_rmse if math.isfinite(c_rmse) else float("inf")
+                    j_mse = j_rmse * j_rmse if math.isfinite(j_rmse) else float("inf")
+                    improved = math.isfinite(c_r2) and (
+                        not math.isfinite(j_r2)
+                        or c_r2 > j_r2 + 1e-8
+                        or (abs(c_r2 - j_r2) <= 1e-8 and c_mse < j_mse - 1e-10)
+                    )
+                elif task_name == "rumor":
+                    c_f1 = float(cand_val.get("macro_f1", float("nan")))
+                    j_f1 = float(val_metrics.get("macro_f1", float("nan")))
+                    improved = math.isfinite(c_f1) and (
+                        not math.isfinite(j_f1) or c_f1 > j_f1 + 1e-8
+                    )
+
+                if improved:
+                    cand_test = evaluate_loader(model, test_loader, target_device, **eval_kwargs)
+                    c_val_p = cand_val.get("_predictions", {})
+                    c_test_p = cand_test.get("_predictions", {})
+                    if task_name == "size":
+                        val_preds["y_size_pred"] = c_val_p["y_size_pred"]
+                        test_preds["y_size_pred"] = c_test_p["y_size_pred"]
+                    elif task_name == "polar":
+                        val_preds["y_polar_pred"] = c_val_p["y_polar_pred"]
+                        test_preds["y_polar_pred"] = c_test_p["y_polar_pred"]
+                    elif task_name == "rumor" and c_val_p.get("rumor_logits") is not None:
+                        val_preds["rumor_logits"] = c_val_p["rumor_logits"]
+                        test_preds["rumor_logits"] = c_test_p["rumor_logits"]
+        finally:
+            model.load_state_dict({k: v.to(target_device) for k, v in joint_state.items()})
+
+        if val_preds.get("y_size_true", np.array([])).size > 0:
+            val_preds["y_size_pred"], test_preds["y_size_pred"] = _apply_val_affine_calibration(
+                val_preds["y_size_true"],
+                val_preds["y_size_pred"],
+                test_preds["y_size_pred"],
+                clip_min=0.0,
+                clip_max=None,
+                reg_lambda=1.0,
+            )
+        if val_preds.get("y_polar_true", np.array([])).size > 0:
+            val_preds["y_polar_pred"], test_preds["y_polar_pred"] = _apply_val_affine_calibration(
+                val_preds["y_polar_true"],
+                val_preds["y_polar_pred"],
+                test_preds["y_polar_pred"],
+                clip_min=0.0,
+                clip_max=1.0,
+                reg_lambda=1.0,
+            )
+        val_metrics = _refresh_eval_metrics(val_metrics, val_preds)
+        test_metrics = _refresh_eval_metrics(test_metrics, test_preds)
+
+    if return_predictions and test_preds:
+        test_metrics["_predictions"] = test_preds
     test_metrics["_val_metrics"] = val_metrics
     test_metrics["val_task_loss"] = (
         float(early_stopper.best_score)
@@ -1471,6 +1716,7 @@ def run_multi_seed_benchmark(
     alpha_rumor: float = 1.0,
     lambda_uncertainty: float = 0.0,
     use_class_weights: bool = True,
+    use_per_task_val_best: bool = False,
     classification_only: bool = False,
     reference_model: str = "SBiFAGAT",
     comparator_model: str = "auto",
@@ -1690,6 +1936,7 @@ def run_multi_seed_benchmark(
                     alpha_rumor=alpha_rumor,
                     lambda_uncertainty=lambda_uncertainty,
                     use_class_weights=use_class_weights,
+                    use_per_task_val_best=use_per_task_val_best,
                     classification_only=classification_only,
                     device=device,
                     return_predictions=True,

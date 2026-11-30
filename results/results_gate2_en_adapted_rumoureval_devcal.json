@@ -8,7 +8,7 @@
   },
   "best_dev_delta": -0.3,
   "best_dev_parent": {
-    "rumoureval_json": "C:\\Users\\hieuk\\.gemini\\antigravity\\brain\\1a06e633-58e6-4850-83aa-311ae7420398\\scratch\\_tmp_rumoureval_dev.json",
+    "rumoureval_json": "data/raw/rumoureval2019/dev_split.json",
     "num_samples": 1440,
     "sdqc_distribution": {
       "support": 73,
@@ -52,7 +52,7 @@
     }
   },
   "best_dev_root": {
-    "rumoureval_json": "C:\\Users\\hieuk\\.gemini\\antigravity\\brain\\1a06e633-58e6-4850-83aa-311ae7420398\\scratch\\_tmp_rumoureval_dev.json",
+    "rumoureval_json": "data/raw/rumoureval2019/dev_split.json",
     "num_samples": 1440,
     "sdqc_distribution": {
       "support": 73,
@@ -96,7 +96,7 @@
     }
   },
   "test_parent_uncalibrated_delta0": {
-    "rumoureval_json": "C:\\Users\\hieuk\\.gemini\\antigravity\\brain\\1a06e633-58e6-4850-83aa-311ae7420398\\scratch\\_tmp_rumoureval_test.json",
+    "rumoureval_json": "data/raw/rumoureval2019/test_split.json",
     "num_samples": 1675,
     "sdqc_distribution": {
       "support": 104,
@@ -140,7 +140,7 @@
     }
   },
   "test_parent_devcal": {
-    "rumoureval_json": "C:\\Users\\hieuk\\.gemini\\antigravity\\brain\\1a06e633-58e6-4850-83aa-311ae7420398\\scratch\\_tmp_rumoureval_test.json",
+    "rumoureval_json": "data/raw/rumoureval2019/test_split.json",
     "num_samples": 1675,
     "sdqc_distribution": {
       "support": 104,
@@ -184,7 +184,7 @@
     }
   },
   "test_root_uncalibrated_delta0": {
-    "rumoureval_json": "C:\\Users\\hieuk\\.gemini\\antigravity\\brain\\1a06e633-58e6-4850-83aa-311ae7420398\\scratch\\_tmp_rumoureval_test.json",
+    "rumoureval_json": "data/raw/rumoureval2019/test_split.json",
     "num_samples": 1675,
     "sdqc_distribution": {
       "support": 104,
@@ -228,7 +228,7 @@
     }
   },
   "test_root_devcal": {
-    "rumoureval_json": "C:\\Users\\hieuk\\.gemini\\antigravity\\brain\\1a06e633-58e6-4850-83aa-311ae7420398\\scratch\\_tmp_rumoureval_test.json",
+    "rumoureval_json": "data/raw/rumoureval2019/test_split.json",
     "num_samples": 1675,
     "sdqc_distribution": {
       "support": 104,

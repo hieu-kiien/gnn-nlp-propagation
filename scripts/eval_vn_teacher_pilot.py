@@ -85,9 +85,26 @@ def load_vn_pair_audit_rows(
             for row in csv.DictReader(fh):
                 raw_gs = str(row.get("gold_adjudicated_stance") or "").strip()
                 if not raw_gs:
+                    s1 = str(row.get("annotator_1_stance") or "").strip()
+                    s2 = str(row.get("annotator_2_stance") or "").strip()
+                    if s1 and s2:
+                        n1 = _normalize_label(s1, _STANCE_SYNONYMS, "annotator_1_stance")
+                        n2 = _normalize_label(s2, _STANCE_SYNONYMS, "annotator_2_stance")
+                        if n1 == n2:
+                            raw_gs = n1
+                if not raw_gs:
                     continue
                 gold_stance = _normalize_label(raw_gs, _STANCE_SYNONYMS, "gold_adjudicated_stance")
-                raw_gh = str(row.get("gold_adjudicated_hostility") or "clean").strip()
+                raw_gh = str(row.get("gold_adjudicated_hostility") or "").strip()
+                if not raw_gh:
+                    h1 = str(row.get("annotator_1_hostility") or "").strip()
+                    h2 = str(row.get("annotator_2_hostility") or "").strip()
+                    if h1 and h2:
+                        hn1 = _normalize_label(h1, _HOSTILITY_SYNONYMS, "annotator_1_hostility")
+                        hn2 = _normalize_label(h2, _HOSTILITY_SYNONYMS, "annotator_2_hostility")
+                        if hn1 == hn2:
+                            raw_gh = hn1
+                raw_gh = raw_gh or "clean"
                 gold_host = _normalize_label(raw_gh, _HOSTILITY_SYNONYMS, "gold_adjudicated_hostility")
                 eid = str(row.get("edge_id") or "").strip()
                 sid = str(row.get("sample_id") or "").strip()
@@ -208,7 +225,18 @@ def extract_audited_tree_edges(
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
     """Load the 30 audited trees and their chronological nodes/edges from Parquet."""
     with Path(tree_audit_csv).open("r", encoding="utf-8-sig", newline="") as fh:
-        tree_rows = [r for r in csv.DictReader(fh) if str(r.get("gold_adjudicated_polar_grade") or "").strip() != ""]
+        tree_rows: list[dict[str, Any]] = []
+        for r in csv.DictReader(fh):
+            gg = str(r.get("gold_adjudicated_polar_grade") or "").strip()
+            if not gg:
+                g1 = str(r.get("annotator_1_polar_grade") or "").strip()
+                g2 = str(r.get("annotator_2_polar_grade") or "").strip()
+                if g1 and g2 and g1 == g2:
+                    gg = g1
+                    r = dict(r)
+                    r["gold_adjudicated_polar_grade"] = gg
+            if gg:
+                tree_rows.append(r)
 
     target_cids = {str(r["cascade_id"]).strip() for r in tree_rows}
     nodes_tbl, edges_tbl = load_cascade_parquet(parquet_dir, validate=True)
@@ -242,6 +270,8 @@ def evaluate_vn_teacher_pilot(
     batch_size: int = 4,
     eval_trees: bool = True,
     k_horizon: int = 20,
+    pair_unlabeled_s: Sequence[float] | None = None,
+    tree_unlabeled_polar: Sequence[float] | None = None,
     output_json: Path | None = None,
 ) -> dict[str, Any]:
     """Run VN Gate 2 Go/No-Go evaluation on 140 pairs + 30 Test trees + PPI."""
@@ -464,15 +494,41 @@ def evaluate_vn_teacher_pilot(
             }
 
     # PPI calibration summary
+    has_indep_pair_pool = pair_unlabeled_s is not None and len(pair_unlabeled_s) > 0
+    has_indep_tree_pool = (
+        has_indep_pair_pool
+        and tree_unlabeled_polar is not None
+        and len(tree_unlabeled_polar) >= 1
+    )
     ppi_report = ppi_evaluate_stance_and_tree_audit(
         pair_gold_s=[_STANCE_TO_NUM[r["gold_stance"]] for r in pair_rows],
         pair_pred_s=pair_pred_s,
-        pair_unlabeled_s=pair_pred_s,
+        pair_unlabeled_s=pair_unlabeled_s if has_indep_pair_pool else pair_pred_s,
         pair_weights=[float(r["sampling_weight"]) for r in pair_rows],
         tree_gold_polar_norm=tree_gold_norm if len(tree_gold_norm) >= 2 else None,
         tree_pred_polar=tree_pred_polar if len(tree_pred_polar) >= 2 else None,
-        tree_unlabeled_polar=tree_pred_polar if len(tree_pred_polar) >= 2 else None,
+        tree_unlabeled_polar=(
+            tree_unlabeled_polar
+            if (has_indep_tree_pool and len(tree_gold_norm) >= 2)
+            else (tree_pred_polar if (not has_indep_pair_pool and len(tree_gold_norm) >= 2) else None)
+        ),
     )
+    if has_indep_pair_pool:
+        ppi_report["ppi_independent_unlabeled_pool"] = True
+    else:
+        for metric_key in ("pair_mean_stance", "pair_support_rate", "pair_oppose_rate", "tree_mean_polarization"):
+            entry = ppi_report.get(metric_key)
+            if isinstance(entry, dict):
+                entry["n_unlabeled"] = 0
+                entry["lambda_power"] = 0.0
+                entry["ppi_mean"] = float(entry["classical_mean"])
+                entry["ppi_se"] = float(entry["classical_se"])
+                entry["ppi_ci"] = list(entry["classical_ci"])
+                entry["ci_width_ppi"] = float(entry["ci_width_classical"])
+                entry["ci_width_reduction_ratio"] = 0.0
+                entry["effective_sample_multiplier"] = 1.0
+        ppi_report["ppi_independent_unlabeled_pool"] = False
+        ppi_report["warning"] = "No independent unlabeled corpus predictions supplied; classical estimators only"
 
     go_pair_local = pair_metrics["cohen_kappa_unweighted"] >= 0.40 and pair_metrics["parse_ok_rate"] >= 0.80
     go_pair_cloud = pair_metrics["cohen_kappa_unweighted"] >= 0.55 and pair_metrics["parse_ok_rate"] >= 0.90

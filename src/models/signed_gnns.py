@@ -17,6 +17,7 @@ Implements:
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from typing import Any
 
@@ -963,8 +964,13 @@ class CausalTGNLink(nn.Module):
         super().__init__()
         self.coalesce_edges = bool(coalesce_edges)
         self.stance_threshold = float(stance_threshold)
+        self.register_buffer("logit_offset", torch.tensor(0.0, dtype=torch.float32))
         self.log_decay = nn.Parameter(torch.tensor(-1.0))
-        self.stem = UserNodeStem(in_dim=in_dim, hidden_dim=hidden_dim, dropout=dropout)
+        self.stem = UserNodeStem(
+            in_dim=in_dim,
+            hidden_dim=hidden_dim,
+            dropout=max(float(dropout), 0.25),
+        )
         self.convs_td = nn.ModuleList(
             [
                 StanceGuidedFAConv(
@@ -1161,6 +1167,10 @@ class CausalTGNLink(nn.Module):
             dim=-1,
         )
 
+    def set_pos_weight(self, pos_weight: float) -> None:
+        """Align Bayes log-odds anchor with BCEWithLogitsLoss pos_weight."""
+        self.logit_offset.fill_(math.log(max(1e-4, float(pos_weight))))
+
     def score_pairs(
         self,
         h: Tensor,
@@ -1178,8 +1188,9 @@ class CausalTGNLink(nn.Module):
         undir_log_odds = prior_feats[:, 1]
         has_pair_hist = prior_feats[:, 6]
         bayes_anchor = torch.where(has_pair_hist > 0.5, 0.5 * (dir_log_odds + undir_log_odds), undir_log_odds)
+        bayes_anchor_aligned = bayes_anchor + self.logit_offset
         prior_logit = (
-            self.prior_res_scale * bayes_anchor
+            self.prior_res_scale * bayes_anchor_aligned
             + self.prior_mlp(prior_feats).squeeze(-1)
         )
         return self.head(h, pairs) + prior_logit

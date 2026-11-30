@@ -27,6 +27,14 @@ NOTEBOOK_PATHS = (
     Path("notebooks/kaggle_macro_signed_gnn_t4.ipynb"),
 )
 
+ALL_NOTEBOOK_PATHS = NOTEBOOK_PATHS + (
+    Path("notebooks/colab_kaggle_test_megathread_10k.ipynb"),
+    Path("notebooks/colab_kaggle_v2_gate2_teacher_distill.ipynb"),
+    Path("notebooks/colab_v2_en_pheme_teacher_and_gnn.ipynb"),
+    Path("notebooks/kaggle_v2_en_pheme_teacher_and_gnn.ipynb"),
+    Path("notebooks/kaggle_v2_vn_qwen7b_lora_and_gnn.ipynb"),
+)
+
 
 def test_kaggle_runner_cli_exposes_m5_flags() -> None:
     proc = subprocess.run(
@@ -171,41 +179,55 @@ def test_kaggle_bundle_includes_results_and_dual_head_weights(tmp_path: Path) ->
     assert "checkpoints/dual_ce_vn/dual_head_weights.pt" in names
 
 
+def _validate_notebook_json_ast_and_r4(nb_path: Path) -> None:
+    assert nb_path.is_file(), f"Missing notebook: {nb_path}"
+    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    assert nb["nbformat"] == 4
+    cells = nb["cells"]
+    assert len(cells) >= 5
+    all_code = ""
+    for cell in cells:
+        src = "".join(cell.get("source", []))
+        if cell.get("cell_type") != "code":
+            continue
+        all_code += "\n" + src
+        # Never target or delete inside paper/ or archive/docs_v1/
+        assert "paper/" not in src, f"R4 violation in {nb_path}: references 'paper/'"
+        assert "archive/docs_v1" not in src, f"R4 violation in {nb_path}: references 'archive/docs_v1'"
+        assert '"paper"' not in src and "'paper'" not in src, (
+            f"R4 violation in {nb_path}: targets 'paper' dir"
+        )
+        if src.lstrip().startswith("%%"):
+            continue
+        py_lines: list[str] = []
+        in_bang_cont = False
+        for line in src.splitlines():
+            stripped = line.lstrip()
+            if in_bang_cont:
+                in_bang_cont = line.rstrip().endswith("\\")
+                continue
+            if stripped.startswith(("!", "%")):
+                indent = " " * (len(line) - len(stripped))
+                py_lines.append(f"{indent}pass")
+                in_bang_cont = line.rstrip().endswith("\\")
+                continue
+            py_lines.append(line)
+        ast.parse("\n".join(py_lines), filename=str(nb_path))
+    assert "results" in all_code
+
+
 def test_all_four_notebooks_valid_json_ast_and_r4_isolated() -> None:
     for nb_path in NOTEBOOK_PATHS:
-        assert nb_path.is_file(), f"Missing notebook: {nb_path}"
-        nb = json.loads(nb_path.read_text(encoding="utf-8"))
-        assert nb["nbformat"] == 4
-        cells = nb["cells"]
-        assert len(cells) >= 5
-        all_code = ""
-        for cell in cells:
-            src = "".join(cell.get("source", []))
-            if cell.get("cell_type") != "code":
-                continue
-            all_code += "\n" + src
-            # Never target or delete inside paper/
-            assert "paper/" not in src, f"R4 violation in {nb_path}: references 'paper/'"
-            assert '"paper"' not in src and "'paper'" not in src, (
-                f"R4 violation in {nb_path}: targets 'paper' dir"
-            )
-            if src.lstrip().startswith("%%"):
-                continue
-            py_lines: list[str] = []
-            in_bang_cont = False
-            for line in src.splitlines():
-                stripped = line.lstrip()
-                if in_bang_cont:
-                    in_bang_cont = line.rstrip().endswith("\\")
-                    continue
-                if stripped.startswith(("!", "%")):
-                    indent = " " * (len(line) - len(stripped))
-                    py_lines.append(f"{indent}pass")
-                    in_bang_cont = line.rstrip().endswith("\\")
-                    continue
-                py_lines.append(line)
-            ast.parse("\n".join(py_lines), filename=str(nb_path))
-        assert "results" in all_code
+        _validate_notebook_json_ast_and_r4(nb_path)
+
+
+def test_all_nine_notebooks_valid_json_ast_and_r4_isolated() -> None:
+    discovered = sorted(Path("notebooks").glob("*.ipynb"))
+    assert set(ALL_NOTEBOOK_PATHS) == set(discovered), (
+        f"Notebook inventory drift: expected {sorted(ALL_NOTEBOOK_PATHS)}, found {discovered}"
+    )
+    for nb_path in ALL_NOTEBOOK_PATHS:
+        _validate_notebook_json_ast_and_r4(nb_path)
 
 
 def test_real_results_dir_json_invariants_if_present() -> None:
@@ -256,6 +278,6 @@ def test_real_results_dir_json_invariants_if_present() -> None:
     for link_p in sorted(results_dir.glob("results_signed_link_*.json")):
         sl = json.loads(link_p.read_text(encoding="utf-8"))
         assert sl["seeds"] == [42, 100, 2024, 777, 999]
-        assert len(sl["summary_stats"]) == 10
+        assert len(sl["summary_stats"]) in (10, 11)
         assert "test_unseen_pair_transductive_edges" in sl.get("extra", {}).get("split_counts", {})
         assert "unseen_pair_transductive" in sl["summary_stats"]["SBiFAGAT-Link"] or "unseen_pair_trans_roc_auc" in sl["summary_stats"]["SBiFAGAT-Link"]
