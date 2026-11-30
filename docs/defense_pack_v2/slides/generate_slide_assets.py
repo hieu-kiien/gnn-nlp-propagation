@@ -95,10 +95,10 @@ def build_fig_s3_architecture_v2() -> None:
             "  EN PASS 0.325 · VN r=0.350",
         ], TEAL),
         ("3 · ĐỒ THỊ HAI TẦNG", "SBi-FAGAT + CausalTGN", [
-            "• Kênh γ_uv trong (−1, 1) đảo dấu",
-            "• Kênh α_exc trong (0, 1) khuấy động",
+            "• Kênh 1 · Van đổi dấu (−1 đến +1)",
+            "• Kênh 2 · Van sức nóng (0 đến 1)",
             "• Truyền 2 chiều Xuôi–Ngược",
-            "• Camp Dipole + Nhánh β-NLL",
+            "• Đọc 2 cực + Tự nhận ca khó",
             "• Tầng 2 (13.7K VN / 36.6K PH):",
             "  CausalTGN-Link + Davis / RWC",
         ], VERMILION),
@@ -146,12 +146,12 @@ def build_fig_s3_architecture_v2() -> None:
     # Right strip: SBi-FAGAT Two Channels
     ax.text(6.32, 1.05, "CƠ CHẾ HAI KÊNH TÁCH BIỆT CỦA SBi-FAGAT (64D):", fontsize=8.8, fontweight="bold", color=TEAL)
     ax.add_patch(Rectangle((6.32, 0.18), 2.70, 0.72, facecolor=CARD_LIGHT, edgecolor=TEAL, lw=0.9))
-    ax.text(6.44, 0.66, "Kênh 1 · Van có dấu γ_uv (−1, 1)", fontsize=8.8, fontweight="bold", color=TEAL)
+    ax.text(6.44, 0.66, "Kênh 1 · Van đổi dấu (−1 đến +1)", fontsize=8.8, fontweight="bold", color=TEAL)
     ax.text(6.44, 0.33, "Đảo dấu đối lập → tách 2 phe", fontsize=8.2, color=MUTED)
 
     ax.add_patch(Rectangle((9.22, 0.18), 2.82, 0.72, facecolor=CARD_LIGHT, edgecolor=NAVY, lw=0.9))
-    ax.text(9.34, 0.66, "Kênh 2 · Van kích thích α_exc (0, 1)", fontsize=8.8, fontweight="bold", color=NAVY)
-    ax.text(9.34, 0.33, "Cộng |s| + h → đo sức nóng cây", fontsize=8.2, color=MUTED)
+    ax.text(9.34, 0.66, "Kênh 2 · Van sức nóng (0 đến 1)", fontsize=8.8, fontweight="bold", color=NAVY)
+    ax.text(9.34, 0.33, "Cộng độ sôi nổi → đo sức nóng cây", fontsize=8.2, color=MUTED)
 
     fig.savefig(ASSETS_DIR / "fig_s3_architecture_v2.png", bbox_inches="tight", pad_inches=0.06, facecolor=IVORY)
     plt.close(fig)
@@ -291,13 +291,13 @@ def build_fig_s5_tier1_core() -> None:
     ax2.set_xlim(-21.5, 4.8)
     ax2.set_yticks(y_pos)
     ax2.set_yticklabels(items, fontsize=7.9, color=INK)
-    ax2.set_xlabel("Biến thiên phản chứng (% SD) / Cắt bỏ (×10⁻² R²_polar)", fontsize=8.4, color=INK)
+    ax2.set_xlabel("Mức giảm khi can thiệp phản chứng & cắt bỏ cấu trúc", fontsize=8.4, color=INK)
     ax2.set_title("(b) Van có dấu chạy đúng thiết kế — V1 kẹt ở nhãn NLI", fontsize=9.8, fontweight="bold", color=INK, pad=8)
     ax2.grid(axis="x", color=HAIR_LIGHT, lw=0.6, ls="--", zorder=0)
     ann_txt = [
-        "+0.0042 R² (bằng chứng V1 NLI bẩn)",
-        "−0.0195 R² (mất trộn 2 chiều)",
-        "−0.0249 R² (mất nhịp bùng nổ)",
+        "+0.0042 điểm (NLI V1 bẩn)",
+        "−0.0195 điểm (mất trộn 2 chiều)",
+        "−0.0249 điểm (mất nhịp bùng nổ)",
         "−4.21% SD (giảm phân cực dự báo)",
         "−15.77% SD (phản chứng có nhân quả)",
     ]
@@ -305,7 +305,7 @@ def build_fig_s5_tier1_core() -> None:
         if pv < 0:
             ax2.text(pv - 0.35, b.get_y() + b.get_height() / 2, txt.split(" ")[0], ha="right", va="center", fontsize=8.2, fontweight="bold", color=INK)
         else:
-            ax2.text(pv + 0.35, b.get_y() + b.get_height() / 2, "+0.0042 R² (NLI V1 bẩn)", ha="left", va="center", fontsize=8.0, fontweight="bold", color=AMBER)
+            ax2.text(pv + 0.35, b.get_y() + b.get_height() / 2, "+0.0042 điểm (NLI V1 bẩn)", ha="left", va="center", fontsize=8.0, fontweight="bold", color=AMBER)
 
     fig.savefig(ASSETS_DIR / "fig_s5_tier1_core.png", bbox_inches="tight", pad_inches=0.06, facecolor=IVORY)
     plt.close(fig)
@@ -461,7 +461,7 @@ def build_fig_s8_article_7layers() -> None:
     ax2.legend(loc="lower right", frameon=False, fontsize=7.4)
     ax2.text(23, 0.148, "Từ K=20 đoán trước\ncộng đồng leo thang", fontsize=7.7, color=VERMILION, fontweight="bold")
 
-    fig.text(0.50, 0.01, "Gắn nhãn chuyên mục kiểu Yin + trích Top-|γ| nhánh châm ngòi + tóm tắt 2 luồng tiếng Việt + nút nối user Tầng 2",
+    fig.text(0.50, 0.01, "Gắn nhãn chuyên mục kiểu Yin + trích bình luận châm ngòi mạnh nhất + tóm tắt 2 luồng + nút nối user Tầng 2",
              ha="center", fontsize=7.6, color=MUTED)
     fig.savefig(ASSETS_DIR / "fig_s8_article_7layers.png", bbox_inches="tight", pad_inches=0.06, facecolor=IVORY)
     plt.close(fig)

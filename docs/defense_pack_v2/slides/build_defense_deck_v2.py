@@ -291,16 +291,16 @@ def build_deck() -> Path:
     # Left hero number
     add_textbox(s2, 0.70, 1.48, 4.4, 1.05, "2.2%", font=FONT_KPI, size=58.0, color=C_VERMILION, bold=True, name="!!ghost_big_num")
     add_textbox(s2, 0.70, 2.52, 4.4, 0.64,
-                "Tương quan thô nếu chỉ sao chép 20 bình luận đầu để đoán cả bài trên Reddit VN (Early-K R² = −3.20).",
+                "Tương quan thô nếu chỉ sao chép 20 bình luận đầu để đoán cả bài trên Reddit VN (chép thô đoán lệch hoàn toàn).",
                 font=FONT_UI, size=11.8, color=C_MUTED, line_spacing=1.22)
     add_rule(s2, 0.70, 3.30, 4.4, 0.012, C_HAIR_LT)
 
     tb_2l = add_textbox(s2, 0.70, 3.45, 4.45, 3.35, name="anim_fade_2l")
     tf_2l = tb_2l.text_frame
     pts_2 = [
-        ("1 · Cắt cứng t ≤ K & Chia cụm:", "Chỉ nhìn bài gốc + 20 BL (VN) / 10 BL (PHEME); khóa 70/15/15 theo 1,496 cụm / 9 sự kiện, băm SHA-256 có muối.", C_NAVY),
+        ("1 · Chỉ nhìn 20 câu đầu & Chia cụm:", "Chỉ đọc bài gốc + 20 BL (VN) / 10 BL (PHEME); khóa 70/15/15 theo 1,496 cụm / 9 sự kiện, băm SHA-256 có muối.", C_NAVY),
         ("2 · Vì sao đổi sang Neutral Bridge:", "Trên tập tranh luận sâu en_debate (TB 11.0 tầng), 99.8% cạnh nối tắt qua nút [deleted]; giữ làm cầu nối trung tính tránh đảo dấu giả.", C_VERMILION),
-        ("3 · Dual-Human IAA (2 người chấm mù):", "30 cây Test VN đạt QWK = 0.7283, r = 0.7645 (96.7% lệch ≤ 1 bậc); 120 cặp đạt Stance κ = 0.4621, Công kích κ = 0.7103.", C_TEAL),
+        ("3 · Dual-Human IAA (2 người chấm mù):", "30 cây Test VN đạt QWK = 0.7283, r = 0.7645 (96.7% lệch ≤ 1 bậc); 120 cặp đạt đồng thuận lập trường 0.462, công kích 0.710.", C_TEAL),
     ]
     for i, (h, b, col) in enumerate(pts_2):
         add_runs(tf_2l, [(h + "\n", FONT_UI, 11.8, col, True), (b, FONT_UI, 10.8, C_MUTED, False)],
@@ -318,7 +318,7 @@ def build_deck() -> Path:
         ("Nút / Cạnh (tập chính V1)", "87,820 / 86,320", "101,342 / 94,917"),
         ("Phân hoạch (Train/Val/Test)", "1,050 / 225 / 225", "1,786 / 544 / 334"),
         ("Thời gian sống & Độ sâu", "44 BL / 95.2 giờ", "20 BL / 5.1h (en_deb 11.0 tầng)"),
-        ("Chép thô (r / R²) & IAA", "0.022 / −3.20 · QWK 0.728", "0.331 / −0.30 · RumourEval"),
+        ("Chép thô (r) & IAA", "r = 0.022 · QWK 0.728", "r = 0.331 · RumourEval"),
     ]
     for ri, row in enumerate(rows_s2):
         is_hdr = ri == 0
@@ -379,7 +379,7 @@ def build_deck() -> Path:
     add_runs(tf_4m, [("[ĐÃ ĐO THẬT · KAGGLE & TEST]", FONT_MONO, 9.4, C_TEAL, True)], first_para=True, space_after=5)
     add_runs(tf_4m, [("• EN Qwen2.5-3B PASS: ", FONT_UI, 10.8, C_INK, True), ("Test κ = 0.3253, F1 = 0.5313, Acc = 86.45% (1,675 cặp RumourEval).", FONT_UI, 10.6, C_MUTED, False)], space_after=4)
     add_runs(tf_4m, [("• VN Qwen2.5-3B 6k: ", FONT_UI, 10.8, C_INK, True), ("30 cây đạt r = 0.3500 (vượt cổng 0.25 & hơn Frontier 0.335); Test120 κ = 0.3640 (78.8% trần IAA người 0.462), Acc 60.0%.", FONT_UI, 10.6, C_MUTED, False)], space_after=4)
-    add_runs(tf_4m, [("• Dừng đúng kỷ luật cổng 0.40: ", FONT_UI, 10.8, C_VERMILION, True), ("go_no_go_pass = False, lưu an toàn adapter 1.91 GB.", FONT_UI, 10.6, C_MUTED, False)], space_after=2)
+    add_runs(tf_4m, [("• Dừng đúng ngưỡng 0.40: ", FONT_UI, 10.8, C_VERMILION, True), ("dừng đúng kỷ luật kiểm định, lưu an toàn adapter 1.91 GB.", FONT_UI, 10.6, C_MUTED, False)], space_after=2)
 
     add_rule(s4, 8.90, 4.30, 3.73, 0.035, C_AMBER)
     tb_4p = add_textbox(s4, 8.90, 4.40, 3.73, 2.40, name="anim_float_4p")
@@ -430,12 +430,12 @@ def build_deck() -> Path:
     add_rule(s6, 0.70, 3.30, 3.85, 0.012, C_HAIR_DK)
     add_textbox(s6, 0.70, 3.45, 3.85, 0.95, "−13.5%", font=FONT_KPI, size=56.0, color=C_CORAL, bold=True, name="anim_float_6b")
     add_textbox(s6, 0.70, 4.38, 3.88, 0.78,
-                "Giảm RMSE phân cực VN (ρ = 0.201) sau khi mở khóa cận dưới polar_logvar trong [−11, −2] khớp độ lệch chuẩn thật.",
+                "Giảm sai số chia rẽ VN sau khi mở rộng biên độ tự tin khớp dữ liệu thật (chi tiết công thức ở Phụ lục A).",
                 font=FONT_UI, size=11.0, color=C_SLATE_DK, line_spacing=1.18)
 
     add_rule(s6, 0.70, 5.28, 3.85, 0.012, C_HAIR_DK)
     add_textbox(s6, 0.70, 5.40, 3.92, 1.40,
-                "Giới hạn trung thực trên tin nóng PHEME K=10: Spearman ρ phân cực chỉ đạt 0.021 (dù RMSE đuôi vẫn giảm −14.3%), và R²_polar VN giảm 0.076 → 0.046 khi bật đầu bất định — lý do giữ con người duyệt các ca cờ khó.",
+                "Giới hạn trung thực trên tin nóng PHEME K=10: độ khớp xếp hạng tin nóng chỉ đạt 0.021 (dù sai số đuôi vẫn giảm −14.3%), và điểm phân cực giảm nhẹ (0.076 → 0.046) — lý do giữ con người duyệt các ca cờ khó.",
                 font=FONT_UI, size=10.2, color=C_SLATE_DK, line_spacing=1.18)
 
     add_picture_fit(s6, ASSETS / "fig_s6_beta_nll_obsidian.png", 5.06, 1.32, 7.56, 5.42, name="anim_fade_6c")
@@ -455,8 +455,8 @@ def build_deck() -> Path:
     add_rule(s7, 6.66, 5.56, 0.012, 1.32, C_HAIR_LT)
     add_textbox(s7, 0.70, 5.54, 5.75, 0.24, "HÌNH HỌC XÃ HỘI & CẦU NỐI SỐNG TẦNG 1 → TẦNG 2", font=FONT_MONO, size=9.2, color=C_NAVY, bold=True)
     add_textbox(s7, 0.70, 5.80, 5.75, 1.12,
-                "• VN Reddit (13,718 users): Davis 94.05% (p=0.0099), RWC = −0.0925, Q_signed = 0.1988 ngang null (p=0.333) → đa phe tranh luận chéo (+19.1 pp), đối lập PHEME 2 phe (+54.5 pp).\n"
-                "• Cầu nối thật: Ghép Tier2Prior giúp R²_polar PHEME tăng +29.6%; Web Demo chuyển thẳng tác giả bài viết Tab 1 lên bản đồ Tab 2.",
+                "• VN Reddit (13,718 users): Davis 94.05% (p=0.0099), RWC = −0.0925, chỉ số chia 2 phe (0.199) ngang ngẫu nhiên → đa phe tranh luận chéo (+19.1 pp), đối lập PHEME 2 phe (+54.5 pp).\n"
+                "• Cầu nối thật: Ghép tiền sử Tầng 2 giúp dự báo phân cực PHEME tăng +29.6%; Web Demo chuyển thẳng tác giả bài viết Tab 1 lên bản đồ Tab 2.",
                 font=FONT_UI, size=10.2, color=C_MUTED, line_spacing=1.16)
 
     add_textbox(s7, 6.86, 5.54, 5.77, 0.24, "11 MÔ HÌNH LINK & CHUẨN BỊ BENCHMARK V2 (EN_DEBATE)", font=FONT_MONO, size=9.2, color=C_VERMILION, bold=True)
@@ -484,7 +484,7 @@ def build_deck() -> Path:
         ("02", "Độ tự tin β-NLL", "Tự gắn cờ 'Ca khó' nếu mẫu ngoại lai."),
         ("03", "Chủ đề kiểu Yin", "Khớp 8 chủ đề + ưu tiên chuyên mục báo."),
         ("04", "Tách 2 phe so sánh", "Lật tranh luận 'X vs Y' khi tiêu đề trung lập."),
-        ("05", "Điểm nóng Top-|γ|", "Chỉ ra đúng bình luận châm ngòi xung đột."),
+        ("05", "Điểm nóng châm ngòi", "Chỉ ra đúng bình luận châm ngòi xung đột."),
         ("06", "Tóm tắt 2 luồng & K", "Tóm ý Phe tán thành / Phản đối + quỹ đạo."),
         ("07", "Cầu nối user Tầng 2", "Tra ngay lịch sử đối đầu tác giả trên bản đồ."),
     ]
