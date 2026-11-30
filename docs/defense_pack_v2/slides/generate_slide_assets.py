@@ -446,20 +446,27 @@ def build_fig_s8_article_7layers() -> None:
     for b, v, note in zip(bars, [0.0897, 0.6769], ["Mờ nhạt (0.090)", "46 vs 38 người\nChia rẽ rõ (0.677)"]):
         ax1.text(b.get_x() + b.get_width() / 2, v + 0.02, note, ha="center", va="bottom", fontsize=7.8, fontweight="bold", color=INK)
 
-    # Panel B: Trajectory K=20 -> 143 & Yin Topic + Trigger edge highlights
+    # Panel B: Real measured K trajectory from results_large_post_topic.json
     _clean_spines(ax2, IVORY, HAIR_LIGHT)
-    ks = [5, 10, 20, 40, 80, 120, 143]
-    pol = [0.042, 0.068, 0.103, 0.118, 0.131, 0.136, 0.137]
-    ax2.plot(ks, pol, "-o", color=NAVY, lw=2.2, ms=5.5, label="Quỹ đạo phân cực cây VN thật (vn_1mll5hs / bài mẫu)")
+    lp = json.loads((RESULTS_DIR / "results_large_post_topic.json").read_text(encoding="utf-8"))
+    traj_lg = lp["vn_large_post_trajectory"]["large_ge_50"]["milestones"]
+    traj_md = lp["vn_large_post_trajectory"]["medium"]["milestones"]
+    ks_lg = [m["k"] for m in traj_lg]
+    pol_lg = [m["mean_y_polar"] for m in traj_lg]
+    ks_md = [m["k"] for m in traj_md]
+    pol_md = [m["mean_y_polar"] for m in traj_md]
+
+    ax2.plot(ks_lg, pol_lg, "-o", color=NAVY, lw=2.2, ms=5.0, label="Bài lớn ≥50 BL (N=608 thật)")
+    ax2.plot(ks_md, pol_md, "--s", color=TEAL, lw=1.6, ms=4.2, label="Bài vừa <50 BL (N=1,336 thật)")
     ax2.axvline(20, color=VERMILION, ls="--", lw=1.2, label="Mốc dự báo sớm K=20")
-    ax2.fill_between([20, 143], 0, 0.165, color=VERMILION, alpha=0.07)
-    ax2.set_ylim(0, 0.175)
+    ax2.fill_between([20, max(ks_lg)], 0.095, 0.145, color=VERMILION, alpha=0.07)
+    ax2.set_ylim(0.098, 0.144)
     ax2.set_xlabel("Số bình luận quan sát theo thời gian (K)", fontsize=8.4, color=INK)
-    ax2.set_ylabel("Độ phân cực tích lũy cây", fontsize=8.4, color=INK)
-    ax2.set_title("(b) Quỹ đạo K & Đầu ra Tổng hợp 7 Lớp", fontsize=9.4, fontweight="bold", color=INK, pad=8)
+    ax2.set_ylabel("Độ phân cực tích lũy thật", fontsize=8.4, color=INK)
+    ax2.set_title("(b) Quỹ đạo K thật trên VN (N=608 ≥50 BL)", fontsize=9.4, fontweight="bold", color=INK, pad=8)
     ax2.grid(color=HAIR_LIGHT, lw=0.6, ls="--", zorder=0)
-    ax2.legend(loc="lower right", frameon=False, fontsize=7.4)
-    ax2.text(23, 0.148, "Từ K=20 đoán trước\ncộng đồng leo thang", fontsize=7.7, color=VERMILION, fontweight="bold")
+    ax2.legend(loc="lower right", frameon=False, fontsize=7.3)
+    ax2.text(24, 0.138, "Từ K=20 lộ rõ phân tầng\nchuỗi lớn tiếp tục leo", fontsize=7.6, color=VERMILION, fontweight="bold")
 
     fig.text(0.50, 0.01, "Gắn nhãn chuyên mục kiểu Yin + trích bình luận châm ngòi mạnh nhất + tóm tắt 2 luồng + nút nối user Tầng 2",
              ha="center", fontsize=7.6, color=MUTED)
