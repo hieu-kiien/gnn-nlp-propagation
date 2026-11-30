@@ -109,7 +109,7 @@ python -m pip install --upgrade pip
 ### 4.1. Mở Slide Thuyết trình 14 trang
 1. Mở trực tiếp tệp: [`docs\defense_pack_v2\slides\SBi_FAGAT_ThuyetTrinh_10p.pptx`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/slides/SBi_FAGAT_ThuyetTrinh_10p.pptx) bằng **Microsoft PowerPoint (Office 2019 / 365)**.
 2. **Bấm `F5`** để trình chiếu toàn màn hình — không giảng ở chế độ Edit để các hiệu ứng **Morph** (`!!accent_spine`, `!!hero_tag`, `!!flow_card`) và **animation phân tầng** hoạt động mượt mà.
-3. **Kiểm tra Font chữ trên máy lạ:** Bộ slide chỉ dùng 3 font chuẩn có sẵn trên mọi máy Windows 10/11 (**`Segoe UI`**, **`Cambria`**, **`Consolas`**). Nếu mang sang macOS hoặc máy thiếu font khiến xô chữ, mở sẵn thư mục dự phòng **`docs\defense_pack_v2\slides\preview_png\`** (`Slide1.PNG` đến `Slide14.PNG` chuẩn Full HD 1920×1080).
+3. **Kiểm tra Font chữ trên máy lạ:** Bộ slide `ppt-pro` dùng bảng màu biên tập Ivory `#F4F0E8` + Obsidian `#0F1110` và 4 font chuẩn Windows (**`Cambria`**, **`Bahnschrift`**, **`Segoe UI`**, **`Consolas`**). Nếu mang sang macOS hoặc máy thiếu font khiến xô chữ, mở sẵn thư mục dự phòng **`docs\defense_pack_v2\slides\preview_png\`** (`Slide1.PNG` đến `Slide14.PNG` chuẩn Full HD 1920×1080).
 
 ### 4.2. Báo cáo Kỹ thuật PDF & Biên dịch LaTeX (Chuẩn SIC-AI-N05)
 > **Bản PDF in ấn sẵn:** Nhóm đã biên dịch hoàn chỉnh thành [`Group11_SIC_AI_N05_Report_V2.pdf`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/Group11_SIC_AI_N05_Report_V2.pdf) (kèm bản dự phòng [`BaoCao_SBiFAGAT_Nhom11_InAn.pdf`](file:///d:/1. LapTrinh/4_AI/docs/defense_pack_v2/BaoCao_SBiFAGAT_Nhom11_InAn.pdf)), giữ nguyên trang bìa Samsung Innovation Campus, ảnh nhóm ở Chương 5 và bảng chấm điểm CA ở Chương 6.
