@@ -1,5 +1,7 @@
 # V2 Pre-Launch Coordination & Handoff Notes (For Sibling Session `0500f0d2`)
 
+> **Status: COMPLETED** — All 5 pre-launch checklist items below were resolved and verified in commits `da26c23` and `49fc07e`. Kept solely as a historical handoff record.
+>
 > **Scope:** Created strictly without touching any file actively owned by session `0500f0d2` (`seed.py`, `sbi_fagat.py`, `baselines.py`, `sota_cascades.py`, `run_experiments.py`, `run_ablation.py`, `extract_features.py`, `kaggle_v2_vn_qwen7b_lora_and_gnn.ipynb`, `kaggle_v2_en_pheme_teacher_and_gnn.ipynb`) and without running `git commit`/`git push`.
 
 ---

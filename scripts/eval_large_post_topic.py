@@ -30,6 +30,8 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+plt.rcParams["pdf.fonttype"] = 42
+plt.rcParams["ps.fonttype"] = 42
 import numpy as np
 import pyarrow.parquet as pq
 import torch
@@ -54,7 +56,7 @@ from src.data.pyg_dataset import (  # noqa: E402
     _compute_root_aligned_stances,
     load_topic_splits_json,
 )
-from src.models.sbi_fagat import SBiFAGAT  # noqa: E402
+from src.models.sbi_fagat import SBiFAGAT, load_sbifagat_from_checkpoint_payload  # noqa: E402
 from src.models.sota_cascades import RidgeBaseline  # noqa: E402
 from src.nlp.dual_edge_scorer import DualHeadCrossEncoder, MDEBERTA_NLI_MODEL_NAME  # noqa: E402
 from src.nlp.extract_features import compute_masked_mean_pooling  # noqa: E402
@@ -607,19 +609,7 @@ def _evaluate_vn_early_warning(
 
     # 3. Trained SBiFAGAT checkpoint
     payload = torch.load(ckpt_path, map_location="cpu", weights_only=False)
-    cfg = payload.get("config", {})
-    model = SBiFAGAT(
-        in_dim=int(payload.get("in_dim", 770)),
-        hidden_dim=int(cfg.get("hidden_dim", 64)),
-        edge_dim=int(cfg.get("edge_dim", 2)),
-        num_rumor_classes=int(payload.get("num_rumor_classes", 4)),
-        eps=float(cfg.get("eps", 0.5)),
-        dropout=float(cfg.get("dropout", 0.1)),
-        use_cascade_stats=bool(cfg.get("use_cascade_stats", True)),
-        predict_uncertainty=bool(cfg.get("predict_uncertainty", False)),
-        use_polar_persistence_anchor=bool(cfg.get("use_polar_persistence_anchor", True)),
-    ).to(device)
-    model.load_state_dict(payload["model_state_dict"], strict=True)
+    model = load_sbifagat_from_checkpoint_payload(payload, default_in_dim=770).to(device)
     model.eval()
 
     def _predict_sbi(ds_list: list[Any]) -> tuple[np.ndarray, np.ndarray]:

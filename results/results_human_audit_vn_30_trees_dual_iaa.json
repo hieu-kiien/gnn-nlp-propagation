@@ -1,0 +1,27 @@
+{
+  "input_csv": "scratch\\audit_merged\\human_audit_vn_30_trees.csv",
+  "annotation_protocol": "dual_annotator",
+  "total_matched_rows": 30,
+  "unadjudicated_disagreements": 1,
+  "inter_annotator": {
+    "num_threads": 30,
+    "exact_agreement": 0.43333333333333335,
+    "within_one_agreement": 0.9666666666666667,
+    "cohen_kappa_unweighted": 0.24667651403249646,
+    "cohen_kappa_quadratic": 0.7282608695652173,
+    "landis_koch_band": "Substantial (0.61 - 0.80)",
+    "pearson_r": 0.7644962226446789,
+    "spearman_r": 0.7534256550489226,
+    "mae_grade": 0.6
+  },
+  "machine_vs_gold": {
+    "num_threads": 29,
+    "pearson_r": 0.18027093559132865,
+    "spearman_r": 0.14650645232291254,
+    "kendall_tau_b": 0.10551041798653434,
+    "roc_auc_ge2": 0.6238095238095238,
+    "cohen_kappa_quadratic": 0.14005001786352267,
+    "landis_koch_band": "Slight (0.00 - 0.20)",
+    "mae_norm": 0.263582724137931
+  }
+}

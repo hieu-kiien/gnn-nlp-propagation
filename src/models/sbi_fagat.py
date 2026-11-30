@@ -23,7 +23,7 @@ Implements the core architecture specified in `docs/math_spec.md` using
 from __future__ import annotations
 
 import math
-from typing import Any, Literal
+from typing import Any, Literal, Mapping
 
 import torch
 import torch.nn as nn
@@ -728,3 +728,50 @@ class SBiFAGAT(nn.Module):
             "gamma_td_layers": gamma_td_layers,
             "gamma_bu_layers": gamma_bu_layers,
         }
+
+
+def load_sbifagat_from_checkpoint_payload(
+    payload: Mapping[str, Any],
+    *,
+    default_in_dim: int = 770,
+    default_hidden_dim: int = 64,
+    default_edge_dim: int = 2,
+    default_use_cascade_stats: bool = True,
+    default_predict_uncertainty: bool = False,
+) -> SBiFAGAT:
+    """Reconstruct and strictly load a V1 or V2 `SBiFAGAT` checkpoint payload."""
+    if not isinstance(payload, Mapping) or "model_state_dict" not in payload:
+        raise ValueError("Checkpoint payload missing 'model_state_dict'.")
+    cfg = dict(payload.get("config") or {})
+    state_dict = payload["model_state_dict"]
+    has_persist = (
+        bool(cfg["use_polar_persistence_anchor"])
+        if "use_polar_persistence_anchor" in cfg
+        else ("head.persist_weight" in state_dict)
+    )
+    has_tab_anchor = (
+        bool(cfg["use_tabular_anchor"])
+        if "use_tabular_anchor" in cfg
+        else ("head.size_res_scale" in state_dict or "head.anchor_size_w" in state_dict)
+    )
+    has_tier2_prior = (
+        bool(cfg["use_tier2_prior"])
+        if "use_tier2_prior" in cfg
+        else ("tier2_prior_proj.0.weight" in state_dict or "tier2_prior_gate" in state_dict)
+    )
+    model = SBiFAGAT(
+        in_dim=int(payload.get("in_dim", default_in_dim)),
+        hidden_dim=int(cfg.get("hidden_dim", default_hidden_dim)),
+        edge_dim=int(cfg.get("edge_dim", default_edge_dim)),
+        num_rumor_classes=int(payload.get("num_rumor_classes", 4)),
+        eps=float(cfg.get("eps", 0.5)),
+        dropout=float(cfg.get("dropout", 0.1)),
+        use_cascade_stats=bool(cfg.get("use_cascade_stats", default_use_cascade_stats)),
+        predict_uncertainty=bool(cfg.get("predict_uncertainty", default_predict_uncertainty)),
+        use_polar_persistence_anchor=has_persist,
+        use_tier2_prior=has_tier2_prior,
+        use_tabular_anchor=has_tab_anchor,
+    )
+    model.load_state_dict(state_dict, strict=True)
+    return model
+

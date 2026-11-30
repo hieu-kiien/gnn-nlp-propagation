@@ -51,7 +51,7 @@ from src.models.baselines import (
     TemporalStanceMLP,
     TextMLP,
 )
-from src.models.sbi_fagat import SBiFAGAT
+from src.models.sbi_fagat import SBiFAGAT, load_sbifagat_from_checkpoint_payload
 from src.nlp.discourse_labels import _heuristic_behavior_fallback
 from src.nlp.dual_edge_scorer import (
     DualHeadCrossEncoder,
@@ -360,25 +360,14 @@ def profile_e2e_raw_text_cascade(
     gnn_model: SBiFAGAT
     if gnn_ckpt is not None and Path(gnn_ckpt).is_file():
         payload = torch.load(Path(gnn_ckpt), map_location="cpu", weights_only=False)
-        cfg = payload.get("config", {})
-        state_dict = payload["model_state_dict"]
-        has_persist = (
-            bool(cfg["use_polar_persistence_anchor"])
-            if "use_polar_persistence_anchor" in cfg
-            else ("head.persist_weight" in state_dict)
+        gnn_model = load_sbifagat_from_checkpoint_payload(
+            payload,
+            default_in_dim=TOTAL_NODE_FEATURE_DIM,
+            default_hidden_dim=hidden_dim,
+            default_edge_dim=edge_dim,
+            default_use_cascade_stats=use_cascade_stats,
+            default_predict_uncertainty=predict_uncertainty,
         )
-        gnn_model = SBiFAGAT(
-            in_dim=int(payload.get("in_dim", TOTAL_NODE_FEATURE_DIM)),
-            hidden_dim=int(cfg.get("hidden_dim", hidden_dim)),
-            edge_dim=int(cfg.get("edge_dim", edge_dim)),
-            num_rumor_classes=int(payload.get("num_rumor_classes", 4)),
-            eps=float(cfg.get("eps", 0.5)),
-            dropout=float(cfg.get("dropout", 0.1)),
-            use_cascade_stats=bool(cfg.get("use_cascade_stats", use_cascade_stats)),
-            predict_uncertainty=bool(cfg.get("predict_uncertainty", predict_uncertainty)),
-            use_polar_persistence_anchor=has_persist,
-        )
-        gnn_model.load_state_dict(state_dict, strict=True)
         gnn_ckpt_loaded = True
     else:
         gnn_model = SBiFAGAT(

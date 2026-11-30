@@ -31,6 +31,7 @@ ALL_NOTEBOOK_PATHS = NOTEBOOK_PATHS + (
     Path("notebooks/colab_kaggle_test_megathread_10k.ipynb"),
     Path("notebooks/colab_kaggle_v2_gate2_teacher_distill.ipynb"),
     Path("notebooks/colab_v2_en_pheme_teacher_and_gnn.ipynb"),
+    Path("notebooks/kaggle_v2_en_fasttrack_no_loo.ipynb"),
     Path("notebooks/kaggle_v2_en_pheme_teacher_and_gnn.ipynb"),
     Path("notebooks/kaggle_v2_vn_qwen7b_lora_and_gnn.ipynb"),
 )
