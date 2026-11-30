@@ -79,36 +79,36 @@ def build_fig_s3_architecture_v2() -> None:
     # Top flow strip (4 hairline-framed editorial blocks with subtle accent top rule)
     stages = [
         ("1 · DỮ LIỆU & CẦU NỐI", "Thu thập + Làm sạch", [
-            "• 1,500 VN + 200 vn_v2",
-            "• 2,664 PHEME + 200 en_deb",
-            "• Cắt cứng t ≤ K (K=20 / K=10)",
-            "• Neutral Bridge nút [deleted]",
+            "• 1,500 VN + 200 mở rộng VN",
+            "• 2,664 PHEME + 200 tranh luận sâu",
+            "• Chỉ đọc 20 BL đầu (10 ở PHEME)",
+            "• Giữ nút xóa làm cầu nối trung tính",
             "  (chặn 99.8% rủi ro đảo dấu)",
-            "• Băm SHA-256 có muối bí mật",
+            "• Ẩn danh tên tác giả an toàn",
         ], NAVY),
-        ("2 · MODEL THẦY V2 & CÔ LẬP", "Qwen2.5-3B + SpanPool", [
-            "• Nút: SpanPool 768D + 10D",
-            "  (+ 8D nhịp bùng phát cây)",
-            "• Cô lập 2D: đầu thù địch chỉ",
-            "  đọc reply (không lây từ cha)",
-            "• Qwen2.5-3B [A,B,C] LoRA:",
-            "  EN PASS 0.325 · VN r=0.350",
+        ("2 · BỘ ĐỌC CHỮ V2 & CÔ LẬP", "Qwen2.5-3B + Nối bài gốc", [
+            "• Nhúng câu trả lời gắn bài gốc",
+            "  (kèm nhịp bùng phát ban đầu)",
+            "• Đầu bắt chửi bậy chỉ đọc riêng",
+            "  câu trả lời (không lây từ cha)",
+            "• Qwen2.5-3B 1 lượt chấm [A,B,C]:",
+            "  EN đạt chuẩn · VN khớp cây 0.35",
         ], TEAL),
         ("3 · ĐỒ THỊ HAI TẦNG", "SBi-FAGAT + CausalTGN", [
             "• Kênh 1 · Van đổi dấu (−1 đến +1)",
             "• Kênh 2 · Van sức nóng (0 đến 1)",
-            "• Truyền 2 chiều Xuôi–Ngược",
-            "• Đọc 2 cực + Tự nhận ca khó",
+            "• Truyền tin 2 chiều Gốc ↔ Con",
+            "• Đo 2 cực + Tự nhận ca khó",
             "• Tầng 2 (13.7K VN / 36.6K PH):",
-            "  CausalTGN-Link + Davis / RWC",
+            "  CausalTGN + đo cân bằng 3 phe",
         ], VERMILION),
-        ("4 · SẢN PHẨM & QUÉT 10K", "Web Demo 3 Tab (127.0.0.1)", [
+        ("4 · SẢN PHẨM & QUÉT 10K", "Web Demo 3 Tab (Cục bộ)", [
             "• Đánh giá 1 bài viết 7 lớp",
             "• Tách 2 phe so sánh X vs Y",
             "  (VinFast vs Dat Bike: 0.677)",
-            "• Báo sống VnExpress / Dân Trí",
+            "• Kéo trực tiếp báo VN / quốc tế",
             "• Quét 10,000 BL trong 39.05s",
-            "• V2*: Qwen3B + PPI++ độc lập",
+            "• V2*: Qwen3B + hiệu chỉnh độc lập",
         ], AMBER),
     ]
 
@@ -131,7 +131,7 @@ def build_fig_s3_architecture_v2() -> None:
     # Bottom dual comparison strip: GCN Oversmoothing vs SBi-FAGAT Signed Gates
     ax.plot([0.18, 12.04], [1.32, 1.32], color=HAIR_LIGHT, lw=1.0)
     # Left strip: GCN failure
-    ax.text(0.22, 1.05, "VÌ SAO GNN THƯỜNG BỊ NHÒA (GCN / GATv2):", fontsize=8.8, fontweight="bold", color=VERMILION)
+    ax.text(0.22, 1.05, "VÌ SAO MẠNG ĐỒ THỊ THƯỜNG BỊ NHÒA:", fontsize=8.8, fontweight="bold", color=VERMILION)
     for cx, lbl, fc in [(0.75, "+1", TEAL), (1.75, "−1", VERMILION), (3.15, "≈ 0", "#7D786F")]:
         ax.scatter([cx], [0.52], s=520, color=fc, zorder=4)
         ax.text(cx, 0.52, lbl, ha="center", va="center", color="white", fontsize=10.5, fontweight="bold", zorder=5)
@@ -144,7 +144,7 @@ def build_fig_s3_architecture_v2() -> None:
     ax.plot([6.10, 6.10], [0.12, 1.24], color=HAIR_LIGHT, lw=1.0)
 
     # Right strip: SBi-FAGAT Two Channels
-    ax.text(6.32, 1.05, "CƠ CHẾ HAI KÊNH TÁCH BIỆT CỦA SBi-FAGAT (64D):", fontsize=8.8, fontweight="bold", color=TEAL)
+    ax.text(6.32, 1.05, "CƠ CHẾ HAI KÊNH TÁCH BIỆT CỦA SBi-FAGAT:", fontsize=8.8, fontweight="bold", color=TEAL)
     ax.add_patch(Rectangle((6.32, 0.18), 2.70, 0.72, facecolor=CARD_LIGHT, edgecolor=TEAL, lw=0.9))
     ax.text(6.44, 0.66, "Kênh 1 · Van đổi dấu (−1 đến +1)", fontsize=8.8, fontweight="bold", color=TEAL)
     ax.text(6.44, 0.33, "Đảo dấu đối lập → tách 2 phe", fontsize=8.2, color=MUTED)
@@ -180,13 +180,13 @@ def build_fig_s4_teacher_v2() -> None:
     cols_a = ["#928C82", VERMILION, VERMILION, NAVY, TEAL, "#928C82", TEAL]
     bars_a = ax1.bar(np.arange(len(labels_a)), vals_a, width=0.56, color=cols_a, zorder=3)
     ax1.axhline(0, color=INK, lw=0.7)
-    ax1.axhline(0.40, color=VERMILION, ls="--", lw=1.1, label="Cổng VN κ ≥ 0.40")
-    ax1.axhline(0.30, color=TEAL, ls=":", lw=1.2, label="Cổng EN κ ≥ 0.30")
+    ax1.axhline(0.40, color=VERMILION, ls="--", lw=1.1, label="Ngưỡng VN ≥ 0.40")
+    ax1.axhline(0.30, color=TEAL, ls=":", lw=1.2, label="Ngưỡng EN ≥ 0.30")
     ax1.set_ylim(-0.11, 0.72)
     ax1.set_xticks(np.arange(len(labels_a)))
     ax1.set_xticklabels(labels_a, fontsize=7.1, color=INK)
-    ax1.set_ylabel("Cohen's κ (3 lớp lập trường)", fontsize=8.6, color=INK)
-    ax1.set_title("(a) Chất lượng cặp đơn (VN Test120 & EN Test)", fontsize=9.6, fontweight="bold", color=INK, pad=8)
+    ax1.set_ylabel("Độ đồng thuận với người (3 lớp)", fontsize=8.6, color=INK)
+    ax1.set_title("(a) Chấm từng cặp câu (VN Test120 & EN Test)", fontsize=9.6, fontweight="bold", color=INK, pad=8)
     ax1.grid(axis="y", color=HAIR_LIGHT, lw=0.6, ls="--", zorder=0)
     ax1.legend(loc="upper left", frameon=False, fontsize=7.5)
     for b, v in zip(bars_a, vals_a):
@@ -196,17 +196,17 @@ def build_fig_s4_teacher_v2() -> None:
 
     # Panel B: 30-Tree r & Uncivil Flip comparison
     _clean_spines(ax2, IVORY, HAIR_LIGHT)
-    labels_b = ["VN V1\n(30 cây)", "mDeBERTa\n6k FAIL", "Frontier\nPilot", "Qwen3B\n6k Test", "2 Người\n(IAA)"]
+    labels_b = ["VN V1\n(30 cây)", "mDeBERTa\n6k Hỏng", "Bản mẫu\nFrontier", "Qwen3B\n6k Test", "2 Người\nchấm"]
     vals_b = [0.0284, m_r30, 0.3348, q_r30, 0.7645]
     cols_b = ["#928C82", VERMILION, TEAL, NAVY, INK]
     bars_b = ax2.bar(np.arange(len(labels_b)), vals_b, width=0.55, color=cols_b, zorder=3)
     ax2.axhline(0, color=INK, lw=0.7)
-    ax2.axhline(0.25, color=VERMILION, ls="--", lw=1.1, label="Cổng cây VN r ≥ 0.25")
+    ax2.axhline(0.25, color=VERMILION, ls="--", lw=1.1, label="Ngưỡng cây VN ≥ 0.25")
     ax2.set_ylim(-0.11, 0.88)
     ax2.set_xticks(np.arange(len(labels_b)))
     ax2.set_xticklabels(labels_b, fontsize=7.5, color=INK)
-    ax2.set_ylabel("Pearson r (30 cây · 1,895 cạnh)", fontsize=8.8, color=INK)
-    ax2.set_title("(b) Khớp cây Test VN & Cứu lỗi chửi bên thứ 3", fontsize=9.8, fontweight="bold", color=INK, pad=8)
+    ax2.set_ylabel("Độ khớp trên 30 cây (1,895 cặp)", fontsize=8.8, color=INK)
+    ax2.set_title("(b) Chấm trọn 30 bài VN & Cứu câu chửi bên thứ 3", fontsize=9.8, fontweight="bold", color=INK, pad=8)
     ax2.grid(axis="y", color=HAIR_LIGHT, lw=0.6, ls="--", zorder=0)
     ax2.legend(loc="upper left", frameon=False, fontsize=7.6)
     for b, v in zip(bars_b, vals_b):
@@ -217,9 +217,9 @@ def build_fig_s4_teacher_v2() -> None:
     # Crisp footnote badge on flip ratio with exact denominators
     fig.text(
         0.50, 0.01,
-        f"Lật dấu Support+Chửi bậy: Test120 mDeBERTa {m_flip120['flipped_to_oppose']}/{m_flip120['total']} (100%) → Qwen3B {q_flip120['flipped_to_oppose']}/{q_flip120['total']} (16.7%)  |  "
-        f"All140: V1 4/7 (57.1%) · mDeBERTa 6/7 (85.7%) → Qwen3B 1/7 (14.3%)",
-        ha="center", fontsize=7.7, color=MUTED
+        f"Lỗi đảo dấu câu 'bênh nhưng chửi thề': Test120 mDeBERTa {m_flip120['flipped_to_oppose']}/{m_flip120['total']} (100%) → Qwen3B {q_flip120['flipped_to_oppose']}/{q_flip120['total']} (16.7%)  |  "
+        f"Tập 140: V1 4/7 (57.1%) · mDeBERTa 6/7 (85.7%) → Qwen3B 1/7 (14.3%)",
+        ha="center", fontsize=7.5, color=MUTED
     )
     fig.savefig(ASSETS_DIR / "fig_s4_teacher_v2.png", bbox_inches="tight", pad_inches=0.06, facecolor=IVORY)
     plt.close(fig)
@@ -233,9 +233,9 @@ def build_fig_s5_tier1_core() -> None:
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.0, 3.85), facecolor=IVORY)
     plt.subplots_adjust(wspace=0.46)
 
-    # Panel A: Early Warning K=20 PR-AUC + PHEME Acc
+    # Panel A: Early Warning K=20 + PHEME Acc
     _clean_spines(ax1, IVORY, HAIR_LIGHT)
-    cats = ["Phân cực ≥Q75\n(PR-AUC)", "Bài lớn ≥50\n(PR-AUC)", "Bùng nổ ≥100\n(PR-AUC)", "Tin đồn PHEME\n(Accuracy)"]
+    cats = ["Chia rẽ cao\n(cảnh báo sớm)", "Bài lớn ≥50 BL\n(cảnh báo sớm)", "Bùng nổ ≥100 BL\n(cảnh báo sớm)", "Tin đồn PHEME\n(độ chính xác)"]
     pers = [
         ew["high_future_polar_ge_q75"]["Early-K Persistence"]["pr_auc"],
         ew["large_replies_ge_50"]["Early-K Persistence"]["pr_auc"],
@@ -256,14 +256,14 @@ def build_fig_s5_tier1_core() -> None:
     ]
     x = np.arange(len(cats))
     w = 0.25
-    b1 = ax1.bar(x - w, pers, width=w, color="#9D968A", label="Sao chép K=20 / Majority", zorder=3)
-    b2 = ax1.bar(x, ridge, width=w, color=NAVY, label="Ridge (đối chuẩn mạnh)", zorder=3)
+    b1 = ax1.bar(x - w, pers, width=w, color="#9D968A", label="Chép 20 câu đầu / Đa số", zorder=3)
+    b2 = ax1.bar(x, ridge, width=w, color=NAVY, label="Hồi quy Ridge", zorder=3)
     b3 = ax1.bar(x + w, sbif, width=w, color=VERMILION, label="SBi-FAGAT (Đề xuất)", zorder=3)
     ax1.set_ylim(0, 0.78)
     ax1.set_xticks(x)
-    ax1.set_xticklabels(cats, fontsize=8.0, color=INK)
+    ax1.set_xticklabels(cats, fontsize=7.8, color=INK)
     ax1.set_ylabel("Điểm hiệu năng dự báo sớm", fontsize=8.8, color=INK)
-    ax1.set_title("(a) Tín hiệu GNN thật: Dẫn 3/3 cảnh báo sớm & PHEME Acc", fontsize=9.8, fontweight="bold", color=INK, pad=8)
+    ax1.set_title("(a) Lõi đồ thị dẫn 3/3 cảnh báo sớm & tin đồn PHEME", fontsize=9.8, fontweight="bold", color=INK, pad=8)
     ax1.grid(axis="y", color=HAIR_LIGHT, lw=0.6, ls="--", zorder=0)
     ax1.legend(loc="upper left", frameon=False, fontsize=7.6)
     for bars in (b1, b2, b3):
@@ -275,37 +275,35 @@ def build_fig_s5_tier1_core() -> None:
     _clean_spines(ax2, IVORY, HAIR_LIGHT)
     items = [
         "Trung hòa hết\nphản đối",
-        "Trung hòa Top-3\nphản đối",
-        "Bỏ nhịp bùng nổ\n(8D stats)",
-        "Bỏ trộn 2 chiều\nDir-GNN",
-        "Tắt hết cạnh V1\n(w/o Edge)",
+        "Trung hòa 3 câu\nphản đối mạnh nhất",
+        "Bỏ nhịp bùng nổ\nban đầu",
+        "Bỏ luồng phản hồi\nNgược–Xuôi",
+        "Tắt hết nhãn cạnh\ncũ V1 (bẩn)",
     ][::-1]
-    vals = [-15.77, -4.21, -2.49, -1.95, +0.42][::-1]  # scaled visually: %SD for counterfactual (top), %R2*100 for ablation
-    # Better: use actual exact dual units cleanly annotated, normalized horizontal bars for crisp clarity
+    vals = [-15.77, -4.21, -2.49, -1.95, +0.42][::-1]
     y_pos = np.arange(len(items))
-    # Display actual values cleanly: plot delta in consistent label tags
     plot_vals = [0.42, -1.95, -2.49, -4.21, -15.77]
     bar_cols = [AMBER, VERMILION, VERMILION, NAVY, NAVY]
     bars2 = ax2.barh(y_pos, plot_vals, height=0.56, color=bar_cols, zorder=3)
     ax2.axvline(0, color=INK, lw=0.9)
-    ax2.set_xlim(-21.5, 4.8)
+    ax2.set_xlim(-21.5, 5.2)
     ax2.set_yticks(y_pos)
     ax2.set_yticklabels(items, fontsize=7.9, color=INK)
-    ax2.set_xlabel("Mức giảm khi can thiệp phản chứng & cắt bỏ cấu trúc", fontsize=8.4, color=INK)
-    ax2.set_title("(b) Van có dấu chạy đúng thiết kế — V1 kẹt ở nhãn NLI", fontsize=9.8, fontweight="bold", color=INK, pad=8)
+    ax2.set_xlabel("Mức tụt điểm khi phản chứng & cắt bỏ từng phần", fontsize=8.4, color=INK)
+    ax2.set_title("(b) Van đổi dấu chạy đúng — Điểm nghẽn nằm ở nhãn cũ V1", fontsize=9.8, fontweight="bold", color=INK, pad=8)
     ax2.grid(axis="x", color=HAIR_LIGHT, lw=0.6, ls="--", zorder=0)
     ann_txt = [
-        "+0.0042 điểm (NLI V1 bẩn)",
-        "−0.0195 điểm (mất trộn 2 chiều)",
+        "+0.0042 điểm (nhãn V1 bẩn)",
+        "−0.0195 điểm (mất đọc 2 chiều)",
         "−0.0249 điểm (mất nhịp bùng nổ)",
-        "−4.21% SD (giảm phân cực dự báo)",
-        "−15.77% SD (phản chứng có nhân quả)",
+        "−4.21% độ lệch (giảm chia rẽ)",
+        "−15.77% độ lệch (chứng minh nhân quả)",
     ]
     for b, pv, txt in zip(bars2, plot_vals, ann_txt):
         if pv < 0:
             ax2.text(pv - 0.35, b.get_y() + b.get_height() / 2, txt.split(" ")[0], ha="right", va="center", fontsize=8.2, fontweight="bold", color=INK)
         else:
-            ax2.text(pv + 0.35, b.get_y() + b.get_height() / 2, "+0.0042 điểm (NLI V1 bẩn)", ha="left", va="center", fontsize=8.0, fontweight="bold", color=AMBER)
+            ax2.text(pv + 0.35, b.get_y() + b.get_height() / 2, "+0.0042 điểm (nhãn V1 bẩn)", ha="left", va="center", fontsize=8.0, fontweight="bold", color=AMBER)
 
     fig.savefig(ASSETS_DIR / "fig_s5_tier1_core.png", bbox_inches="tight", pad_inches=0.06, facecolor=IVORY)
     plt.close(fig)
@@ -315,10 +313,10 @@ def build_fig_s6_beta_nll_obsidian() -> None:
     """Slide 6: Risk-Coverage curves directly from results_uncertainty_abstention.json (Obsidian)."""
     u = json.loads((RESULTS_DIR / "results_uncertainty_abstention.json").read_text(encoding="utf-8"))
     specs = [
-        ("vn", "size_abstention", "(a) VN · Sai số quy mô (MSLE)", "Giữ 70%: −30.8% | Khớp 0.328 · Phủ 89.3%", TEAL_BRIGHT),
-        ("pheme", "size_abstention", "(b) PHEME · Sai số quy mô (MSLE)", "Giữ 70%: −26.6% | Khớp 0.349 · Phủ 94.4%", TEAL_BRIGHT),
-        ("vn", "polar_abstention", "(c) VN · Sai số chia rẽ (RMSE)", "Giữ 70%: −13.5% | Khớp 0.201 · Phủ 87.7%", CORAL_DARK),
-        ("pheme", "polar_abstention", "(d) PHEME · Chia rẽ (K=10 giới hạn)", "Giữ 70%: −14.3% | ρ=0.021 · Cần người duyệt", AMBER_DARK),
+        ("vn", "size_abstention", "(a) VN · Sai số đoán quy mô", "Giữ 70%: giảm −30.8% | Phủ 89.3%", TEAL_BRIGHT),
+        ("pheme", "size_abstention", "(b) PHEME · Sai số đoán quy mô", "Giữ 70%: giảm −26.6% | Phủ 94.4%", TEAL_BRIGHT),
+        ("vn", "polar_abstention", "(c) VN · Sai số đoán chia rẽ", "Giữ 70%: giảm −13.5% | Phủ 87.7%", CORAL_DARK),
+        ("pheme", "polar_abstention", "(d) PHEME · Chia rẽ (chỉ nhìn 10 câu)", "Giữ 70%: −14.3% | Khớp 0.021 · Cần duyệt", AMBER_DARK),
     ]
 
     fig, axes = plt.subplots(2, 2, figsize=(7.55, 4.45), facecolor=OBSIDIAN)
@@ -335,7 +333,7 @@ def build_fig_s6_beta_nll_obsidian() -> None:
         ax.plot(cov, rnd, ls="--", color=SLATE_LIGHT, lw=1.0, label="Ngẫu nhiên")
         ax.plot(cov, ora, ls=":", color=TEAL_BRIGHT, lw=1.3, label="Giới hạn lý tưởng")
         ax.fill_between(cov, np.array(unc) - np.array(std), np.array(unc) + np.array(std), color=accent, alpha=0.18)
-        ax.plot(cov, unc, "-o", color=accent, lw=2.0, ms=4.5, label="Tự nhận ca khó β-NLL")
+        ax.plot(cov, unc, "-o", color=accent, lw=2.0, ms=4.5, label="Tự nhận ca khó")
 
         ax.invert_xaxis()
         ax.set_xticks([100, 90, 80, 70, 60, 50])
@@ -346,8 +344,8 @@ def build_fig_s6_beta_nll_obsidian() -> None:
                 fontsize=7.1, color="#F4F0E8", fontweight="bold",
                 bbox=dict(boxstyle="square,pad=0.25", facecolor=CARD_DARK, edgecolor=accent, lw=0.8))
 
-    axes[0, 0].set_ylabel("Sai số MSLE", fontsize=8.2, color="#D8DDD9")
-    axes[1, 0].set_ylabel("Sai số RMSE", fontsize=8.2, color="#D8DDD9")
+    axes[0, 0].set_ylabel("Sai số quy mô", fontsize=8.2, color="#D8DDD9")
+    axes[1, 0].set_ylabel("Sai số chia rẽ", fontsize=8.2, color="#D8DDD9")
     axes[1, 0].set_xlabel("Tỷ lệ mẫu tự tin giữ lại (%)", fontsize=8.2, color="#D8DDD9")
     axes[1, 1].set_xlabel("Tỷ lệ mẫu tự tin giữ lại (%)", fontsize=8.2, color="#D8DDD9")
     handles, labels = axes[0, 0].get_legend_handles_labels()
@@ -389,13 +387,13 @@ def build_fig_s7_tier2_macro_v2() -> None:
     ph_vals = [6.0, 60.6, 87.7]
     x = np.arange(len(cats))
     w = 0.34
-    b1 = ax1.bar(x - w / 2, vn_vals, width=w, color=NAVY, label="VN Reddit (13,718 users · RWC −0.093)", zorder=3)
-    b2 = ax1.bar(x + w / 2, ph_vals, width=w, color=VERMILION, label="PHEME EN (36,606 active · RWC +0.318)", zorder=3)
+    b1 = ax1.bar(x - w / 2, vn_vals, width=w, color=NAVY, label="VN Reddit (13,718 người · giao thoa)", zorder=3)
+    b2 = ax1.bar(x + w / 2, ph_vals, width=w, color=VERMILION, label="PHEME EN (36,606 người · 2 phe)", zorder=3)
     ax1.set_ylim(0, 114)
     ax1.set_xticks(x)
     ax1.set_xticklabels(cats, fontsize=8.3, color=INK)
     ax1.set_ylabel("Tỷ lệ (%)", fontsize=8.8, color=INK)
-    ax1.set_title("(a) Hình học cộng đồng: VN đa phe mở vs PHEME 2 phe", fontsize=9.8, fontweight="bold", color=INK, pad=8)
+    ax1.set_title("(a) Cấu trúc cộng đồng: VN đa phe mở vs PHEME 2 phe", fontsize=9.8, fontweight="bold", color=INK, pad=8)
     ax1.grid(axis="y", color=HAIR_LIGHT, lw=0.6, ls="--", zorder=0)
     ax1.legend(loc="upper left", frameon=False, fontsize=7.6)
     for bars in (b1, b2):
@@ -410,14 +408,14 @@ def build_fig_s7_tier2_macro_v2() -> None:
     names = [r[0] for r in rows_sorted]
     ovr = [r[1] for r in rows_sorted]
     uns = [r[2] for r in rows_sorted]
-    ax2.barh(y + h / 2, ovr, height=h, color=NAVY, label="Chung (Overall ROC-AUC)", zorder=3)
+    ax2.barh(y + h / 2, ovr, height=h, color=NAVY, label="Đo trên toàn mạng", zorder=3)
     unseen_cols = [VERMILION if "CausalTGN" in nm else AMBER for nm in names]
-    ax2.barh(y - h / 2, uns, height=h, color=unseen_cols, label="Người dùng mới (Unseen ROC-AUC)", zorder=3)
+    ax2.barh(y - h / 2, uns, height=h, color=unseen_cols, label="Người dùng mới hoàn toàn", zorder=3)
     ax2.set_xlim(0.50, 0.628)
     ax2.set_yticks(y)
     ax2.set_yticklabels([f"{nm} [#1]" if "CausalTGN" in nm else nm for nm in names], fontsize=7.6, color=INK)
-    ax2.set_xlabel("ROC-AUC dự báo liên kết có dấu VN (7,455 Test edges · 5 seeds)", fontsize=8.4, color=INK)
-    ax2.set_title("(b) Bảng 11 mô hình Tầng 2: CausalTGN-Link dẫn Unseen VN", fontsize=9.8, fontweight="bold", color=INK, pad=8)
+    ax2.set_xlabel("Độ chính xác đoán đối đầu giữa 2 người (7,455 cặp Test)", fontsize=8.4, color=INK)
+    ax2.set_title("(b) 11 mô hình Tầng 2: CausalTGN dẫn người dùng mới", fontsize=9.8, fontweight="bold", color=INK, pad=8)
     ax2.grid(axis="x", color=HAIR_LIGHT, lw=0.6, ls="--", zorder=0)
     ax2.legend(loc="lower right", frameon=False, fontsize=7.6)
     for yi, o, u, nm in zip(y, ovr, uns, names):
@@ -484,12 +482,12 @@ def build_fig_s9_megathread_10k_v1_v2() -> None:
 
     # Top card: V1 Measured Engine (39.05s)
     ax.add_patch(Rectangle((0.15, 2.38), 7.70, 1.95, facecolor=CARD_DARK, edgecolor=TEAL_BRIGHT, lw=1.0))
-    ax.text(0.35, 4.02, "KIẾN TRÚC QUÉT V1 [ĐÃ ĐO THẬT TRÊN GTX 1660S 6GB]", fontsize=9.4, fontweight="bold", color=TEAL_BRIGHT)
+    ax.text(0.35, 4.02, "KIẾN TRÚC QUÉT V1 [ĐÃ ĐO THẬT TRÊN MÁY THƯỜNG 6GB]", fontsize=9.4, fontweight="bold", color=TEAL_BRIGHT)
     v1_steps = [
-        ("1. Đọc & Lọc", "10,000 BL → 9,656 BL\nLoại rác ('chấm', 'hóng')"),
-        ("2. Phân tầng 10 lát", "Chọn đều 600/9,656 cạnh\ntheo 10 phân vị thời gian"),
-        ("3. SBi-FAGAT K=20", "Dự báo quy mô sớm + CI\n[0.1349, 0.1493] (95%)"),
-        ("4. Kết xuất 39.05s", "809.8 MB đỉnh VRAM\nKhông tràn ngữ cảnh O(N)"),
+        ("1. Đọc & Lọc", "10,000 BL → 9,656 BL\nBỏ rác ('chấm', 'hóng')"),
+        ("2. Chia đều 10 lát", "Chọn đều 600/9,656\ncạnh theo 10 mốc"),
+        ("3. Đoán sớm 20 câu", "Đoán sớm + tin cậy\n[0.135, 0.149] (95%)"),
+        ("4. Hoàn tất 39.05s", "Chạy gọn 810 MB VRAM\nKhông tràn bộ nhớ"),
     ]
     for i, (h, b) in enumerate(v1_steps):
         bx = 0.35 + i * 1.88
@@ -503,9 +501,9 @@ def build_fig_s9_megathread_10k_v1_v2() -> None:
     ax.add_patch(Rectangle((0.15, 0.15), 7.70, 1.98, facecolor=CARD_DARK, edgecolor=CORAL_DARK, lw=1.0))
     ax.text(0.35, 1.82, "NÂNG CẤP V2 CHO QUÉT 10,000 BL (VÌ SAO TỐT HƠN V1)", fontsize=9.4, fontweight="bold", color=CORAL_DARK)
     v2_upgrades = [
-        ("1 · Sạch dấu câu chửi bậy", "Đổi CE V1 → Qwen2.5-3B:\nlật dấu câu bênh giảm\n100% → 16.7% (Test120)\n& 14.3% (All140)."),
-        ("2 · Cầu nối Neutral Bridge", "Thay Path Contraction mù nút xóa:\nchặn 99.8% rủi ro nối tắt sai dấu\ntrên chuỗi thảo luận nhiều tầng xóa."),
-        ("3 · Hiệu chuẩn PPI++ độc lập", "Chỉnh trung bình 600–10k cạnh máy\nbằng mẫu vàng độc lập: không\nbáo vống độ chia rẽ siêu chuỗi."),
+        ("1 · Sạch dấu câu chửi bậy", "Đổi CE V1 → Qwen2.5-3B:\nlật dấu câu bênh giảm\n100% → 16.7% (Test120)\n& 14.3% (Tập 140)."),
+        ("2 · Cầu nối bình luận xóa", "Giữ mạch qua bình luận [xóa]:\nchặn 99.8% rủi ro nối tắt sai dấu\nkhi đọc chuỗi thảo luận sâu."),
+        ("3 · Hiệu chỉnh mẫu độc lập", "Chỉnh lại tỷ lệ trung bình trên 10k\ncạnh máy bằng tập người chấm\nriêng để không báo vống chia rẽ."),
     ]
     for i, (h, b) in enumerate(v2_upgrades):
         bx = 0.35 + i * 2.48
